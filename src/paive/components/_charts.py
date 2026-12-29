@@ -15,6 +15,8 @@ from paive._hooks import (
     CHART_LINES,
     CHART_MARK,
     CHART_MARKS,
+    CHART_ROWS,
+    CHART_SHARE,
     CHART_STATUS,
     CHART_TIP,
     CHART_VALUE,
@@ -107,8 +109,17 @@ def _color(index: int, /) -> str:
     return f"var(--pv-chart-{index + 1})"
 
 
-_FIGURE: Final = htmx.style(display="grid", gap="0.75rem", margin=0, min_width=0)
-_CAPTION: Final = htmx.style({**TEXT_STYLES["paragraph-medium"], "font-weight": 500})
+_FIGURE: Final = htmx.style(
+    display="grid",
+    grid_template_columns="minmax(0, 1fr)",
+    gap="0.75rem",
+    margin=0,
+    min_width=0,
+)
+# a title, or a name in a legend, with no place to break does not widen the page
+_CAPTION: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-medium"], "font-weight": 500, "overflow-wrap": "anywhere"}
+)
 # the line under the title - the period, the unit
 _SUBTITLE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"], display="block", color="var(--pv-muted)"
@@ -122,13 +133,19 @@ _PLOT: Final = htmx.style(
 # what keeps the text at 10px on a drawing 300px wide, the least it is set in.
 _DRAWING_MAX: Final = "520px"
 # the wrapper of a drawing whose values the client script shows takes the focus (the script makes
-# it a stop), and while it shows the value of a mark (on hover, a tap, or by the keys) the other
-# marks fade
+# it a stop), and while it shows the value of a mark (on hover, a tap, or by the keys) the shapes of
+# the other marks fade: a slice is its mark, the bars of a category are in theirs beside their
+# values, which stay readable
 _MARK: Final = f"[data-{CHART_MARK}]"
+_OTHER: Final = f"{_MARK}:not([data-{CHART_ACTIVE}])"
+_FADES: Final = f":has({_MARK}[data-{CHART_ACTIVE}])"
+_FADE: Final = "opacity var(--pv-duration-fast) var(--pv-ease)"
 _SHOWING: Final[Mapping[str, Mapping[str, str | float]]] = {
     ":focus-visible": focus_ring(2),
-    f":has({_MARK}[data-{CHART_ACTIVE}]) {_MARK}:not([data-{CHART_ACTIVE}])": {"opacity": 0.35},
-    f" {_MARK}": {"transition": "opacity var(--pv-duration-fast) var(--pv-ease)"},
+    f"{_FADES} path{_OTHER}": {"opacity": 0.35},
+    f"{_FADES} {_OTHER} > :is(path, rect)": {"opacity": 0.35},
+    f" path{_MARK}": {"transition": _FADE},
+    f" {_MARK} > :is(path, rect)": {"transition": _FADE},
 }
 _FRAME: Final = htmx.style(
     position="relative",
@@ -138,7 +155,10 @@ _FRAME: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when=_SHOWING,
 )
-_BARS: Final = htmx.style(display="block", width="100%", max_width=_DRAWING_MAX, height="auto")
+# the drawing is not mirrored in a page written right to left, so its texts are placed left to right
+_BARS: Final = htmx.style(
+    display="block", width="100%", max_width=_DRAWING_MAX, height="auto", direction="ltr"
+)
 _DONUT: Final = htmx.style(
     display="block", flex="none", width="12.5rem", max_width="100%", height="auto"
 )
@@ -158,7 +178,8 @@ _DONUT_FRAME: Final = htmx.style(
 )
 # the tip of the values of a mark or a point: the look of a tooltip, in the metrics of the chart
 # tip of the design - more room around, the corner of a control - the first cell of the row of the
-# table, then a line for each other cell - the swatch of its series (8px), its head and its value.
+# table, then a line for each other cell - the swatch of its series (8px), its head and its value;
+# the first line of a mark of one value holds that value.
 # A long head wraps within the tip, the value keeps its line. The metrics are a rule of the tip's
 # own attribute, which outweighs the single class of the tooltip whatever their order
 _TIP: Final = htmx.style(
@@ -226,6 +247,19 @@ _OVERLAY_HOLE: Final = htmx.style(
     color="var(--pv-muted)",
     padding="0 3.25rem",
 )
+# the series of bars or lines, in a row over their plot
+_LEGEND_ROW: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.25rem 1rem",
+    margin=0,
+    padding=0,
+    list_style="none",
+    overflow_wrap="anywhere",
+    when={" > li": {"display": "flex", "align-items": "center", "gap": "0.375rem", "min-width": 0}},
+)
+# the parts of a donut beside it, a line each
 _LEGEND: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="grid",
@@ -235,9 +269,14 @@ _LEGEND: Final = htmx.style(
     list_style="none",
     when={
         " > li": {"display": "flex", "align-items": "center", "gap": "0.5rem"},
-        " > li > span:nth-child(2)": {"flex": "1 1 auto", "min-width": 0},
+        " > li > span:nth-child(2)": {
+            "flex": "1 1 auto",
+            "min-width": 0,
+            "overflow-wrap": "anywhere",
+        },
         # what follows the name is a value, then a share: right aligned, the share muted
         " > li > span:nth-child(n+3)": {
+            "flex": "none",
             "min-width": "2rem",
             "text-align": "right",
             "font-variant-numeric": "tabular-nums",
@@ -268,6 +307,7 @@ _DETAILS: Final = htmx.style(
         " > summary::before": {**CHEVRON, "margin-inline-end": "0.5rem"},
         "[open] > summary::before": CHEVRON_OPEN,
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " > summary:focus-visible": focus_ring(2),
         " > div": {"margin-top": "0.5rem"},
         " > p": {"margin-top": "0.5rem"},
     }
@@ -294,7 +334,7 @@ _GRID: Final = htmx.style(
 _TRACK: Final = htmx.style(fill="none", stroke="var(--pv-border)", stroke_width=20)
 # the band of a category whose bars are all zero, which is drawn nowhere else: unseen, it is what
 # the pointer finds and what the tip is placed by
-_EMPTY_BAND: Final = htmx.style(opacity=0)
+_EMPTY_BAND: Final = htmx.style(fill="none", pointer_events="all")
 # the crosshair of a line chart and the markers of the point under it, shown by the client script
 _CROSS: Final = htmx.style(display="none", when={f"[data-{CHART_ACTIVE}]": {"display": "inline"}})
 _CROSS_LINE: Final = htmx.style(
@@ -402,6 +442,7 @@ STYLES: Final = Styles.of(
     _CROSS_LINE,
     _SPARK_STROKE,
     _SPARK_DOT,
+    _LEGEND_ROW,
     _LEGEND,
     _LEGEND_MARK,
     _LEGEND_BLOCK,
@@ -509,7 +550,7 @@ class ChartPending(State):
 
     Given as the ``data`` of ``bar_chart`` and ``donut_chart`` and as the ``series`` of
     ``grouped_bar_chart`` and ``line_chart``. The figure is ``aria-busy``, has no table and its
-    drawing is described by the text.
+    drawing is described by the text; the ``labels`` the chart takes are written.
 
     Parameters
     ----------
@@ -722,10 +763,17 @@ def _showing(
     ``columns`` - and in a polite live region. The script makes the wrapper one stop of the focus,
     described by the hidden words of the keys; without it the wrapper takes no focus and promises
     no keys, and the drawing, the legend and the table say it all."""
+    # the one value of a bar or a slice stands beside its head, where the values of several series
+    # have a line each, under it
+    single: bool = columns[0].series is None
     return htmx.div(
         drawing,
         htmx.div(
-            htmx.span(data={CHART_HEAD: ""}, css=_TIP_HEAD),
+            htmx.span(
+                htmx.span(data={CHART_HEAD: ""}), htmx.b(data={CHART_VALUE: ""}), css=_TIP_ROW
+            )
+            if single
+            else htmx.span(data={CHART_HEAD: ""}, css=_TIP_HEAD),
             *(
                 htmx.span(
                     _block_mark(column.series, 8, _TIP_SWATCH)
@@ -735,7 +783,7 @@ def _showing(
                     htmx.b(data={CHART_VALUE: ""}),
                     css=_TIP_ROW,
                 )
-                for column in columns
+                for column in (columns[1:] if single else columns)
             ),
             id=f"{base}-tip",
             popover="manual",
@@ -754,7 +802,7 @@ def _showing(
 
 
 def _chart_figure(
-    title: str, description: str | None, *parts: Child, ident: str | None, busy: bool = False
+    title: str, description: str | None, *parts: Child, ident: str | None, pending: bool = False
 ) -> Node:
     return htmx.figure(
         htmx.figcaption(
@@ -764,13 +812,16 @@ def _chart_figure(
         ),
         *parts,
         id=ident,
-        aria_busy=True if busy else None,
+        aria_busy=True if pending else None,
+        # a pending chart is the loader itself, not an area which a request refreshes: it is not
+        # dimmed
+        data={LOADER: ""} if pending else None,
         css=_FIGURE,
     )
 
 
-def _legend(items: Sequence[Child], /) -> Node:
-    return htmx.ul(*items, css=_LEGEND)
+def _legend(items: Sequence[Child], css: Style, /) -> Node:
+    return htmx.ul(*items, css=css)
 
 
 def _block_mark(index: int, side: int, css: Style, /) -> Node:
@@ -827,6 +878,35 @@ def _band_labels(
         )
 
     return shown
+
+
+def _point_labels(
+    labels: Sequence[str], spacing: float, at: Callable[[int], float], y: float
+) -> Sequence[Node]:
+    """The labels under the points of a line at ``at(index)``, thinned as the bands are, but for the
+    last one, which is always written: one before it gives way where it would be nearer to it than
+    the others are to one another. Where the last does not fit centred it ends at the edge of the
+    drawing."""
+    last: int = len(labels) - 1
+    step: int = max(1, math.ceil(_LABEL_SPACE / spacing))
+    pitch: float = step * spacing
+    room: float = _WIDTH - at(last)
+    chars: int = max(2, int(pitch / _CHAR))
+    centred: bool = _CHAR * min(len(labels[last]), chars) / 2 <= room
+    shown: Sequence[tuple[int, int]] = [
+        *((index, chars) for index in range(0, last - step + 1, step)),
+        (last, chars if centred else min(chars, max(2, int((pitch / 2 + room) / _CHAR)))),
+    ]
+    return [
+        svg.text(
+            _truncate(labels[index], limit),
+            x=round(at(index), 2) if centred or index != last else _WIDTH,
+            y=round(y, 2),
+            text_anchor="middle" if centred or index != last else "end",
+            css=_TICK_TEXT,
+        )
+        for index, limit in shown
+    ]
 
 
 # -- the plane of a drawing with an axis of values
@@ -1116,8 +1196,9 @@ class _Bars(NamedTuple):
     def _written(self, text: str, /) -> str:
         return text if self.limit is None else _truncate(text, self.limit)
 
-    def group(self, index: int, bars: Sequence[_Bar], /) -> Node:
-        """The category ``index``: the bars and their labels, a mark of the row ``index``."""
+    def group(self, index: int, bars: Sequence[_Bar], share: str | None, /) -> Node:
+        """The category ``index``: the bars and their labels, a mark of the row ``index`` and, for
+        the tip, of the ``share`` of the category."""
         drawn: int = 1 if self.stacked else len(self.series)
         start: float = (
             self.plane.left if self.plane.vertical else self.plane.top
@@ -1187,7 +1268,10 @@ class _Bars(NamedTuple):
                 )
             )
 
-        return svg.g(*parts, data={CHART_MARK: str(index)})
+        return svg.g(
+            *parts,
+            data={CHART_MARK: str(index)} | ({} if share is None else {CHART_SHARE: share}),
+        )
 
 
 def _bar_plane(
@@ -1286,7 +1370,10 @@ def _blank_chart(
         )
         band: float = (_WIDTH - 2 * _RIGHT) / count
         height: float = _HEIGHT
-        thickness: float = min(_BAR_WIDE, band * 0.7)
+        # many columns, or the points of a line, are stood for by a few bars across the plot
+        drawn: int = count if count <= _FEW_BARS else len(_PLACEHOLDER_BARS)
+        slot: float = band * count / drawn
+        thickness: float = min(_BAR_WIDE, slot * 0.7)
 
     else:
         left: float = _CATEGORY_MARGIN if named else _RIGHT
@@ -1295,7 +1382,7 @@ def _blank_chart(
         plane = _Plane(
             False, left, 8, _WIDTH - _RIGHT, height - _BOTTOM, _Axis(0, 1, left, _WIDTH - _RIGHT)
         )
-        thickness = _BAR
+        drawn, slot, thickness = count, band, _BAR
 
     gridlines: Sequence[Node] = [plane.grid(index / (_TICKS - 1), _GRID) for index in range(_TICKS)]
     match state:
@@ -1304,18 +1391,18 @@ def _blank_chart(
             marks: Sequence[Node] = [
                 plane.bar(
                     0,
-                    share,
-                    round(start + band * index + (band - thickness) / 2, 2),
+                    _PLACEHOLDER_BARS[index % len(_PLACEHOLDER_BARS)],
+                    round(start + slot * index + (slot - thickness) / 2, 2),
                     thickness,
                     _PLACEHOLDER,
                     radius=_RADIUS,
                 )
-                for index, share in enumerate(_PLACEHOLDER_BARS)
+                for index in range(drawn)
             ]
             overlay: Node = None
 
         case _Vacant():
-            marks = _bar_names(plane, band, labels)
+            marks = ()
             overlay = htmx.div(
                 state.text,
                 aria_hidden=True,
@@ -1327,22 +1414,22 @@ def _blank_chart(
             )
 
     drawing: Node = _root(
-        heading, state.text, _WIDTH, height, _BARS, *gridlines, *marks, ident=ident
+        heading,
+        state.text,
+        _WIDTH,
+        height,
+        _BARS,
+        *gridlines,
+        *marks,
+        *_bar_names(plane, band, labels),
+        ident=ident,
     )
     return _chart_figure(
         heading,
         description,
-        # the grey bars are the loader of a busy figure: its dimming leaves them as they are
-        _plot(
-            htmx.div(
-                drawing,
-                overlay,
-                data={LOADER: ""} if isinstance(state, _Loading) else None,
-                css=_FRAME,
-            )
-        ),
+        _plot(htmx.div(drawing, overlay, css=_FRAME)),
         ident=ident,
-        busy=isinstance(state, _Loading),
+        pending=isinstance(state, _Loading),
     )
 
 
@@ -1359,6 +1446,15 @@ def _bar_columns(series: Sequence[Series], *, totals: bool, text: ChartText) -> 
         *(_Column(item.name, index) for index, item in enumerate(series)),
         *((_Column(text.total_head, None),) if totals else ()),
     )
+
+
+def _bar_shares(values: Sequence[float], /) -> Sequence[str] | None:
+    """The share of each value in their total - ``None`` where the total is zero."""
+    if any(value < 0 for value in values):
+        raise MarkupError("A bar chart with show_share takes values which are not negative")
+
+    total: float = sum(values)
+    return [_percent(value / total) for value in values] if total > 0 else None
 
 
 def _bar_table(
@@ -1383,7 +1479,7 @@ def _bar_table(
     return _data_table(text.category_head, columns, rows, title=title, data_label=data_label)
 
 
-def _bar_figure(
+def _bar_figure(  # noqa: PLR0913 - the options of both bar charts, read by the two callers
     heading: str,
     description: str | None,
     categories: Sequence[str],
@@ -1397,6 +1493,7 @@ def _bar_figure(
     empty: str,
     text: ChartText,
     ident: str | None,
+    shares: Sequence[str] | None = None,
 ) -> Node:
     if orientation not in ("vertical", "horizontal"):
         raise MarkupError(f"Unknown orientation: {orientation!r}")
@@ -1406,7 +1503,7 @@ def _bar_figure(
         return _blank_chart(
             heading,
             description,
-            (),
+            categories,
             vertical=vertical,
             state=_Loading(_pending_text(series, text)),
             ident=ident,
@@ -1476,26 +1573,30 @@ def _bar_figure(
         height,
         _BARS,
         *_value_axis(plane, ticks, format),
-        *(bars.group(index, group) for index, group in enumerate(spans)),
+        *(
+            bars.group(index, group, None if shares is None else shares[index])
+            for index, group in enumerate(spans)
+        ),
         *_bar_names(plane, band, categories),
         ident=ident,
     )
     return _chart_figure(
         heading,
         description,
+        _legend([_swatch_item(index, item.name) for index, item in enumerate(series)], _LEGEND_ROW)
+        if len(series) > 1
+        else None,
         _plot(
             _showing(
                 drawing,
-                kind=CHART_MARKS,
+                # the tip of a horizontal bar stands beside it, over the end of none of the others
+                kind=CHART_MARKS if plane.vertical else CHART_ROWS,
                 title=heading,
                 base=_base_id(heading, drawn_summary, ident),
-                columns=columns,
+                columns=columns if shares is None else (*columns, _Column(text.share_head, None)),
                 text=text,
                 css=_FRAME,
-            ),
-            _legend([_swatch_item(index, item.name) for index, item in enumerate(series)])
-            if len(series) > 1
-            else None,
+            )
         ),
         _bar_table(
             categories,
@@ -1518,6 +1619,7 @@ def bar_chart(
     data: Sequence[Datum] | ChartPending,
     description: str | None = None,
     orientation: Orientation = "vertical",
+    show_share: bool = False,
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
     data_label: str | None = None,
@@ -1538,6 +1640,9 @@ def bar_chart(
     the pointer reaches another bar or leaves the chart. The words of the keys are ``key_hint`` of
     the ``text``. Without the script the drawing takes no focus.
 
+    ``show_share`` adds the share of the bar in the total to the tip, for values which are parts of
+    a whole (counts, amounts - not averages); nothing is added while the total is zero.
+
     The drawing is named by the ``title`` and described by ``summary`` (what is the highest and
     the lowest, when not given); the table is folded under ``data_label``, so every value is
     available without the drawing. ``format`` writes a value as text. ``description`` is the muted
@@ -1552,8 +1657,9 @@ def bar_chart(
     name and description are made from it (``<id>-title``, ``<id>-desc``). Without it the figure
     has no id and they come from the title and the summary - so a page which shows the same chart
     twice gives each an ``id``.
-    More than 200 categories, a label which is empty and values which are not finite numbers are a
-    ``MarkupError``; ``text`` is a ``ChartText``, ``Texts.chart`` of the context when not given.
+    More than 200 categories, a label which is empty, values which are not finite numbers and a
+    negative one with ``show_share`` are a ``MarkupError``; ``text`` is a ``ChartText``,
+    ``Texts.chart`` of the context when not given.
     """
     heading: str = _checked_title(title)
     texts: Texts = state_of(Texts)
@@ -1564,10 +1670,12 @@ def bar_chart(
     if isinstance(data, ChartPending):
         categories: Sequence[str] = ()
         groups: Sequence[Series] | ChartPending = data
+        shares: Sequence[str] | None = None
 
     else:
         categories, values = _pairs_input(data)
         groups = (Series(name=heading, values=values),) if values else ()
+        shares = _bar_shares(values) if show_share else None
 
     return _bar_figure(
         heading,
@@ -1582,6 +1690,7 @@ def bar_chart(
         empty=empty,
         text=words,
         ident=ident,
+        shares=shares,
     )
 
 
@@ -1766,7 +1875,7 @@ def line_chart(
 
     One line for each ``Series``, a value for each of the ``labels`` (evenly spaced). Series are
     told apart by colour, by a dash pattern and by the shape of their markers, so colour is never
-    the only carrier; the legend, an HTML list next to the drawing, shows the same marks.
+    the only carrier; the legend, an HTML list over the drawing, shows the same marks.
     ``markers`` are drawn at the first and the last point when not given, at every point with
     ``True`` and at none with ``False`` (a single point always has one). The client script draws a
     crosshair, with a marker of each line, at the point nearest to the pointer or reached by the
@@ -1799,7 +1908,7 @@ def line_chart(
         return _blank_chart(
             heading,
             subtitle,
-            (),
+            names,
             vertical=True,
             state=_Loading(_pending_text(series, words)),
             ident=ident,
@@ -1898,15 +2007,17 @@ def line_chart(
             for item in lines
             if named
         ),
-        *_band_labels(
-            names, spacing, lambda index: (at(index), plane.bottom + _LABEL_DROP), anchor="middle"
-        ),
+        *_point_labels(names, spacing, at, plane.bottom + _LABEL_DROP),
         ident=ident,
     )
     columns: Sequence[_Column] = [_Column(item.name, index) for index, item in enumerate(lines)]
     return _chart_figure(
         heading,
         subtitle,
+        _legend(
+            [htmx.li(_line_mark(index), htmx.span(item.name)) for index, item in enumerate(lines)],
+            _LEGEND_ROW,
+        ),
         _plot(
             _showing(
                 drawing,
@@ -1916,13 +2027,7 @@ def line_chart(
                 columns=columns,
                 text=words,
                 css=_FRAME,
-            ),
-            _legend(
-                [
-                    htmx.li(_line_mark(index), htmx.span(item.name))
-                    for index, item in enumerate(lines)
-                ]
-            ),
+            )
         ),
         _data_table(
             words.category_head,
@@ -2091,9 +2196,9 @@ def _blank_donut(
             return _chart_figure(
                 heading,
                 description,
-                _plot(htmx.div(drawing, data={LOADER: ""}, css=_DONUT_FRAME)),
+                _plot(htmx.div(drawing, css=_DONUT_FRAME)),
                 ident=ident,
-                busy=True,
+                pending=True,
             )
 
         case _Vacant():
@@ -2228,7 +2333,8 @@ def donut_chart(
                 [
                     _swatch_item(index, label, format(value), _percent(share))
                     for index, ((label, value), share) in enumerate(zip(pairs, shares, strict=True))
-                ]
+                ],
+                _LEGEND,
             ),
         ),
         _data_table(

@@ -22,7 +22,7 @@ from paive.components import (
 from paive.components import (
     _graph as graph_module,
 )
-from paive.components._base import TONES
+from paive.components._base import PANEL_FILL, TONES
 from paive.components._graph_layout import (
     GraphLayout,
     Slot,
@@ -35,7 +35,7 @@ from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
 from tests._helpers import composited, contrast, scheme_values
-from tests._mixes import resolved
+from tests._mixes import resolved, scheme_side
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -880,7 +880,11 @@ def test_the_links_are_one_and_a_half_pixels_and_the_dashes_are_four_four() -> N
 
 def test_the_frame_is_the_canvas_with_28px_zoom_buttons() -> None:
     sheet = STYLES.stylesheet()
-    assert "background:var(--pv-bg)" in sheet
+    # the ground of code: lighter than a card in the dark. The halo of a label is of that ground
+    canvas = "light-dark(var(--pv-bg), var(--pv-surface-2))"
+    frame = graph_module._VIEWPORT.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+    assert f"background:{canvas}" in frame
+    assert f"[data-graph-text]{{stroke:{canvas}}}" in frame
     assert "width:1.75rem" in sheet
 
 
@@ -1316,9 +1320,11 @@ def test_what_steps_back_keeps_its_text_readable_in_both_schemes() -> None:
     assert float(strokes.group(1)) < float(node.group(1))
     for scheme in (0, 1):
         colors = scheme_values(scheme)
-        page = colors["--pv-bg"]
-        for text, ground in _far_pairs(colors):
-            faded = float(node.group(1))
-            assert contrast(_faded(text, page, faded), _faded(ground, page, faded)) >= 4.5
-        faded = float(label.group(1))
-        assert contrast(_faded(colors["--pv-muted"], page, faded), page) >= 4.5
+        # on the page, and on the canvas of a graph which has a frame
+        canvas = resolved(scheme_side(PANEL_FILL, scheme), colors, "#000000")
+        for page in (colors["--pv-bg"], canvas):
+            for text, ground in _far_pairs(colors):
+                faded = float(node.group(1))
+                assert contrast(_faded(text, page, faded), _faded(ground, page, faded)) >= 4.5
+            faded = float(label.group(1))
+            assert contrast(_faded(colors["--pv-muted"], page, faded), page) >= 4.5

@@ -1,7 +1,7 @@
 import re
 from collections.abc import Callable, Iterable, MutableSequence, Sequence
 from difflib import SequenceMatcher
-from typing import Annotated, Final, assert_never
+from typing import Annotated, Final, NamedTuple, assert_never
 
 from haiway import State, Verifier
 
@@ -10,6 +10,7 @@ from paive._hooks import SCROLL_CUE
 from paive.components._base import (
     CHEVRON_DOWN,
     CHEVRON_END,
+    PANEL_FILL,
     SUCCESS_PAINT,
     TEXT_STYLES,
     accessible_name,
@@ -22,7 +23,8 @@ from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import DiffGutter, Texts, checked_text
 
-_COLUMNS: Final = 5
+# the columns of a side: the line numbers, the marks and the text
+_SIDE: Final = 3
 _FOLDED_MINIMUM: Final = 2
 _GAP: Final = 2
 # a pair of lines which share less than this is marked whole, not word by word
@@ -52,9 +54,10 @@ _DIFF: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     width="100%",
     border_collapse="collapse",
-    table_layout="auto",
+    # the columns are those of ``_columns``, whatever the texts hold: both sides are as wide
+    table_layout="fixed",
     when={
-        " th": {
+        ' th[scope="colgroup"]': {
             "height": "2rem",
             "padding": "0 0.75rem",
             # not a border: a collapsed one would give its half pixel to the first row
@@ -63,8 +66,10 @@ _DIFF: Final = htmx.style(
             "vertical-align": "middle",
             "font-weight": 500,
             "color": "var(--pv-muted)",
-            "white-space": "nowrap",
+            "overflow-wrap": "anywhere",
         },
+        # the row which names the columns of the sides is heard, not seen: it takes no height
+        ' :is(th[scope="col"], thead td)': {"padding": 0},
         " td": {"vertical-align": "top"},
         # a fold is closed until its details open - no script, the rows follow the toggle. The
         # grammar of the selectors has no ``:not`` within ``:has``, so the rows are hidden by their
@@ -87,43 +92,43 @@ _DIFF: Final = htmx.style(
         },
     },
 )
-# a line is 22px tall: the 20px of its text and a pixel above and below
+# a line is 22px tall: the 20px of its text and a pixel above and below. The text starts right after
+# the column of the marks
 _TEXT: Final = htmx.style(
     TEXT_STYLES["code-medium"],
-    width="50%",
     vertical_align="top",
-    padding="1px 0.75rem 1px 0.5rem",
+    padding="1px 0.75rem 1px 0",
     white_space="pre-wrap",
     overflow_wrap="anywhere",
 )
-# the old numbers, the markers and the new numbers: tight, apart from the text, on the fill of
-# their line. The numbers are 40px wide and right aligned, the markers 16px
+# the line numbers of a side, on the fill of their line and right aligned
 _GUTTER: Final = htmx.style(
     TEXT_STYLES["code-medium"],
     vertical_align="top",
-    width="2.5rem",
     padding="1px 0.5rem 1px 0",
     white_space="nowrap",
     text_align="right",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
 )
-_MARKER: Final = htmx.style(width="1rem", padding_inline="0", text_align="center")
-# the marks, bolder: a removed line in the darker red of a text on its tint, an added one in the
-# darker green. A changed line has both sides, so its mark is not the colour of either
+_MARKER: Final = htmx.style(padding_inline="0", text_align="center")
+# the columns of a side: its numbers, 40px wide (more where they have five digits), its marks, 16px,
+# and its text, which takes the rest
+_NUMBERS: Final = htmx.style(width="2.5rem")
+_LONG_NUMBERS: Final = htmx.style(width="4rem")
+_LONG_NUMBER: Final = 10_000
+_MARKS: Final = htmx.style(width="1rem")
+# the marks, bolder, in the colour of their side: the darker red of a text on its tint for the text
+# before, the darker green for the one after
 _REMOVED_MARK: Final = htmx.style(color="var(--pv-bad-soft-text)", font_weight=600)
 _ADDED_MARK: Final = htmx.style(color=SUCCESS_PAINT.text, font_weight=600)
-_CHANGED_MARK: Final = htmx.style(font_weight=600)
 # the rows of a fold, until its details open
 _FOLDED_ROWS: Final = htmx.style(display="none")
-# the side of a line which is not there
-_VOID: Final = htmx.style(background="var(--pv-bg)")
-_PLAIN_FILL: Final = htmx.style(background="transparent")
 _REMOVED_FILL: Final = htmx.style(background="var(--pv-bad-soft)")
 _ADDED_FILL: Final = htmx.style(background="var(--pv-ok-soft)")
 _FOLD: Final = htmx.style(
     padding=0,
-    background="var(--pv-bg)",
+    background=PANEL_FILL,
     color="var(--pv-accent-fg)",
     when={
         " details > summary": {
@@ -161,12 +166,12 @@ STYLES: Final = Styles.of(
     _TEXT,
     _GUTTER,
     _MARKER,
+    _NUMBERS,
+    _LONG_NUMBERS,
+    _MARKS,
     _REMOVED_MARK,
     _ADDED_MARK,
-    _CHANGED_MARK,
     _FOLDED_ROWS,
-    _VOID,
-    _PLAIN_FILL,
     _REMOVED_FILL,
     _ADDED_FILL,
     _FOLD,
@@ -360,43 +365,34 @@ def _parts(parts: Sequence[_Part], mark: Callable[[str], Node]) -> Sequence[Chil
     return tuple(mark(part.text) if isinstance(part, _Marked) else part.text for part in parts)
 
 
-def _number(number: int | None, fill: Style) -> Node:
-    return htmx.td(str(number) if number is not None else None, css=[_GUTTER, fill])
+class _Mark(NamedTuple):
+    # the kind of a change on one side: its sign, the word for it, their colour and the fill of the
+    # line
+    glyph: str
+    word: str
+    look: Style
+    fill: Style
 
 
-def _marker(glyph: str, word: str, look: Style, fill: Style) -> Node:
-    return htmx.td(
-        htmx.span(glyph, aria_hidden=True),
-        htmx.span(word, css=VISUALLY_HIDDEN),
-        css=[_GUTTER, _MARKER, look, fill],
+def _side(number: int, children: Sequence[Child], mark: _Mark | None, /) -> Sequence[Node]:
+    """The line ``number`` of a text: its number, the mark of its change and its text."""
+    fill: Sequence[Style] = () if mark is None else (mark.fill,)
+    return (
+        htmx.td(str(number), css=[_GUTTER, *fill]),
+        htmx.td(css=[_GUTTER, _MARKER])
+        if mark is None
+        else htmx.td(
+            htmx.span(mark.glyph, aria_hidden=True),
+            htmx.span(mark.word, css=VISUALLY_HIDDEN),
+            css=[_GUTTER, _MARKER, mark.look, mark.fill],
+        ),
+        htmx.td(children, css=[_TEXT, *fill]),
     )
 
 
-def _text_cell(children: Sequence[Child] | None, fill: Style) -> Node:
-    if children is None:
-        return htmx.td(css=_VOID)
-
-    return htmx.td(children, css=[_TEXT, fill])
-
-
-def _line(
-    old_children: Sequence[Child] | None,
-    old_no: int | None,
-    marker: Node,
-    new_no: int | None,
-    new_children: Sequence[Child] | None,
-    *,
-    old_fill: Style,
-    new_fill: Style,
-) -> Node:
-    # each side is filled by the kind of its own line: a changed one is red before and green after
-    return htmx.tr(
-        _text_cell(old_children, old_fill),
-        _number(old_no, old_fill),
-        marker,
-        _number(new_no, new_fill),
-        _text_cell(new_children, new_fill),
-    )
+def _no_side() -> Node:
+    # the side of a line which is not there
+    return htmx.td(colspan=_SIDE)
 
 
 def _row_node(
@@ -404,55 +400,57 @@ def _row_node(
 ) -> Node:
     match row:
         case _Same():
-            return _line(
-                (row.text,),
-                row.old_no,
-                htmx.td(css=[_GUTTER, _MARKER]),
-                row.new_no,
-                (row.text,),
-                old_fill=_PLAIN_FILL,
-                new_fill=_PLAIN_FILL,
+            return htmx.tr(
+                _side(row.old_no, (row.text,), None), _side(row.new_no, (row.text,), None)
             )
 
         case _Removed():
-            return _line(
-                (row.text,),
-                row.old_no,
-                _marker(_REMOVED_GLYPH, removed, _REMOVED_MARK, _REMOVED_FILL),
-                None,
-                None,
-                old_fill=_REMOVED_FILL,
-                new_fill=_PLAIN_FILL,
-            )
+            mark = _Mark(_REMOVED_GLYPH, removed, _REMOVED_MARK, _REMOVED_FILL)
+            return htmx.tr(_side(row.old_no, (row.text,), mark), _no_side())
 
         case _Added():
-            return _line(
-                None,
-                None,
-                _marker(_ADDED_GLYPH, added, _ADDED_MARK, _ADDED_FILL),
-                row.new_no,
-                (row.text,),
-                old_fill=_PLAIN_FILL,
-                new_fill=_ADDED_FILL,
-            )
+            mark = _Mark(_ADDED_GLYPH, added, _ADDED_MARK, _ADDED_FILL)
+            return htmx.tr(_no_side(), _side(row.new_no, (row.text,), mark))
 
         case _Changed():
-            return _line(
-                _parts(row.sides[0], htmx.del_),
-                row.old_no,
-                _marker(_CHANGED_GLYPH, changed, _CHANGED_MARK, _REMOVED_FILL),
-                row.new_no,
-                _parts(row.sides[1], htmx.ins),
-                old_fill=_REMOVED_FILL,
-                new_fill=_ADDED_FILL,
+            # each side has the colours of the kind of its own line: red before and green after
+            before = _Mark(_CHANGED_GLYPH, changed, _REMOVED_MARK, _REMOVED_FILL)
+            after = _Mark(_CHANGED_GLYPH, changed, _ADDED_MARK, _ADDED_FILL)
+            return htmx.tr(
+                _side(row.old_no, _parts(row.sides[0], htmx.del_), before),
+                _side(row.new_no, _parts(row.sides[1], htmx.ins), after),
             )
 
         case _:
             assert_never(row)
 
 
+def _head(label: str, number: str, change: str, /) -> tuple[Node, Sequence[Node]]:
+    """The heads of a side: its ``label`` over all its columns, and the names of the columns of the
+    numbers and the marks, which are only heard."""
+    return (
+        htmx.th(label, colspan=_SIDE, scope="colgroup"),
+        (
+            *(
+                htmx.th(htmx.span(name, css=VISUALLY_HIDDEN), scope="col")
+                for name in (number, change)
+            ),
+            htmx.td(),
+        ),
+    )
+
+
 def _body(rows: Sequence[Node]) -> Node:
     return htmx.tbody(rows)
+
+
+def _columns(lines: int, /) -> Sequence[Node]:
+    """The columns of both sides, of texts of at most ``lines`` lines."""
+    numbers: Style = _NUMBERS if lines < _LONG_NUMBER else _LONG_NUMBERS
+    # a group for each side, as the heading of a side names the group it is over
+    return [
+        htmx.colgroup(htmx.col(css=numbers), htmx.col(css=_MARKS), htmx.col()) for _ in range(2)
+    ]
 
 
 def _hidden_body(rows: Sequence[Node]) -> Node:
@@ -486,9 +484,9 @@ def text_diff(
 ) -> Node:
     """Two texts side by side, line by line - what was removed, added and changed between them.
 
-    The lines of ``old`` stand on the left, those of ``new`` on the right, the numbers of both
-    between them with a marker of the change (a minus sign removed, ``+`` added, ``~`` changed) and
-    a word for assistive technology. In a changed line the changed words are marked, as
+    The lines of ``old`` stand on the left, those of ``new`` on the right, each with its number and
+    a marker of the change at its left (a minus sign removed, ``+`` added, ``~`` changed, on both
+    sides) and a word for assistive technology. In a changed line the changed words are marked, as
     ``del`` on the left and ``ins`` on the right; a line which shares little with its pair, or
     which is longer than 500 tokens (words, runs of whitespace and punctuation marks), is marked
     whole, with no word marks. Lines are compared by their text, a line which moved is a removed
@@ -507,9 +505,9 @@ def text_diff(
     label : str | None
         Names the diff and makes it a region reachable by keyboard, which scrolls.
     old_label : str | None
-        The heading of the column of ``old``.
+        The heading of the side of ``old``.
     new_label : str | None
-        The heading of the column of ``new``.
+        The heading of the side of ``new``.
     context : int | None
         How many unchanged lines are kept around a change, the others fold into a row which opens
         them. A run is folded only when it hides at least two lines. ``None`` shows every line.
@@ -524,8 +522,8 @@ def text_diff(
     changed_text : str | None
         The word for assistive technology of a changed line.
     gutter : DiffGutter | None
-        The visually hidden headings of the three columns between the texts: the numbers of
-        ``old``, the markers, the numbers of ``new``.
+        The visually hidden headings of the columns at the left of each text: the numbers of
+        ``old``, the numbers of ``new``, and ``change`` for the markers of both.
 
     Raises
     ------
@@ -555,7 +553,9 @@ def text_diff(
 
     checked_text(folded, frozenset({"count"}))
 
-    rows: Sequence[_Same | _Removed | _Added | _Changed] = _rows(_lines(old), _lines(new))
+    old_lines: Sequence[str] = _lines(old)
+    new_lines: Sequence[str] = _lines(new)
+    rows: Sequence[_Same | _Removed | _Added | _Changed] = _rows(old_lines, new_lines)
     if all(isinstance(row, _Same) for row in rows):
         return htmx.p(same, css=MUTED)
 
@@ -576,7 +576,7 @@ def text_diff(
                 htmx.tr(
                     htmx.td(
                         htmx.details(htmx.summary(folded.format(count=len(row.rows)))),
-                        colspan=_COLUMNS,
+                        colspan=2 * _SIDE,
                         css=_FOLD,
                     )
                 )
@@ -594,17 +594,12 @@ def text_diff(
     if group:
         bodies.append(_body(group))
 
+    old_head, old_columns = _head(old_label, gutter.old, gutter.change)
+    new_head, new_columns = _head(new_label, gutter.new, gutter.change)
     return htmx.div(
         htmx.table(
-            htmx.thead(
-                htmx.tr(
-                    htmx.th(old_label, scope="col"),
-                    htmx.th(htmx.span(gutter.old, css=VISUALLY_HIDDEN), scope="col"),
-                    htmx.th(htmx.span(gutter.change, css=VISUALLY_HIDDEN), scope="col"),
-                    htmx.th(htmx.span(gutter.new, css=VISUALLY_HIDDEN), scope="col"),
-                    htmx.th(new_label, scope="col"),
-                )
-            ),
+            _columns(max(len(old_lines), len(new_lines))),
+            htmx.thead(htmx.tr(old_head, new_head), htmx.tr(old_columns, new_columns)),
             bodies,
             css=_DIFF,
         ),

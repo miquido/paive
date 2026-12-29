@@ -115,6 +115,82 @@ const rem = (page) =>
   page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
 
 // the base rule of a picture which shrinks sits below every component style: a class sets the size
+test("the name and the description of a row stand on one line", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const trace = page.locator("#lab-trace");
+  await expect(trace).toBeVisible();
+  const offsets = await trace.evaluate((root) => {
+    // the baseline of a text: the bottom of an empty inline box put beside it
+    const baselineOf = (element) => {
+      const probe = document.createElement("i");
+      probe.style.display = "inline-block";
+      element.append(probe);
+      const { bottom } = probe.getBoundingClientRect();
+      probe.remove();
+      return bottom;
+    };
+    // the rows with an icon before the description
+    return [...root.querySelectorAll("li span:has(> svg) + span[title]")].map((words) => {
+      const name = words.parentElement.parentElement.querySelector("span[title]");
+      return Math.abs(baselineOf(name) - baselineOf(words));
+    });
+  });
+  expect(offsets.length).toBeGreaterThan(0);
+  expect(Math.max(...offsets)).toBeLessThan(0.5);
+});
+
+test("the marks of the scale stand at the gridlines of the track", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const trace = page.locator("#lab-trace");
+  await expect(trace).toBeVisible();
+  const marks = await trace.evaluate((root) => {
+    const track = root.querySelector("li svg:has(> rect)").getBoundingClientRect();
+    const scale = [...root.querySelectorAll("div[aria-hidden=true] > div > span")];
+    // the first text starts at its gridline, the last ends at it, the others are centred on theirs
+    const places = [0, 0.5, 0.5, 0.5, 1];
+    return scale.map((mark, index) => {
+      const range = document.createRange();
+      range.selectNodeContents(mark);
+      const text = range.getBoundingClientRect();
+      const gridline = track.left + (track.width * index) / (scale.length - 1);
+      return Math.abs(text.left + text.width * places[index] - gridline);
+    });
+  });
+  expect(marks).toHaveLength(5);
+  expect(Math.max(...marks)).toBeLessThan(1);
+});
+
+test("the marks of the scale never touch, however narrow the track is", async ({ page }) => {
+  await page.goto("/lab");
+  const trace = page.locator("#lab-trace");
+  const tracks = [];
+  for (const width of [320, 390, 640, 700, 768, 900, 1024, 1440]) {
+    await page.setViewportSize({ height: 900, width });
+    const { gaps, track } = await trace.evaluate((root) => {
+      const shown = [...root.querySelectorAll("div[aria-hidden=true] > div > span")].filter(
+        (mark, index, all) =>
+          index === 0 || index === all.length - 1 || mark.getBoundingClientRect().width > 0,
+      );
+      const boxes = shown.map((mark) => {
+        const range = document.createRange();
+        range.selectNodeContents(mark);
+        return range.getBoundingClientRect();
+      });
+      return {
+        gaps: boxes.slice(1).map((box, index) => box.left - boxes[index].right),
+        track: root.querySelector("li svg:has(> rect)").getBoundingClientRect().width,
+      };
+    });
+    expect(Math.min(...gaps)).toBeGreaterThan(4);
+    tracks.push([track, gaps.length]);
+  }
+  // the inner marks go with the width of the track, whatever the one of the screen
+  expect(tracks.at(-1)[1]).toBe(4);
+  expect(tracks.filter(([track]) => track < 256).every(([, gaps]) => gaps === 1)).toBe(true);
+});
+
 test("the track of a span and a sparkline keep the height their classes give", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/lab");

@@ -9,9 +9,14 @@ from haiway import ValidationError, ctx
 from paive import STREAM_END, Action, Node, update, view
 from paive._hooks import KEEP_OPEN
 from paive.components import STYLES, Target, WaterfallMark, WaterfallRunning, WaterfallSpan, ui
-from paive.components._base import NARROW
+from paive.components._base import MARK_ACCENT, NARROW, PANEL_FILL, PANEL_GROUND
 from paive.components._waterfall import (
+    _CONTENT,  # pyright: ignore[reportPrivateUsage]
+    _DESCRIPTION_ICON,  # pyright: ignore[reportPrivateUsage]
     _INDENTS,  # pyright: ignore[reportPrivateUsage]
+    _MARK_FIRST,  # pyright: ignore[reportPrivateUsage]
+    _MARK_INNER,  # pyright: ignore[reportPrivateUsage]
+    _MARK_LAST,  # pyright: ignore[reportPrivateUsage]
     _MOVED_TEXT,  # pyright: ignore[reportPrivateUsage]
     _MOVING,  # pyright: ignore[reportPrivateUsage]
     _OPEN_BODY,  # pyright: ignore[reportPrivateUsage]
@@ -138,7 +143,7 @@ def test_a_zero_range_draws_the_tick_only() -> None:
     html = render(ui.waterfall(_span("a", 3, 0), _span("b", 3, 0), label="T"))
     assert _rects(html) == [("0%", "2"), ("0%", "2")]
     # one mark on the scale, not five
-    assert html.count("<span>0</span>") == 1
+    assert re.findall(r"<span[^>]*>([^<]+)</span>", html.split("<ol")[0]) == ["0"]
 
 
 def test_an_instant_in_a_range_is_a_tick_and_the_end_is_kept_within_the_track() -> None:
@@ -168,7 +173,32 @@ def test_the_scale_has_five_marks_and_hides_the_middle_ones_on_narrow_screens() 
     sheet = STYLES.stylesheet()
     assert "@media (max-width: 639.98px)" in sheet
     assert "minmax(3rem, 10rem) minmax(6rem, 1fr) minmax(3rem, 4.5rem)" in sheet
-    assert scale.count("<span class=") == 3
+    # each mark stands at its gridline without a width of its own: the first text runs over from its
+    # start, the last from its end, and the three between, which are hidden, are centred
+    marks = re.findall(r'<span class="([^"]+)">', scale)
+    assert marks == [_MARK_FIRST.name, *([_MARK_INNER.name] * 3), _MARK_LAST.name]
+    for style, place in (
+        (_MARK_FIRST, "flex-start"),
+        (_MARK_INNER, "center"),
+        (_MARK_LAST, "flex-end"),
+    ):
+        css = style.css.replace(": ", ":")
+        assert f"justify-content:{place}" in css
+        assert ("display:none" in css) == (style is _MARK_INNER)
+
+
+def test_the_icon_of_a_description_stands_on_the_line_of_the_name() -> None:
+    # an icon has no baseline of its own but its bottom: an empty line of text beside it gives one
+    css = _DESCRIPTION_ICON.css.replace(": ", ":")
+    assert '::before{content:"\N{ZERO WIDTH SPACE}"}' in css
+    assert "align-items:center" in css
+
+
+def test_the_details_of_a_row_are_on_the_ground_of_code() -> None:
+    css = _CONTENT.css.replace(": ", ":")
+    assert f"background:{PANEL_FILL}" in css
+    # code in them is a step darker than they are in the dark scheme, where it would have no edge
+    assert f"{PANEL_GROUND}:light-dark(var(--pv-bg), var(--pv-surface))" in css
 
 
 def test_the_columns_keep_the_track_a_floor_at_any_width() -> None:
@@ -449,7 +479,7 @@ def test_current_is_marked_once_on_the_button_or_on_the_row() -> None:
     assert re.search(r'<button type="button" aria-current="true"', html)
     sheet = STYLES.stylesheet()
     assert "var(--pv-accent-soft)" in sheet
-    assert "box-shadow:inset 3px 0 0 var(--pv-accent)" in sheet
+    assert f"box-shadow:inset 3px 0 0 {MARK_ACCENT}" in sheet
     on_the_row = '<li aria-level="1" aria-current="true"'
     for key, where in (("b", on_the_row), ("c", on_the_row)):
         shown = render(
@@ -568,7 +598,7 @@ def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> N
     # the range is 0 to 4 seconds: the running span ends where it has reached
     assert '<rect x="50%" y="31.25%" width="50%" height="37.5%" fill="currentColor"' in html
     assert len(_open_end(html)) == 1 + 8
-    assert "<span>4.00 s</span></div>" in html
+    assert ">4.00 s</span></div>" in html
 
 
 def test_a_running_bar_is_square_and_fades_out_at_its_open_end_after_its_start_tick() -> None:

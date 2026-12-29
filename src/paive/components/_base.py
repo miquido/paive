@@ -217,6 +217,15 @@ NEUTRAL_EDGE: Final = "color-mix(in srgb, var(--pv-border), var(--pv-border-stro
 # under a tab: the accent itself in the light scheme, the readable accent in the dark one
 MARK_ACCENT: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 
+# the fill of what is read or explored within a page - code, JSON, a value to copy, the details of a
+# waterfall row, the canvas of a graph: the grey of the page in the light scheme, a step lighter
+# than a card in the dark one
+PANEL_FILL: Final = "light-dark(var(--pv-bg), var(--pv-surface-2))"
+# what holds code, JSON or a value to copy on a fill of its own, such as a chat bubble, gives them
+# their ground by this property
+PANEL_GROUND: Final = "--pvi-panel"
+PANEL_BACKGROUND: Final = f"var({PANEL_GROUND}, {PANEL_FILL})"
+
 
 class TonePaint(NamedTuple):
     """The colour of a tone, the tint under a text of that colour and the text for the tint.

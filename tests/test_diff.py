@@ -7,12 +7,13 @@ from paive.components import STYLES, ui
 from paive.components._diff import (
     _ADDED_FILL,  # pyright: ignore[reportPrivateUsage]
     _ADDED_MARK,  # pyright: ignore[reportPrivateUsage]
-    _CHANGED_MARK,  # pyright: ignore[reportPrivateUsage]
+    _DIFF,  # pyright: ignore[reportPrivateUsage]
     _FOLDED_ROWS,  # pyright: ignore[reportPrivateUsage]
     _FRAME,  # pyright: ignore[reportPrivateUsage]
     _REMOVED_FILL,  # pyright: ignore[reportPrivateUsage]
     _REMOVED_MARK,  # pyright: ignore[reportPrivateUsage]
     _Changed,  # pyright: ignore[reportPrivateUsage]
+    _columns,  # pyright: ignore[reportPrivateUsage]
     _Fold,  # pyright: ignore[reportPrivateUsage]
     _Kept,  # pyright: ignore[reportPrivateUsage]
     _Marked,  # pyright: ignore[reportPrivateUsage]
@@ -26,13 +27,19 @@ from tests._helpers import contrast, scheme_values
 from tests._mixes import resolved
 
 _HEAD = (
-    '<thead><tr><th scope="col">Before</th><th scope="col"><span>Line before</span></th>'
-    '<th scope="col"><span>Change</span></th><th scope="col"><span>Line after</span></th>'
-    '<th scope="col">After</th></tr></thead>'
+    '<thead><tr><th colspan="3" scope="colgroup">Before</th>'
+    '<th colspan="3" scope="colgroup">After</th></tr>'
+    '<tr><th scope="col"><span>Line before</span></th><th scope="col"><span>Change</span></th>'
+    '<td></td><th scope="col"><span>Line after</span></th>'
+    '<th scope="col"><span>Change</span></th><td></td></tr></thead>'
 )
 _REMOVED = '<span aria-hidden="true">\N{MINUS SIGN}</span><span>removed</span>'
 _ADDED = '<span aria-hidden="true">+</span><span>added</span>'
 _CHANGED = '<span aria-hidden="true">~</span><span>changed</span>'
+
+
+# a group for each side, which its heading names
+_COLUMNS = ("<colgroup>" + "<col>" * 3 + "</colgroup>") * 2
 
 
 def _plain(markup: str) -> str:
@@ -40,10 +47,14 @@ def _plain(markup: str) -> str:
 
 
 def _row(old: str, old_no: int | None, marker: str, new_no: int | None, new: str) -> str:
-    return (
-        f"<tr><td>{old}</td><td>{'' if old_no is None else old_no}</td><td>{marker}</td>"
-        f"<td>{'' if new_no is None else new_no}</td><td>{new}</td></tr>"
+    # each side is its number, the marker and its text, or one empty cell for a line it has not
+    sides = "".join(
+        '<td colspan="3"></td>'
+        if number is None
+        else f"<td>{number}</td><td>{marker}</td><td>{text}</td>"
+        for number, text in ((old_no, old), (new_no, new))
     )
+    return f"<tr>{sides}</tr>"
 
 
 def _same(text: str, old_no: int, new_no: int) -> str:
@@ -52,12 +63,12 @@ def _same(text: str, old_no: int, new_no: int) -> str:
 
 def _table(*bodies: str) -> str:
     written = "".join(f"<tbody>{body}</tbody>" for body in bodies)
-    return f'<div data-scroll-cue=""><table>{_HEAD}{written}</table></div>'
+    return f'<div data-scroll-cue=""><table>{_COLUMNS}{_HEAD}{written}</table></div>'
 
 
 def _fold(count: int) -> str:
     summary = f"<summary>{count} unchanged lines</summary>"
-    return f'<tr><td colspan="5"><details>{summary}</details></td></tr>'
+    return f'<tr><td colspan="6"><details>{summary}</details></td></tr>'
 
 
 def _diff(
@@ -164,7 +175,7 @@ def test_context_none_shows_every_line() -> None:
     lines = "\n".join(str(number) for number in range(30))
     shown = _diff(lines, lines + "\nend", context=None)
     assert "<details>" not in shown
-    assert shown.count("<tr><td>") == 31
+    assert shown.count("<tr><td") == 31
 
 
 def test_a_fold_text_without_a_context_is_refused() -> None:
@@ -222,8 +233,8 @@ def test_the_texts_are_the_parameters_of_the_labels() -> None:
             )
         )
     )
-    assert '<th scope="col">Old</th>' in renamed
-    assert '<th scope="col">New</th>' in renamed
+    assert '<th colspan="3" scope="colgroup">Old</th>' in renamed
+    assert '<th colspan="3" scope="colgroup">New</th>' in renamed
     assert "<span>Line before</span>" in renamed
     assert "<span>modified</span>" in renamed
     assert "<span>added</span>" in _diff("", "a")
@@ -260,22 +271,15 @@ def _color(style: Style, property_: str, /) -> str:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 @pytest.mark.parametrize(
     ("mark", "fill"),
-    [
-        (_REMOVED_MARK, _REMOVED_FILL),
-        (_ADDED_MARK, _ADDED_FILL),
-        (_CHANGED_MARK, _REMOVED_FILL),
-        (_CHANGED_MARK, _ADDED_FILL),
-    ],
-    ids=["removed", "added", "changed-old", "changed-new"],
+    [(_REMOVED_MARK, _REMOVED_FILL), (_ADDED_MARK, _ADDED_FILL)],
+    ids=["before", "after"],
 )
 def test_the_marks_are_readable_on_the_fill_of_their_line(
     scheme: int, mark: Style, fill: Style
 ) -> None:
     colors = scheme_values(scheme)
     ground = colors[_color(fill, "background").removeprefix("var(").removesuffix(")")]
-    # a changed mark takes the muted text of its gutter
-    text = _color(mark, "color") if "color:" in mark.css else "var(--pv-muted)"
-    assert contrast(resolved(text, colors, ground), ground) >= 4.5
+    assert contrast(resolved(_color(mark, "color"), colors, ground), ground) >= 4.5
 
 
 def test_the_styles_fill_the_lines_hide_closed_folds_and_keep_the_text_in_place() -> None:
@@ -296,7 +300,7 @@ def test_the_styles_fill_the_lines_hide_closed_folds_and_keep_the_text_in_place(
     ) in sheet
     assert "white-space:pre-wrap" in sheet
     assert "overflow-wrap:anywhere" in sheet
-    assert "width:50%" in sheet
+    assert "table-layout:fixed" in sheet
     assert "width:2.5rem" in sheet
     assert "width:1rem" in sheet
     assert "font-variant-numeric:tabular-nums" in sheet
@@ -316,7 +320,8 @@ def test_the_gutter_headings_are_the_parameter() -> None:
         render(text_diff("a", "b", gutter=DiffGutter(old="Stare", change="Zmiana", new="Nowe")))
     )
     assert "<span>Stare</span>" in written
-    assert "<span>Zmiana</span>" in written
+    # the marks of both sides have the one name
+    assert written.count("<span>Zmiana</span>") == 2
     assert "<span>Nowe</span>" in written
 
 
@@ -344,12 +349,22 @@ def test_a_whitespace_only_change_inside_a_line_is_marked() -> None:
     )
 
 
+def test_the_numbers_have_room_for_every_line_of_the_longer_text() -> None:
+    def numbers(lines: int) -> str:
+        return "".join(render(group) for group in _columns(lines))
+
+    assert numbers(1) == numbers(9_999)
+    assert numbers(10_000) == numbers(99_999) != numbers(1)
+    # the columns are given, not found from the texts: both sides are as wide
+    assert "table-layout:fixed" in _DIFF.css.replace(": ", ":")
+
+
 def test_only_line_endings_split_a_text() -> None:
     assert _diff("a\x0cb", "a\nb") != _plain(render(text_diff("a", "a")))
     assert _diff("a\u2028b", "a\u2028b") == _plain(render(text_diff("a", "a")))
-    assert _diff("a\x0cb", "a\nb").count("<tr>") == 3  # the head, a changed and an added line
+    assert _diff("a\x0cb", "a\nb").count("<tr>") == 4  # two of the head, two changed
     for text in ("a\x0bb", "a\x1cb", "a\x85b", "a\u2029b"):
-        assert _diff(text, text.replace(text[1], "\n")).count("<tr>") == 3
+        assert _diff(text, text.replace(text[1], "\n")).count("<tr>") == 4
 
 
 def test_line_endings_and_a_final_newline_do_not_make_a_difference() -> None:
@@ -393,7 +408,7 @@ def test_popular_lines_inside_a_changed_region_are_unchanged() -> None:
     old = "\n".join(f"a{number}\n}}" for number in range(300))
     new = old.replace("a", "b")
     written = _diff(old, new)
-    assert written.count("<span>changed</span>") == 300
+    assert written.count("<span>changed</span>") == 2 * 300  # at each side
     assert written.count("<td>}</td>") == 600
 
 
@@ -415,7 +430,7 @@ def test_large_inputs_are_compared_in_a_short_time() -> None:
     render(text_diff(" ".join(words), " ".join(edited)))
     assert time.process_time() - started < 2
     # the blank lines between the edited paragraphs are not changes
-    assert written.count("<span>changed</span>") == 800
+    assert written.count("<span>changed</span>") == 2 * 800
     assert written.count(_row("", 2, "", 2, "")) == 1
 
 

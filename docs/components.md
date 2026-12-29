@@ -2207,11 +2207,12 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `json_view`: objects and arrays open and close with their size written in words (`{ 4 keys }`,
     `[ 3 items ]`: `Texts.json_view_keys`, `json_view_one_key`, `json_view_items`,
     `json_view_one_item`), `expanded` levels open at first. Every type has its form besides its
-    colour (strings quoted, `null`, `true` and `false` as words). `max_items` is how many members
-    are listed before the fold: the others are behind a link (the `more` text, `{count}` its only
-    placeholder, `Texts.json_view_more`, with a chevron which turns when they are open) which opens
-    them in place with no script. The folds of the whole value hold a thousand rows together, at
-    every depth, the first in the order of the value; the members beyond them are only counted.
+    colour (strings quoted, `null`, `true` and `false` as words). A key shows no quotes, but they
+    are in the text, so what a reader selects and copies is still JSON. `max_items` is how many
+    members are listed before the fold: the others are behind a link (the `more` text, `{count}` its
+    only placeholder, `Texts.json_view_more`, with a chevron which turns when they are open) which
+    opens them in place with no script. The folds of the whole value hold a thousand rows together,
+    at every depth, the first in the order of the value; the members beyond them are only counted.
     `max_depth` how deep it reaches (at most 40, the rest is the `truncated` text). A value which is
     not JSON is a `MarkupError`. `label` makes it a keyboard-reachable region
 - `markdown` is for text which comes from users. Raw HTML is never read: it is shown as text. Links
@@ -2234,17 +2235,18 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `markdown` does not support, and shows as the text they are: indented code blocks, setext
     headings, reference-style links, raw HTML, footnotes, bare addresses without `<>`, lazy
     continuation of quotes and list items, and HTML entities
-- `text_diff`: a table of the lines of `old` and `new` side by side with their numbers and a marker
-    (`−`, `+`, `~`) besides colour; in a changed line the changed words are `del` and `ins`, but a
-    pair of lines which is mostly different, or longer than 500 tokens, is marked whole. Unchanged
-    runs fold, keeping `context` lines around each change (`None` shows all); a fold opens without
-    JavaScript. Equal texts show the `same` message, and texts which differ only in line endings or
-    a final newline are equal. A `label` makes it a keyboard-reachable region. `old_label`,
-    `new_label`, `same`, `folded` (`{count}` its only placeholder, any other is a `MarkupError`),
-    `added_text`, `removed_text`, `changed_text` and `gutter` are the texts, for translation;
-    `gutter` is a `DiffGutter(old=, change=, new=)`, the visually hidden headings of the old-number,
-    marker and new-number columns (default `Line before`, `Change`, `Line after`). A negative
-    `context` is a `MarkupError`. It scrolls sideways with the same edge fade as `table`
+- `text_diff`: a table of the lines of `old` and `new` side by side, each side with its numbers and
+    a marker (`−`, `+`, `~`; a changed line has it on both) at its left, besides colour; in a
+    changed line the changed words are `del` and `ins`, but a pair of lines which is mostly
+    different, or longer than 500 tokens, is marked whole. Unchanged runs fold, keeping `context`
+    lines around each change (`None` shows all); a fold opens without JavaScript. Equal texts show
+    the `same` message, and texts which differ only in line endings or a final newline are equal. A
+    `label` makes it a keyboard-reachable region. `old_label`, `new_label`, `same`, `folded`
+    (`{count}` its only placeholder, any other is a `MarkupError`), `added_text`, `removed_text`,
+    `changed_text` and `gutter` are the texts, for translation; `gutter` is a
+    `DiffGutter(old=, change=, new=)`, the visually hidden headings of the old-number and new-number
+    columns and of the markers of both sides (default `Line before`, `Line after`, `Change`). A
+    negative `context` is a `MarkupError`. It scrolls sideways with the same edge fade as `table`
 - `editable` and `edit_form`: a value with an Edit button, and the form which replaces it, both with
     the same `id`, which is the whole element. Endpoint contract: Edit sends a `GET` of the
     `endpoint` of `editable`, answered with `edit_form`; Save sends a `PUT` (or `method=`: `put`,
@@ -2922,7 +2924,7 @@ async def send(request: Request) -> Response:
 
 | Component                                                                                 | Purpose                                  |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `bar_chart(title, *, data, orientation="vertical", ...)`                                  | One series of bars, from `Datum`s        |
+| `bar_chart(title, *, data, orientation="vertical", show_share=False, ...)`                | One series of bars, from `Datum`s        |
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
 | `donut_chart(title, *, data, center=None, center_description=None, ...)`                  | A ring of at most 6 parts                |
@@ -2934,11 +2936,12 @@ run of values. `description` is the muted line under the title (the period, the 
 the text which describes the drawing for assistive technology.
 
 While the data is on the way, give `ChartPending()` as the `data` (`bar_chart`, `donut_chart`) or
-the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars, or a grey ring, with no
-values, no table and `aria-busy` on the figure; `ChartPending(text=...)` words it, else it says
-`loading` of the `ChartText` (`Loading`). A chart with no data keeps its plot: the gridlines without
-numbers, the category labels where the chart has some (`labels` without series), and the `empty`
-text in the middle of it (a donut: a grey ring with the text in its hole).
+the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars over the `labels` where the
+chart takes them, or a grey ring, with no values, no table and `aria-busy` on the figure, which is
+not dimmed; `ChartPending(text=...)` words it, else it says `loading` of the `ChartText`
+(`Loading`). A chart with no data keeps its plot: the gridlines without numbers, the category labels
+where the chart has some (`labels` without series), and the `empty` text in the middle of it (a
+donut: a grey ring with the text in its hole).
 
 ```python
 from paive import ui
@@ -2980,31 +2983,37 @@ Accessibility:
     every value is available without the drawing. The drawing fills its place up to 520px and
     shrinks, its text with it, where the place is narrower (its text is 18px at 520px and 10px at
     300px); nothing scrolls
-- Every series is named in text: by the legend (the bar charts only with several series) and the
-    table. In the drawing, bars, segments and slices are told apart by colour and parted by a 2px
-    gap, through which whatever is behind the chart shows (under forced colors each series but the
-    first also gets a dashed outline of its own); lines differ by dash patterns and marker shapes
-    too (markers at the first and the last point by default, `markers=True` at every point,
-    `markers=False` at none). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
+- Every series is named in text: by the legend (a row over the plot; the bar charts only with
+    several series) and the table. In the drawing, bars, segments and slices are told apart by
+    colour and parted by a 2px gap, through which whatever is behind the chart shows (under forced
+    colors each series but the first also gets a dashed outline of its own); lines differ by dash
+    patterns and marker shapes too (markers at the first and the last point by default,
+    `markers=True` at every point, `markers=False` at none). The colours are the tokens
+    `--pv-chart-1` to `--pv-chart-6`
 - With the client script, the values of a drawing are shown in a tip: the bar, stack or slice under
-    the pointer stays and the others fade to 35%; on a line chart a dashed crosshair, with a marker
-    of each line, stands at the point nearest to the pointer and one tip gives the values of every
-    series there, in a tip above the plot, on the side of the crosshair towards the middle of the
-    drawing, so it covers neither the lines nor the legend. A tap shows the tip of the mark or point
-    under the finger, and a tap elsewhere hides it. The script makes the drawing one stop of the
-    keyboard (a `group` named by the `title`, described by `key_hint` of the `ChartText`; without
-    the script it takes no focus): the arrow keys (left and up back, right and down on), `Home` and
-    `End` move between the bars, slices or points, a polite live region says the values shown (a key
-    held down says only the last one), and Escape hides the tip until the pointer reaches another
-    mark or leaves the chart. Off its mark the tip stays for 300 ms, and while the pointer is on it,
-    so the pointer can reach it. A long series name wraps within the tip. A chart which a morph
-    refreshes keeps the mark or point it shows. The tip is filled from the row of the data table, so
-    without the script nothing is lost
+    the pointer stays and the others fade to 35%, but not the values written at them. The tip stands
+    above a column or a slice and beside a horizontal bar where it has room; for a bar of one series
+    it adds the share of the total with `show_share=True`. On a line chart a dashed crosshair, with
+    a marker of each line, stands at the point nearest to the pointer and one tip gives the values
+    of every series there, below the plot (above it where the screen ends), on the side of the
+    crosshair towards the middle of the drawing, so it covers neither the lines nor the legend. A
+    tap shows the tip of the mark or point under the finger, and a tap elsewhere hides it. The
+    script makes the drawing one stop of the keyboard (a `group` named by the `title`, described by
+    `key_hint` of the `ChartText`; without the script it takes no focus): the arrow keys (left and
+    up back, right and down on), `Home` and `End` move between the bars, slices or points, a polite
+    live region says the values shown (a key held down says only the last one), and Escape hides the
+    tip until the pointer reaches another mark or leaves the chart. Off its mark the tip stays for
+    300 ms, and while the pointer is on it, so the pointer can reach it. A long series name wraps
+    within the tip. A chart which a morph refreshes keeps the mark or point it shows. The tip is
+    filled from the row of the data table, so without the script nothing is lost
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
     it: **a page which shows the same chart twice gives each an `id`**. The tick texts and the value
     labels beside the bars take at most a third of the drawing's width and are cut with an ellipsis
     where they are longer; the table holds the values whole
+- `line_chart` labels as many points as there is room for, and always the last one.
+- `bar_chart(show_share=True)` is for values which are parts of a whole, as counts are and averages
+    are not: a negative value is a `MarkupError`, and no share is shown while the total is zero.
 - `bar_chart` always includes zero on the axis and draws negative values below the baseline (left of
     it when `horizontal`); `grouped_bar_chart(stacked=True)` with two or more series adds a total
     column to the table, and writes the net total above each stack (the way `bar_chart` writes its

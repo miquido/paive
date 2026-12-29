@@ -13,6 +13,16 @@ _MIX: Final = re.compile(
 _VAR: Final = re.compile(r"var\((--[\w-]+)\)")
 
 
+_PAIR: Final = re.compile(r"light-dark\((var\(--[\w-]+\)), (var\(--[\w-]+\))\)")
+
+
+def scheme_side(pair: str, scheme: int, /) -> str:
+    """The colour of a ``light-dark()`` pair of tokens in a scheme, 0 light and 1 dark."""
+    found = _PAIR.fullmatch(pair)
+    assert found is not None
+    return found.group(scheme + 1)
+
+
 def resolved(color: str, colors: Mapping[str, str], ground: str, /) -> str:
     """``color`` - a token, a hex, a translucent ``rgb()`` or a ``color-mix`` of those - as the
     opaque ``#rrggbb`` it is drawn as over the opaque ``#rrggbb`` ``ground``.

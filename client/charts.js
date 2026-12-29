@@ -1,4 +1,4 @@
-// charts (CHART): the values of a bar or a slice (CHART_MARKS), or of a point of the lines
+// charts (CHART): the values of a bar or a slice (CHART_MARKS, CHART_ROWS), or of a point of the lines
 // (CHART_LINES), in a tip - on hover, on a tap, and by the keys on the wrapper of the drawing, which
 // the script makes one stop of the focus, described by the words of the keys (the hidden element of
 // the wrapper) - without the script it is neither: no key would move anything. The arrow keys move
@@ -29,6 +29,8 @@ import {
   CHART_LEAVING,
   CHART_LINES,
   CHART_MARK,
+  CHART_ROWS,
+  CHART_SHARE,
   CHART_STATUS,
   CHART_TIP,
   CHART_VALUE,
@@ -46,6 +48,8 @@ const HINT = ":scope > [hidden]";
 const OPEN_TIP = `${TIP}:popover-open`;
 // between a bar or a slice and its tip
 const GAP = 6;
+// what anchor.js keeps between a tip and the edge of the viewport
+const MARGIN = 8;
 // how long a tip stays after the pointer left its mark, for it to be reached
 const GRACE = 300;
 const KEYS = {
@@ -77,9 +81,10 @@ const shownAt = (wrapper) => {
   return marksOf(wrapper).findIndex((mark) => mark.hasAttribute(ACTIVE));
 };
 
-// what the tip is placed by: the mark, above it, or the line of the crosshair, above the plot - on
-// the side of the crosshair towards the middle of the drawing, so the tip stays over the drawing
-// and off the legend beside or under it, and off the lines it tells of
+// what the tip is placed by: the mark, above it, but beside a horizontal bar and its value, off the
+// bar over it, where there is room for it (a long bar on a phone leaves none); or the line of the crosshair, below the plot, off the lines it tells of and the
+// legend over them - on the side of the crosshair towards the middle of the drawing, so the tip
+// stays within its width
 const position = (wrapper) => {
   const tip = tipOf(wrapper);
   if (ofLines(wrapper)) {
@@ -90,26 +95,32 @@ const position = (wrapper) => {
     const rtl = getComputedStyle(wrapper).direction === "rtl";
     // anchor.js lines the tip up with the end edge of the line for ANCHOR_END, the start edge else
     const area = right === rtl ? "start" : ANCHOR_END;
-    place(tip, line, { area, gap: GAP, side: "top" });
+    place(tip, line, { area, gap: GAP });
     return;
   }
   const mark = wrapper.querySelector(`${MARK}[${ACTIVE}]`);
   if (mark) {
-    place(tip, mark, { gap: GAP, side: "top" });
+    const room = document.documentElement.clientWidth - mark.getBoundingClientRect().right;
+    const beside =
+      wrapper.getAttribute(`data-${CHART}`) === CHART_ROWS &&
+      room >= tip.offsetWidth + GAP + MARGIN;
+    place(tip, mark, { gap: GAP, side: beside ? ANCHOR_END : "top" });
   }
 };
 
-// the tip takes the cells of the row: the first is its head, the others its values in their order;
-// what it says is returned, for the live region
-const fill = (tip, row) => {
+// the tip takes the cells of the row: the first is its head, the others its values in their order,
+// and the share of the mark, where it has one, after them; what it says is returned, for the live
+// region
+const fill = (tip, row, share) => {
   const [head, ...cells] = row.cells;
   tip.querySelector(`[data-${CHART_HEAD}]`).textContent = head.textContent;
   const values = [...tip.querySelectorAll(`[data-${CHART_VALUE}]`)];
   for (const [index, value] of values.entries()) {
-    value.textContent = cells[index]?.textContent ?? "";
+    value.textContent = cells[index]?.textContent ?? share ?? "";
   }
-  const lines = values.map(
-    (value) => `${value.previousElementSibling.textContent} ${value.textContent}`,
+  // the value beside the head is said right after it, the others after their names
+  const lines = values.map(({ previousElementSibling: name, textContent }) =>
+    name.hasAttribute(`data-${CHART_HEAD}`) ? textContent : `${name.textContent} ${textContent}`,
   );
   return `${head.textContent}: ${lines.join(", ")}`;
 };
@@ -151,7 +162,8 @@ const show = (wrapper, index) => {
   if (!(tip && row)) {
     return null;
   }
-  const said = fill(tip, row);
+  const share = wrapper.querySelector(`${MARK}[${ACTIVE}]`)?.getAttribute(`data-${CHART_SHARE}`);
+  const said = fill(tip, row, share);
   if (!tip.matches(":popover-open")) {
     tip.showPopover();
   }

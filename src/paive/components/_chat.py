@@ -54,6 +54,9 @@ from paive._zones import utc_of
 from paive.components._base import (
     CHEVRON_DOWN,
     CHEVRON_END,
+    MARK_ACCENT,
+    PANEL_FILL,
+    PANEL_GROUND,
     STATE_MOTION,
     SYNC_DROP,
     TEXT_STYLES,
@@ -179,7 +182,7 @@ _MESSAGE_META: Final = htmx.style(
 # no visible edge: the border is transparent, so forced colors still draw the shape of the bubble,
 # and the padding takes its width in
 _BUBBLE: Final = htmx.style(
-    TEXT_STYLES["paragraph-medium"],
+    {**TEXT_STYLES["paragraph-medium"], PANEL_GROUND: "var(--pv-surface)"},
     min_width=0,
     max_width="100%",
     padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
@@ -268,12 +271,9 @@ _STATUS_ROW: Final = htmx.style(
     align_items="center",
     gap="0.25rem 0.5rem",
 )
-# the accent of a mark on the log: the lighter one in the dark scheme, where the fill of the accent
-# is too dim to be seen
-_ACCENT_MARK: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 # a step which waits for the reader: the accent rail and status, and the panel of the question
 _WAITING: Final = htmx.style(color="var(--pv-accent-fg)", font_weight=500)
-_STEP_APPROVAL: Final = htmx.style(border_inline_start_color=_ACCENT_MARK)
+_STEP_APPROVAL: Final = htmx.style(border_inline_start_color=MARK_ACCENT)
 # the page fill under the question in the light scheme, the second surface in the dark one, where
 # the page is darker than the log (``color-scheme`` is the one of the tokens of ``Branding``)
 _APPROVAL_PANEL: Final = htmx.style(
@@ -283,7 +283,7 @@ _APPROVAL_PANEL: Final = htmx.style(
     justify_items="start",
     padding="0.75rem",
     color="var(--pv-text)",
-    background="light-dark(var(--pv-bg), var(--pv-surface-2))",
+    background=PANEL_FILL,
     border_radius="var(--pv-radius-md)",
     when={" > p": {"margin": 0}},
 )
@@ -439,7 +439,7 @@ _GLINT: Final = htmx.style(
     place_items="center",
     width="1.5rem",
     height="1.5rem",
-    color=_ACCENT_MARK,
+    color=MARK_ACCENT,
     when={" > svg": {"animation": f"{GLINT_STAR} {_GLINT_TIME} ease-out"}},
 )
 # a spark is a star of four points cut out of a square of the light accent; it is shown only while

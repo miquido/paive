@@ -19,7 +19,9 @@ from paive._hooks import (
 from paive.components._base import (
     CHEVRON_DOWN,
     CHEVRON_END,
+    MARK_ACCENT,
     NARROW,
+    PANEL_BACKGROUND,
     STATE_MOTION,
     SUCCESS_PAINT,
     TEXT_STYLES,
@@ -47,6 +49,9 @@ from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
+
+# the deepest tree json_view draws: every level is two elements, and a page holds a few around
+_MAX_JSON_DEPTH: Final = 40
 
 # a region which scrolls is also the containing block of what is positioned inside it (the visually
 # hidden texts of the cells): an absolutely positioned child of a scrolled-out cell would otherwise
@@ -97,7 +102,7 @@ TABLE: Final = htmx.style(
             "inset-block": 0,
             "inset-inline-start": 0,
             "width": "3px",
-            "background": "var(--pv-accent-fg)",
+            "background": MARK_ACCENT,
         },
     },
 )
@@ -157,7 +162,7 @@ _CODE: Final = htmx.style(
     overflow_wrap="anywhere",
     max_height="24rem",
     overflow="auto",
-    background="var(--pv-bg)",
+    background=PANEL_BACKGROUND,
     border_radius="var(--pv-radius-md)",
     when={":focus-visible": focus_ring(2)},
 )
@@ -187,7 +192,16 @@ _OPEN: Final = ":where([open] > *)"
 # the rows are 24px tall and indent by 16px a level; a row which opens has a chevron of 14px, a leaf
 # the room of one, so keys and values line up
 # a value too long for the rest of the line goes under its key, which keeps its width, so neither is
-# squeezed to a few characters a line in a narrow view
+# squeezed to a few characters a line in a narrow view. A row is as wide as the view at any depth,
+# as are its hover and its focus ring: its own padding moves it, by the ``_JSON_INDENT`` which the
+# members around it set for their depth (``_JSON_INDENTS``)
+_JSON_INDENT: Final = "--pvi-json-indent"
+
+
+def _json_indented(room: str, /) -> str:
+    return f"calc(var({_JSON_INDENT}, 0rem) + {room})"
+
+
 _JSON_ROW_LOOK: Final = {
     "display": "flex",
     "flex-wrap": "wrap",
@@ -203,7 +217,7 @@ _JSON_VIEW: Final = htmx.style(
     padding="0.5rem",
     max_height="24rem",
     overflow="auto",
-    background="var(--pv-bg)",
+    background=PANEL_BACKGROUND,
     border_radius="var(--pv-radius-md)",
     when={":focus-visible": focus_ring(2)},
 )
@@ -212,6 +226,7 @@ _JSON_BRANCH: Final = htmx.style(
     _JSON_ROW_LOOK,
     cursor="pointer",
     list_style="none",
+    padding_inline_start=_json_indented("0rem"),
     when={
         "::before": {
             **CHEVRON,
@@ -223,14 +238,16 @@ _JSON_BRANCH: Final = htmx.style(
         ":focus-visible": focus_ring(-2),
     },
 )
-_JSON_MEMBERS: Final = htmx.style(padding_left="1rem")
+_JSON_INDENTS: Final[Sequence[Style]] = tuple(
+    htmx.style({_JSON_INDENT: f"{depth}rem"}) for depth in range(1, _MAX_JSON_DEPTH + 1)
+)
 # the members beyond ``max_items`` open in place from a link, whose chevron after it tells whether
 # they are open; the rows keep the indent of their siblings
 _JSON_FOLD: Final = htmx.style(
     _JSON_ROW_LOOK,
     cursor="pointer",
     list_style="none",
-    padding_inline_start="1.25rem",
+    padding_inline_start=_json_indented("1.25rem"),
     color="var(--pv-accent-fg)",
     text_decoration="underline",
     when={
@@ -245,17 +262,26 @@ _JSON_FOLD: Final = htmx.style(
 _JSON_ROW: Final = htmx.style(
     _JSON_ROW_LOOK,
     overflow_wrap="anywhere",
-    padding_inline_start="1.25rem",
+    padding_inline_start=_json_indented("1.25rem"),
     when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
 )
 # the key and its colon keep their width, only the value shrinks and wraps; the colon, and an index
 # of an array, are muted, a key has its own colour
 _JSON_PAIR: Final = htmx.style(flex="none", color="var(--pv-muted)")
-_JSON_KEY: Final = htmx.style(color="var(--pv-accent-fg)")
+# a key shows no quotes, but they are in the text, so what is selected and copied stays JSON: each
+# is one character of the monospace font wide, which the margin takes back and the clip hides
+_JSON_KEY: Final = htmx.style(
+    display="inline-block",
+    margin_inline="-1ch",
+    clip_path="inset(0 1ch)",
+    color="var(--pv-accent-fg)",
+)
 # the size of an object or an array, and what stands in for the members beyond the ceiling
 _JSON_SIZE: Final = htmx.style(TEXT_STYLES["code-small"], color="var(--pv-muted)")
 _JSON_MORE: Final = htmx.style(
-    TEXT_STYLES["code-small"], padding_inline_start="1.25rem", color="var(--pv-muted)"
+    TEXT_STYLES["code-small"],
+    padding_inline_start=_json_indented("1.25rem"),
+    color="var(--pv-muted)",
 )
 # the type is told by the form as well as by the color: quotes, a word, digits. The green is the
 # darker one of a text on a tint, which is readable on the page as well; the number is the warning
@@ -318,7 +344,7 @@ STYLES: Final = Styles.of(
     _CODE_COPYABLE,
     _JSON_VIEW,
     _JSON_BRANCH,
-    _JSON_MEMBERS,
+    _JSON_INDENTS,
     _JSON_FOLD,
     _JSON_ROW,
     _JSON_PAIR,
@@ -331,8 +357,6 @@ STYLES: Final = Styles.of(
     _KEY_VALUES,
     _KEY_VALUES_COLUMNS,
 )
-# the deepest tree json_view draws: every level is two elements, and a page holds a few around
-_MAX_JSON_DEPTH: Final = 40
 # how many rows json_view draws inside its folds, at every depth together: a page holds the thousand
 # a reader may still scroll through, and a fold per level would multiply them with the depth. The
 # members past them stay the plain text of their count
@@ -1165,7 +1189,7 @@ def _json_node(
             )
             if hidden
             else count,
-            css=_JSON_MEMBERS,
+            css=_JSON_INDENTS[depth],
         ),
         open=depth < expanded,
     ), budget
@@ -1184,8 +1208,8 @@ def json_view(
     """A read-only tree of a JSON value: objects and arrays open and close, with their size.
 
     Every type has its form besides its color: strings are quoted, ``null``, ``true`` and
-    ``false`` are written as words, numbers use tabular digits. Keys are monospace; the indexes of
-    an array are muted.
+    ``false`` are written as words, numbers use tabular digits. Keys are monospace and shown without
+    their quotes, which a selection still copies; the indexes of an array are muted.
 
     Parameters
     ----------

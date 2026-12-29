@@ -384,11 +384,11 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)` | The `tr` rows of a table alone, for an answer which adds rows to its `tbody` (`load_more(container="tr")`); the same cells and checkboxes as `ui.table` |
 | `ui.bulk_actions(*actions, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary", icon=None)` (`icon` an `IconName` before the label, decoration); see below |
 | `ui.code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy=True` adds a button (`copy_label`) which copies the text, `copied_label` is announced politely                                                                                                                      |
-| `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only; `max_items` members are listed, the rest are behind a link which opens them in place; the folds of the whole value hold a thousand rows together, the members beyond them are only counted)                                                                                                                                                                                                                                                           |
+| `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (keys show no quotes, a copied selection has them; `more` takes `{count}` only; `max_items` members are listed, the rest are behind a link which opens them in place; the folds of the whole value hold a thousand rows together, the members beyond them are only counted)                                                                                                                                                                                                                                                           |
 | `ui.json_block(value, *, label=None)`                                                                  | Indented JSON in a `code_block`                                                                                                                                                                                                                                                                                          |
 | `ui.key_values(*terms, layout="rows")`                                                                 | A description list from `Term(name=, value=)` items (a name may repeat); `layout` is `rows` or `columns`                                                                                                                                                                                                                                              |
 | `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000, table_label=None, copy=False)`               | Renders a safe subset of CommonMark and GFM from a string you give it (`PROSE` style, declared with `STYLES`)                                                                                                                                                                                                            |
-| `ui.text_diff(old, new, *, label=None, context=3, ...)`                                                | Two texts side by side with a line-number gutter; added, removed and changed lines marked; unchanged runs fold                                                                                                                                                                                                           |
+| `ui.text_diff(old, new, *, label=None, context=3, ...)`                                                | Two texts side by side, each with its line numbers; added, removed and changed lines marked; unchanged runs fold                                                                                                                                                                                                           |
 | `ui.badge(text, *, tone="info")`                                                                       | A short status label; `tone` is a `BadgeTone`: a `Tone` or `"accent"`                                                                                                                                                                                                                                                    |
 
 - `Selection(form=Target, name="selected", selected=frozenset(), scope="shown"|"all")` gives a
@@ -415,12 +415,13 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     supported: indented code, setext headings, reference links, entities, bare addresses.
 - `ui.text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3,
       same=..., folded=..., added_text=..., removed_text=..., changed_text=..., gutter=...)`:
-    old text, line numbers and a marker (`−`, `+`, `~`), new text. Changed words in a changed line
+    each side has its line number, a marker (`−`, `+`, `~`) and its text. Changed words in a changed line
     are `del`/`ins`; a pair of lines which is mostly different, or longer than 500 tokens, is marked
     whole. Unchanged runs fold around `context` lines (`None` shows all) and open without
     JavaScript. Equal texts, or texts which differ only in line endings or a final newline, show
     `same`. `gutter` is a `DiffGutter(old=, change=, new=)`, the visually hidden headings of the
-    old-number, marker and new-number columns (default `Line before`, `Change`, `Line after`). With a `label` it is a
+    old-number and new-number columns and of the markers of both sides (default `Line before`,
+    `Line after`, `Change`). With a `label` it is a
     keyboard-reachable region. `folded` takes `{count}` only (else `MarkupError`); a negative
     `context` is a `MarkupError`.
 - Values for `json_view` and `json_block` are JSON data; anything else is a `MarkupError`.
@@ -750,7 +751,7 @@ def editing(value: str, error: str | None = None) -> Node:
 
 ## Charts
 
-`ui.bar_chart(title, *, data, ...)` (`data` is `Datum(label=, value=)` items),
+`ui.bar_chart(title, *, data, ...)` (`data` is `Datum(label=, value=)` items; `show_share=False`),
 `ui.grouped_bar_chart(title, *, labels, series, ...)` (`stacked=False`),
 `ui.line_chart(title, *, labels, series, ...)` (`area=False`, `markers=None`),
 `ui.donut_chart(title, *, data, ...)` (`center=None`, `center_description=None`; at most 6 parts, no
@@ -765,7 +766,9 @@ negatives) and `ui.sparkline(*values, label, size="medium", ...)` (`"small"` is 
     placeholders only - refused when the `ChartText` is made - in the language of the page), which the sparkline takes too (with its own `empty`, `sparkline_empty` of `Texts`, `-`); `orientation="vertical"` or
     `"horizontal"` for bars. The client script adds a tip of the values (the bar, slice or point
     under the pointer or the finger, or reached by the arrow keys, `Home` and `End` on the drawing,
-    which the script makes one tab stop; lines get a crosshair and the tip above the plot; a polite
+    which the script makes one tab stop; `show_share=True` of a bar chart adds
+    the share of the total, for counts and not averages, no negatives; lines get a crosshair and the
+    tip below the plot; a polite
     live region says it; Escape hides it); without it the drawing takes no focus, and the legend
     and the table say everything.
 - Every chart but the sparkline is a `figure`: a caption, an SVG named and described for assistive

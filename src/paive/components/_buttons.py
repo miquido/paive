@@ -7,6 +7,7 @@ from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
+    PANEL_BACKGROUND,
     SPINNER,
     STATE_MOTION,
     SYNC_DROP,
@@ -227,7 +228,7 @@ _COPY_VALUE_TEXT: Final = htmx.style(
     min_height="2rem",
     padding_inline="0.75rem",
     border_radius="var(--pv-radius-sm)",
-    background="var(--pv-bg)",
+    background=PANEL_BACKGROUND,
     color="var(--pv-text)",
     overflow_wrap="anywhere",
 )

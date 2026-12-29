@@ -96,6 +96,8 @@
     `Texts.drop_zone_drop_text` (`Drop to upload`), takes the place of the prompt. A zone with a prompt
     of your own is as before until that text is worded too.
 - The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
+- `show_share=` of `ui.bar_chart`: the tip of a bar adds its share of the total (`share_head` of
+    `ChartText`), for values which are parts of a whole. A negative value is then a `MarkupError`.
 
 ### Changed
 
@@ -150,6 +152,23 @@
 - The hint and the error of a checkbox and a switch stand under the label, the list of
     `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of its
     text.
+- `ui.text_diff` has the line numbers and the marks of each text at its own left, where they were in
+    the middle, between the texts; a changed line is marked on both sides, and the place of a line
+    which one side does not have has no fill. The names and the arguments are the same; `change` of
+    `DiffGutter` is the heading of the marks of both sides. Its table has other cells: a style or a
+    test of an application which counts them has to follow.
+- In the dark scheme `ui.code_block`, `ui.json_block`, `ui.json_view`, `ui.copy_value`, the details of a row of
+    `ui.waterfall` and the canvas of a `ui.graph` with a `viewport` are lighter than a card
+    (`--pv-surface-2`) and no longer nearly black. The light scheme is as it was. In a chat bubble
+    `ui.json_view` and `ui.copy_value` stand on `--pv-surface`, as code does.
+- In the light scheme the bars and the mark of the current row of `ui.waterfall`, and the mark of the
+    current row of `ui.table`, have the colour of the main button (`--pv-accent`); in the dark one
+    they have `--pv-accent-fg`.
+- The legend of `ui.grouped_bar_chart` and `ui.line_chart` is a row over the plot, which takes the
+    whole width; it stood beside the plot. The tip of a line chart is below the plot. The tip of a
+    bar of one series has the value beside its head, as the tip of a slice has.
+- `ui.json_view` shows its keys without quotes. A selection which is copied still has them.
+- A table of `ui.markdown` is as wide as its content.
 
 ### Fixed
 
@@ -182,6 +201,16 @@
 - `ui.date_field` and the other fields of a date and a time show the focus in Safari.
 - A choice of a `ui.multi_select` longer than the box wraps in its chip; it ran out of it.
 - The icon of the error of a field and of `ui.error_summary` is drawn in forced colours.
+- A `ui.waterfall` lines the description of a span with an icon up with its name (it stood up to 3px
+    off), and centres the times of the scale on their gridlines (the inner ones were up to 11px off).
+- A chart whose data is on the way (`ChartPending`) is no longer dimmed as a busy area, which left its
+    title and its bars hard to see. The `labels` it was given are written.
+- The values at the bars of a chart keep their contrast while another bar is hovered: only the bars
+    fade. The tip of a horizontal bar stands beside it and covers no other bar.
+- `ui.line_chart` always labels its last point.
+- The control which shows the data of a chart has the focus ring of the other controls.
+- A row of `ui.json_view` has its hover and its focus ring over the whole width of the view.
+- A long title of a chart, or name in its legend, without a place to break no longer widens the page.
 
 ## 0.8.0
 

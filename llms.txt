@@ -553,7 +553,8 @@ Layout and content:
     `container="tr"`).
     `ui.code_block(text, *, label=, language=, copy=False, copy_label=None, copied_label=None)`
     (a copy button only with `copy=True`);
-    `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)` (`max_items` members
+    `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)` (keys show no quotes, a
+    copied selection has them; `max_items` members
     are listed, the rest behind a "N more" link which opens them in place; the folds of the whole
     value hold a thousand rows together, the members beyond them are only counted),
     `ui.json_block(value)`, `ui.key_values(*terms, layout="rows"|"columns")` (`terms` are `Term(name=, value=)`, a name may
@@ -565,13 +566,13 @@ Layout and content:
 - `ui.text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3,
       same=..., folded=None, added_text=..., removed_text=..., changed_text=...,
       gutter=None)`:
-    two texts side by side as a table (old text, line numbers and a marker, new text); added,
+    two texts side by side as a table (each side: line number, marker, text); added,
     removed and changed lines are marked, changed words in a line as `del` and `ins` (a pair of
     lines which is mostly different, or longer than 500 tokens, is marked whole); unchanged runs
     fold around `context` lines (`None` shows all) and open without JavaScript. Equal texts show
     `same`; texts which differ only in line endings or a final newline are equal. `gutter` is a
-    `DiffGutter(old=, change=, new=)`, the visually hidden headings of the old-number, marker and
-    new-number columns. `folded` takes
+    `DiffGutter(old=, change=, new=)`, the visually hidden headings of the old-number and
+    new-number columns and of the markers of both sides. `folded` takes
     `{count}` only (else `MarkupError`); a negative `context` is a `MarkupError`. It scrolls sideways
     with the same edge fade as `ui.table`.
 - `ui.message(text, *, tone="info", id=None)`, `ui.badge(text, *, tone=)`: tones `info`, `success`,
@@ -849,7 +850,7 @@ Chat and charts:
     `live_endpoint` feed yield new items only; an item still pending at the end says "Stopped"
     after Stop, else "Interrupted": `Texts.chat_stopped_text`, `chat_interrupted_text`),
     `ui.typing(text=None)`.
-- `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
+- `ui.bar_chart(title, *, data=[Datum(label=, value=)], show_share=False, ...)`,
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
     `ui.line_chart(title, *, labels=, series=, area=False, ...)`,
     `ui.donut_chart(title, *, data=, center=None, center_description=None, ...)` (at most 6 parts),
@@ -864,7 +865,9 @@ Chat and charts:
     `grouped_bar_chart` writes the total above each stack; a `line_chart` names each line at its
     end when the ends are far apart, with markers at its ends (`markers=True` every point, `False`
     none). The client script shows the values of the bar, slice or point under the pointer (or a
-    tapping finger) in a tip (the other marks fade; lines get a crosshair); it makes the drawing
+    tapping finger) in a tip (`bar_chart(show_share=True)` adds the share of the
+    total, for counts and not averages; a negative value is then a `MarkupError`; the other marks
+    fade; lines get a crosshair); it makes the drawing
     one tab stop whose arrow keys, `Home` and `End` move between them, said in a polite live
     region, Escape hides the tip.
     A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 18px text at

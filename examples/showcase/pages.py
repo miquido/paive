@@ -98,6 +98,8 @@ async def dashboard() -> Response:
                 ui.bar_chart(
                     "Tasks by status",
                     data=[Datum(label=name, value=by_status.get(name, 0)) for name in STATUSES],
+                    orientation="horizontal",
+                    show_share=True,
                 ),
                 title="Status",
                 heading_level=2,
@@ -156,7 +158,12 @@ async def dashboard() -> Response:
                 heading_level=2,
             ),
             ui.card(
-                ui.bar_chart("Reviews being counted", data=ChartPending()),
+                ui.grouped_bar_chart(
+                    "Reviews being counted",
+                    labels=[name.split()[0] for name in ASSIGNEES],
+                    series=ChartPending(),
+                    orientation="horizontal",
+                ),
                 title="Loading",
                 heading_level=2,
             ),

@@ -334,14 +334,14 @@ class ChartText(State):
 
 
 class DiffGutter(State):
-    """The visually hidden headings of the three columns between the texts of ``ui.text_diff``.
+    """The visually hidden headings of the columns at the left of each text of ``ui.text_diff``.
 
     Parameters
     ----------
     old : str
         The column of the line numbers of the text before.
     change : str
-        The column of the markers of the kind of change.
+        The columns of the markers of the kind of change, one at each text.
     new : str
         The column of the line numbers of the text after.
     """

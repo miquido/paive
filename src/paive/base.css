@@ -483,8 +483,9 @@ body > main > form:last-child {
    to the dim state after the delay, without moving. What marks itself busy and is no area stays
    as it is: a button shows its own ring, a field (input, select, textarea, and the fieldset of a
    segmented control) would read as disabled, the chat log stays busy for the length of a streamed
-   reply and a pending chat item shows its own dots, and the body is the target of a navigation,
-   which the browser shows itself. The opacity of an element cannot be undone in its children, so
+   reply and a pending chat item shows its own dots, what is marked data-loader is the sign of the
+   loading (a chart whose data is on the way), and the body is the target of a navigation, which the
+   browser shows itself. The opacity of an element cannot be undone in its children, so
    an area which holds a loader (a progress, or what is marked data-loader: the ring of a spinner,
    the bar of an upload and its word) is not dimmed itself: what is in it which neither is a loader nor holds
    one is, from the area down along the path to each loader */
@@ -496,7 +497,8 @@ body > main > form:last-child {
   fieldset,
   body,
   [data-chat-log],
-  [data-chat-pending]
+  [data-chat-pending],
+  [data-loader]
 ):not(:has(progress, [data-loader])),
 :is(
     [aria-busy="true"]:not(
@@ -507,7 +509,8 @@ body > main > form:last-child {
       fieldset,
       body,
       [data-chat-log],
-      [data-chat-pending]
+      [data-chat-pending],
+      [data-loader]
     ):has(progress, [data-loader]),
     [aria-busy="true"]:not(
         button,
@@ -517,7 +520,8 @@ body > main > form:last-child {
         fieldset,
         body,
         [data-chat-log],
-        [data-chat-pending]
+        [data-chat-pending],
+        [data-loader]
       ):has(progress, [data-loader])
       :has(progress, [data-loader])
   )

@@ -51,7 +51,8 @@ PROSE: Final = htmx.style(
         },
         " a": {"color": "var(--pv-accent-fg)", "text-decoration": "underline"},
         " img": {"max-width": "100%", "height": "auto"},
-        " table": {"margin": 0},
+        # a table is as wide as its content needs
+        " table": {"margin": 0, "width": "auto"},
         # the heads are the small medium-weight labels of the design, a line under them and a
         # fainter one between the rows; the first column has no padding at its start
         " table th": {"font-weight": 500, "padding": "0.375rem 0.75rem"},
