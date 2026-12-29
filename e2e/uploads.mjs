@@ -6,7 +6,7 @@ import {
   DROP_ZONE_UPLOADING,
 } from "../client/hooks.js";
 import { startUploadServer } from "../tools/upload_server.mjs";
-import { test as base } from "./fixtures.mjs";
+import { test as base, contrast } from "./fixtures.mjs";
 
 // What the specs of uploads share. A file is large beside what the browser and the system take in
 // before the server reads it (Linux lets a connection hold up to 32 MB), so its upload stands still
@@ -108,15 +108,6 @@ const drawnOf = (zone) =>
         });
     });
 
-// what a colour gives to the contrast of WCAG 2.2: its relative luminance
-const luminance = (color) => {
-  const [red, green, blue] = color
-    .match(/[\d.]+/gu)
-    .map((channel) => channel / 255)
-    .map((share) => (share <= 0.040_45 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-};
-
 /** The contrast of the part of the first bar of a zone which is shown to its track. */
 const contrastOf = async (zone) => {
   const colors = await zone
@@ -127,8 +118,7 @@ const contrastOf = async (zone) => {
         (element) => getComputedStyle(element).backgroundColor,
       ),
     );
-  const [darker, lighter] = colors.map(luminance).toSorted((first, second) => first - second);
-  return (lighter + 0.05) / (darker + 0.05);
+  return contrast(...colors);
 };
 
 const cancelOf = (zone) => zone.locator(`[data-${DROP_ZONE_PART}="cancel"]`).first();

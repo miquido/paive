@@ -193,8 +193,24 @@ const createTasks = async (page, prefix, count) => {
   return { common, titles };
 };
 
+// what a colour gives to the contrast of WCAG 2.2: its relative luminance
+const luminance = (color) => {
+  const [red, green, blue] = color
+    .match(/[\d.]+/gu)
+    .map((channel) => channel / 255)
+    .map((share) => (share <= 0.040_45 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+
+/** The contrast of WCAG 2.2 between two colours, as CSS writes them in numbers. */
+const contrast = (one, other) => {
+  const [darker, lighter] = [one, other].map(luminance).toSorted((first, second) => first - second);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
 export {
   BEST_PRACTICE_TAGS,
+  contrast,
   createTask,
   createTasks,
   DESKTOP,

@@ -97,6 +97,8 @@
 - A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.
+- `ui.progress` keeps its fill in forced colours (the high contrast of the system), where the bar
+    was empty at any value, and its track has an outline there.
 
 ## 0.8.0
 
