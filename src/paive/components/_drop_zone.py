@@ -21,6 +21,7 @@ from paive._hooks import (
     DROP_ZONE_MEGABYTE,
     DROP_ZONE_MEGABYTES_TEXT,
     DROP_ZONE_NAME,
+    DROP_ZONE_NOT_RECEIVED,
     DROP_ZONE_NOT_SENT,
     DROP_ZONE_PART,
     DROP_ZONE_PROCESSING,
@@ -422,8 +423,9 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     takes no other file and removes none: it has the look of a disabled one, and an attempt is told
     in its error. When the request ends, the form left in place, they are listed as before. One
     which ended without an answer - the network failed, or its time ran out - is told in the error
-    until the files are sent again or changed; one which the user cancelled is not. The limit of
-    time of htmx (``timeout`` of ``hx_config``, else ``defaultTimeout``, 60 seconds) starts again
+    until the files are sent again or changed, and so is one whose answer broke off, by a text of
+    its own, as the server may have taken the files; one which the user cancelled is not. The limit
+    of time of htmx (``timeout`` of ``hx_config``, else ``defaultTimeout``, 60 seconds) starts again
     whenever more of the files was sent, so it ends an upload which stands still, not a long one.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
@@ -444,9 +446,9 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     ``drop_zone_processing``, the name of the bar, ``drop_zone_progress_label`` (``{name}``, as
     above), and the messages of the refused files:
     ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``, that of a file
-    added while others are sent, ``drop_zone_busy``, and that of an upload without an answer,
-    ``drop_zone_not_sent``. The size of a
-    file listed, and the limit of a file too large, are written as the size of a
+    added while others are sent, ``drop_zone_busy``, that of an upload without an answer,
+    ``drop_zone_not_sent``, and that of one whose answer broke off, ``drop_zone_not_received``.
+    The size of a file listed, and the limit of a file too large, are written as the size of a
     ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
     the words of ``file_size_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) of
     ``Texts`` and the marks of the ``Formats`` of the context.
@@ -517,6 +519,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
             **held.data,
             DROP_ZONE_BUSY: texts.drop_zone_busy,
             DROP_ZONE_NOT_SENT: texts.drop_zone_not_sent,
+            DROP_ZONE_NOT_RECEIVED: texts.drop_zone_not_received,
         },
         css=_ROOT,
     )

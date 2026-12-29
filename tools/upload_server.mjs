@@ -34,6 +34,15 @@ const uploadOf = (request, response) => {
       response.writeHead(status, { Connection: "close", "Content-Type": "text/html", ...headers });
       response.end(body);
     },
+    // the head of an answer and the start of its body, which goes on
+    begin: ({ body, headers = {}, status }) => {
+      response.writeHead(status, {
+        "Content-Length": 2 * Buffer.byteLength(body),
+        "Content-Type": "text/html",
+        ...headers,
+      });
+      response.write(body);
+    },
     // the connection is dropped, as a network which failed
     cut: () => request.socket.destroy(),
     // settled once the browser gave the request up. A closed connection is noticed only when what

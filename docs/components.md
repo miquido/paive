@@ -2065,8 +2065,10 @@ ui.form(
     form still carries
 - A request with the files which ends without an answer - the connection failed, its time ran out,
     the browser stopped it - is told in the error (`The files were not sent. Try again.`) until the
-    files are sent again or changed. One which was cancelled, replaced by a newer one (`hx-sync`) or
-    answered with any status is not
+    files are sent again or changed. One whose answer began and broke off may have been taken, so it
+    is told as `The answer was not received. Check whether the files were saved.`, as long; of an
+    event stream, which ends the upload as it opens, nothing is told. One which was cancelled,
+    replaced by a newer one (`hx-sync`) or answered with any status is not
 - The limit of time of htmx (`timeout` of `hx_config`, else `defaultTimeout`, 60 seconds) starts
     again whenever more of such a request was sent, and a last time once all of it was: a large file
     gets through however long it takes, while a connection which stands still and a server which
@@ -2094,8 +2096,8 @@ ui.form(
     file are `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
     `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. A file added
     during an upload is told by `drop_zone_busy`, an upload without an answer by
-    `drop_zone_not_sent`. `None` is the field of `Texts`, a given text wins. The wrapper has the
-    hook `DROP_ZONE` (`data-drop-zone`)
+    `drop_zone_not_sent`, one whose answer broke off by `drop_zone_not_received`. `None` is the
+    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and

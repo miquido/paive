@@ -67,7 +67,10 @@
 - `htmx.style` takes the pseudo-element `::-webkit-calendar-picker-indicator`.
 - An upload of a `ui.drop_zone` which gets no answer (the network failed, its time ran out, the
     browser stopped it) is told in the error of the zone until its files are sent again or changed.
-    New text: `Texts.drop_zone_not_sent` (`The files were not sent. Try again.`).
+    New text: `Texts.drop_zone_not_sent` (`The files were not sent. Try again.`). One whose answer
+    broke off is told by a text of its own, as the server may have taken the files:
+    `Texts.drop_zone_not_received` (`The answer was not received. Check whether the files were
+    saved.`).
 - `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
     says of an attempt to add a file while its files are sent.
 

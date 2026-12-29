@@ -51,6 +51,8 @@ def test_a_drop_zone_wraps_a_real_file_input() -> None:
     assert f'data-{DROP_ZONE}-too-many="Too many files - the limit is {{limit}}."' in html
     assert f'data-{DROP_ZONE}-busy="Files can be added once the upload has ended."' in html
     assert f'data-{DROP_ZONE}-not-sent="The files were not sent. Try again."' in html
+    not_received = "The answer was not received. Check whether the files were saved."
+    assert f'data-{DROP_ZONE}-not-received="{not_received}"' in html
     assert "Drag files here or choose them" in html
     # the prompt and the hint describe the input, and so does the error, which is always there
     assert 'aria-describedby="pv-docs-prompt pv-docs-hint pv-docs-error"' in html
@@ -129,6 +131,7 @@ async def test_the_context_words_every_text() -> None:
         drop_zone_too_many="M {limit}",
         drop_zone_busy=f"W {HOSTILE}",
         drop_zone_not_sent=f"N {HOSTILE}",
+        drop_zone_not_received=f"A {HOSTILE}",
     )
     async with ctx.scope("test", texts):
         html = render(ui.drop_zone("F", name="f"))
@@ -145,6 +148,7 @@ async def test_the_context_words_every_text() -> None:
     assert f'data-{DROP_ZONE}-too-many="M {{limit}}"' in html
     assert f'data-{DROP_ZONE}-busy="W &quot;&gt;&lt;script&gt;' in html
     assert f'data-{DROP_ZONE}-not-sent="N &quot;&gt;&lt;script&gt;' in html
+    assert f'data-{DROP_ZONE}-not-received="A &quot;&gt;&lt;script&gt;' in html
     assert HOSTILE not in html
 
 
@@ -166,6 +170,7 @@ def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
         ("drop_zone_prompt", " "),
         ("drop_zone_busy", " "),
         ("drop_zone_not_sent", " "),
+        ("drop_zone_not_received", " "),
     ):
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: template})
@@ -355,6 +360,7 @@ def test_a_composer_says_nothing_of_its_upload_in_the_error_of_its_files() -> No
     composer = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
     assert f"data-{DROP_ZONE}-busy" not in composer
     assert f"data-{DROP_ZONE}-not-sent" not in composer
+    assert f"data-{DROP_ZONE}-not-received" not in composer
 
 
 def test_a_file_row_is_a_tile_of_an_icon_a_name_over_its_size_and_a_small_ghost_button() -> None:

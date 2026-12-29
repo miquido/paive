@@ -760,6 +760,9 @@ class Texts(State):
     drop_zone_not_sent : str
         ``ui.drop_zone``: its error after a request with its files which got no answer at all; not
         empty.
+    drop_zone_not_received : str
+        ``ui.drop_zone``: its error after a request with its files whose answer began and broke off,
+        so the server may have taken them; not empty.
     graph_links_label : str
         ``ui.graph``: the name of the list of links which leave a node; not empty.
     graph_link_text, graph_link_labelled_text : str
@@ -1002,6 +1005,9 @@ class Texts(State):
         "Files can be added once the upload has ended."
     )
     drop_zone_not_sent: Annotated[str, Verifier(_filled)] = "The files were not sent. Try again."
+    drop_zone_not_received: Annotated[str, Verifier(_filled)] = (
+        "The answer was not received. Check whether the files were saved."
+    )
     graph_links_label: Annotated[str, Verifier(_filled)] = "Links"
     graph_link_text: Annotated[str, Verifier(_filled_template("end", required={"end"}))] = (
         "Leads to {end}"

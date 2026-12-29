@@ -24,6 +24,7 @@ const PART = 0.1; // the share of a large file read to have it moving
 const PARTS = [PART, 0.22, 0.34];
 const BUSY = "Files can be added once the upload has ended.";
 const NOT_SENT = "The files were not sent. Try again.";
+const NOT_RECEIVED = "The answer was not received. Check whether the files were saved.";
 const NOT_TAKEN = "run.exe is not a type of file this field takes.";
 const HINT = /only the names are kept/u;
 const NO_MESSAGE = /^\s*$/u;
@@ -368,6 +369,107 @@ for (const { end, name } of [
     await expect(partsOf(page).error).toHaveText(NO_MESSAGE);
   });
 }
+
+// the whole of an upload read and the start of its answer sent, which has reached the page
+const answerBegins = async (sent, zone, status = 200) => {
+  await sent.read(1);
+  sent.begin({ body: '<p id="part">A part of the answer</p>', status });
+  await expect(cancelOf(zone)).toHaveAttribute("aria-disabled", "true");
+};
+
+for (const { by, options } of [
+  { by: "an XMLHttpRequest", options: {} },
+  { by: "fetch", options: { cache: "no-store" } },
+]) {
+  for (const { cause, end, status, timeout } of [
+    { cause: "the connection failed", end: ({ sent }) => sent.cut() },
+    { cause: "the connection failed in a refusal", end: ({ sent }) => sent.cut(), status: 422 },
+    { cause: "its time ran out", end: () => undefined, timeout: 3000 },
+  ]) {
+    test(`an upload by ${by} whose answer broke off as ${cause} is told until it is sent again`, async ({
+      page,
+      uploads,
+    }) => {
+      page.tolerate(HTTP.unprocessable);
+      page.tolerateNetworkFailure();
+      page.tolerateError(TIMED_OUT);
+      const { sent, zone } = await upload(page, uploads, {
+        prepare: configured(JSON.stringify({ ...options, timeout })),
+      });
+      await answerBegins(sent, zone, status);
+      await end({ sent });
+      const { error, hint, input } = partsOf(page);
+      await expect(error).toHaveText(NOT_RECEIVED);
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      await expect(hint).toBeHidden();
+      await atRest(zone);
+      await expect(page.locator("#part")).toHaveCount(0);
+
+      await configured(JSON.stringify(options))(zone);
+      await save(page);
+      const again = await uploads.next();
+      await expect(error).toHaveText(NO_MESSAGE);
+      await again.read(1);
+      again.answer(EMPTY);
+      await atRest(zone);
+      await expect(error).toHaveText(NO_MESSAGE);
+      await expect(input).not.toHaveAttribute("aria-invalid");
+    });
+  }
+}
+
+test("an upload whose answer broke off is told until the files are changed", async ({
+  page,
+  uploads,
+}) => {
+  page.tolerateNetworkFailure();
+  const { sent, zone } = await upload(page, uploads);
+  await answerBegins(sent, zone);
+  sent.cut();
+  const { error } = partsOf(page);
+  await expect(error).toHaveText(NOT_RECEIVED);
+  await takesFiles(page);
+  await expect(error).toHaveText(NO_MESSAGE);
+});
+
+test("an upload cancelled or replaced while its answer is read is not told", async ({
+  page,
+  uploads,
+}) => {
+  // Chromium has htmx log the abort as a failure
+  page.tolerateNetworkFailure();
+  const { sent, zone } = await upload(page, uploads, {
+    prepare: (root) =>
+      root.evaluate((element) => element.closest("form").setAttribute("hx-sync", "this:replace")),
+  });
+  await answerBegins(sent, zone);
+  await watchError(page);
+  await save(page);
+  const newer = await uploads.next();
+  await answerBegins(newer, zone);
+  await zone.evaluate((element) =>
+    element.closest("form").dispatchEvent(new CustomEvent("htmx:abort")),
+  );
+  await atRest(zone);
+  expect(await saidOf(page)).toEqual([]);
+});
+
+test("an upload answered by a stream which broke off is not told", async ({ page, uploads }) => {
+  page.tolerateNetworkFailure();
+  const { sent, zone } = await upload(page, uploads);
+  await sent.read(1);
+  await watchError(page);
+  sent.stream(":\n\n");
+  await atRest(zone);
+  await page.evaluate(() => {
+    document.addEventListener("htmx:finally:request", () => {
+      globalThis.ended = true;
+    });
+  });
+  sent.cut();
+  await expect.poll(() => page.evaluate(() => globalThis.ended)).toBe(true);
+  expect(await saidOf(page)).toEqual([]);
+});
 
 test("an upload which failed is told until the next choice, removal or reset", async ({
   page,

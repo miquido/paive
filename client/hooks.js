@@ -92,6 +92,7 @@ export const DROP_ZONE_TOO_MANY = "drop-zone-too-many";
 export const DROP_ZONE_ADDED = "drop-zone-added";
 export const DROP_ZONE_BUSY = "drop-zone-busy";
 export const DROP_ZONE_NOT_SENT = "drop-zone-not-sent";
+export const DROP_ZONE_NOT_RECEIVED = "drop-zone-not-received";
 export const DROP_ZONE_WRONG_TYPE_WORD = "drop-zone-wrong-type-word";
 export const DROP_ZONE_TOO_LARGE_WORD = "drop-zone-too-large-word";
 export const DROP_ZONE_TOO_MANY_WORD = "drop-zone-too-many-word";

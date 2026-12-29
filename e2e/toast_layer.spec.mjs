@@ -190,14 +190,19 @@ for (const [kind, holder] of [
       next: { body: alert + status + opening("next") },
     }));
     await open(page, "held");
-    // where each toast is at each time it is placed, a moment (a frame) later
+    // where each toast is at each time it is placed, a moment (a frame) later: a placement which is
+    // seen by a frame counts, one taken back before the frame came does not. Under load the frame may
+    // come only after the toast was placed again, which is a placement of its own
     await page.evaluate((selector) => {
       globalThis.pvPlaced = [];
+      const latest = new Map();
       const observer = new MutationObserver((records) => {
         for (const node of records.flatMap(({ addedNodes }) => [...addedNodes])) {
           if (node instanceof Element && node.matches(selector)) {
+            const placement = {};
+            latest.set(node, placement);
             requestAnimationFrame(() => {
-              if (node.isConnected) {
+              if (node.isConnected && latest.get(node) === placement) {
                 globalThis.pvPlaced.push(node.closest("dialog")?.id ?? "body");
               }
             });
@@ -212,6 +217,8 @@ for (const [kind, holder] of [
       .click();
     await expect(region(page, holder).locator(TOAST)).toHaveCount(2);
     const at = holder.replace("#", "");
+    // for good: nothing is placed again later
+    await said(page);
     await expect.poll(() => page.evaluate(() => globalThis.pvPlaced)).toEqual([at, at]);
     // it was not announced before, so it still is an alert
     await expect(region(page, holder).getByRole("alert")).toHaveCount(1);
