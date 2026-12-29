@@ -1110,9 +1110,9 @@ motion of the components below does not run for those readers.
 - A busy area - an element which carries `aria-busy` while a request runs - dims to 60% after 0.2 s,
     so an answer which comes at once shows nothing. Buttons, form controls, the page body and the
     chat log with its pending reply do not dim. An area which holds a loader (a `spinner` ring, a
-    `progress`, the bar of an upload) does not dim as a whole, so the loader stays at full strength:
-    what is around it dims. Under reduced motion it switches to the dim state after the same delay,
-    without fading
+    `progress`, the bar of an upload) does not dim as a whole, nor does a chart whose data is on the
+    way, so the loader stays at full strength: what is around it dims. Under reduced motion it
+    switches to the dim state after the same delay, without fading
 - The loaders keep moving under reduced motion, since one which stood still would look stuck: the
     `spinner` and `typing` as they are, the stripe of the bar of an upload at half speed. Only the
     `skeleton` does not pulse then

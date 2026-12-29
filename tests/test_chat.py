@@ -60,7 +60,7 @@ from paive.components import (
     Target,
     ui,
 )
-from paive.components._base import TONE_MARKS
+from paive.components._base import PANEL_GROUND, TONE_MARKS
 from paive.components._buttons import button_styles
 from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
@@ -1561,6 +1561,8 @@ def test_the_caret_is_a_border_drawn_only_while_its_message_is_pending() -> None
 def test_code_in_a_bubble_stands_on_the_surface_and_wraps() -> None:
     css = _BUBBLE.css.replace(" ", "")
     assert ":not(pre)>code{" in css
+    # the ground of a tree of JSON, which is no ``pre``
+    assert f"{PANEL_GROUND}:var(--pv-surface)" in css
     pre = css[css.index("pre{") :].split("}")[0]
     assert "white-space:pre-wrap" in pre
     assert "background:var(--pv-surface)" in pre

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { DESKTOP, scan, test } from "./fixtures.mjs";
+import { DESKTOP, PHONE, scan, test } from "./fixtures.mjs";
 
 // the charts of the dashboard: their values come from the tasks, which other specs add to, so a
 // test reads what to expect from the data table of the figure, as the client script does
@@ -7,8 +7,10 @@ const BARS = "Tasks by status";
 const DONUT = "Tasks by assignee";
 const STACKS = "Tasks per assignee and status";
 const LINES = "Tasks finished per week";
+const PENDING = "Reviews being counted";
 const FADED = "0.35";
 const MARGIN = 8;
+const SHARE = /^\d+(?:\.\d)?%$/u;
 
 const chart = (page, title) => page.getByRole("group", { exact: true, name: title });
 const figureOf = (wrapper) => wrapper.locator("xpath=ancestor::figure[1]");
@@ -21,6 +23,15 @@ const rowOf = (wrapper, index) =>
     .locator("details tbody tr")
     .nth(index)
     .evaluate((row) => [...row.cells].map((cell) => cell.textContent));
+
+// what the tip of a bar of one series shows: its row, and its share of the total
+const barOf = async (wrapper, index) => {
+  const share = await wrapper
+    .locator(`[data-chart-mark="${index}"]`)
+    .getAttribute("data-chart-share");
+  expect(share).toMatch(SHARE);
+  return [...(await rowOf(wrapper, index)), share];
+};
 
 // what the tip shows: its head and its values
 const tipText = (wrapper) =>
@@ -46,10 +57,26 @@ const inSight = (wrapper) =>
     );
   }, MARGIN);
 
+// how each mark is seen: a slice, or the bars within a mark, which has to be of one opacity
 const opacities = (wrapper) =>
-  wrapper
-    .locator("[data-chart-mark]")
-    .evaluateAll((marks) => marks.map((mark) => getComputedStyle(mark).opacity));
+  wrapper.locator("[data-chart-mark]").evaluateAll((marks) =>
+    marks.map((mark) => {
+      const shapes = mark.matches("path") ? [mark] : [...mark.querySelectorAll("path, rect")];
+      return [...new Set(shapes.map((shape) => getComputedStyle(shape).opacity))].join(" ");
+    }),
+  );
+
+// the opacity each value written at the bars is seen with
+const valueOpacities = (wrapper) =>
+  wrapper.locator("[data-chart-mark] text").evaluateAll((values) =>
+    values.map((value) => {
+      let seen = 1;
+      for (let up = value; up !== null; up = up.parentElement) {
+        seen *= Number(getComputedStyle(up).opacity);
+      }
+      return seen;
+    }),
+  );
 
 // the place on the screen of the point "index" of the first line
 const pointOf = (wrapper, index) =>
@@ -85,7 +112,7 @@ test.beforeEach(async ({ page }) => {
   await expect(chart(page, BARS)).toBeVisible();
 });
 
-test("the bar under the pointer stays, the others fade, and a tip says its row", async ({
+test("the bar under the pointer stays, the others fade, and a tip beside it says its row and its share", async ({
   page,
 }) => {
   const wrapper = chart(page, BARS);
@@ -101,18 +128,104 @@ test("the bar under the pointer stays, the others fade, and a tip says its row",
   await expect.poll(() => isOpen(wrapper)).toBe(true);
   const faded = await opacities(wrapper);
   expect(faded.filter((opacity) => opacity === FADED)).toHaveLength(faded.length - 1);
-  expect(await hovered.evaluate((mark) => getComputedStyle(mark).opacity)).toBe("1");
-  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+  expect(faded[index]).toBe("1");
+  // the values beside the bars are not faded: they are read against one another
+  const values = await valueOpacities(wrapper);
+  expect(values).toEqual(values.map(() => 1));
+  expect(values.length).toBeGreaterThan(1);
+  expect(await tipText(wrapper)).toEqual(await barOf(wrapper, index));
   expect(await inSight(wrapper)).toBe(true);
-  // the tip stands above the bar
+  // the tip stands after the bar and its value, on their line, so it covers no other bar
   const tip = await tipOf(wrapper).boundingBox();
   const bar = await hovered.boundingBox();
-  expect(tip.y + tip.height).toBeLessThanOrEqual(bar.y + 1);
+  expect(tip.x).toBeGreaterThanOrEqual(bar.x + bar.width - 1);
+  expect(tip.y).toBeLessThan(bar.y + bar.height);
+  expect(tip.y + tip.height).toBeGreaterThan(bar.y);
   // away from the chart, the tip goes and nothing fades
   await page.mouse.move(1, 1);
   await expect.poll(() => isOpen(wrapper)).toBe(false);
   await expect(marks.and(page.locator("[data-chart-active]"))).toHaveCount(0);
   expect(await opacities(wrapper)).not.toContain(FADED);
+});
+
+test("the tip of a column stands above it", async ({ page }) => {
+  const wrapper = chart(page, STACKS);
+  const column = wrapper
+    .locator("[data-chart-mark]")
+    .filter({ has: page.locator("path, rect") })
+    .last();
+  await column.locator("path, rect").first().hover();
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  expect(await inSight(wrapper)).toBe(true);
+  const tip = await tipOf(wrapper).boundingBox();
+  const bar = await column.boundingBox();
+  expect(tip.y + tip.height).toBeLessThanOrEqual(bar.y + 1);
+});
+
+test("the tip of a long bar goes above it where there is no room beside it", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  const wrapper = chart(page, BARS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  const widths = await marks.evaluateAll((all) =>
+    all.map((mark) => mark.getBoundingClientRect().right),
+  );
+  const longest = marks.nth(widths.indexOf(Math.max(...widths)));
+  await longest.locator("path, rect").first().hover();
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  expect(await inSight(wrapper)).toBe(true);
+  const tip = await tipOf(wrapper).boundingBox();
+  const bar = await longest.boundingBox();
+  expect(tip.y + tip.height).toBeLessThanOrEqual(bar.y + 1);
+});
+
+test("the labels of a chart keep their places in a page written right to left", async ({
+  page,
+}) => {
+  const placesOf = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("[data-chart] > svg text")].map((text) => {
+        const { left, right } = text.getBoundingClientRect();
+        const drawing = text.ownerSVGElement.getBoundingClientRect();
+        return [Math.round(left - drawing.left), Math.round(right - drawing.left)];
+      }),
+    );
+  const written = await placesOf();
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  expect(await placesOf()).toEqual(written);
+});
+
+test("a chart whose data is on the way is not dimmed, and says its labels", async ({ page }) => {
+  const figure = page.locator("figure").filter({ hasText: PENDING });
+  await expect(figure).toHaveAttribute("aria-busy", "true");
+  // the dimming of a busy area starts after a moment
+  await page.waitForTimeout(500);
+  const seen = await figure.evaluate((element) =>
+    [element, ...element.querySelectorAll("figcaption, div, svg, text, path")].map(
+      (part) => getComputedStyle(part).opacity,
+    ),
+  );
+  expect(new Set(seen)).toEqual(new Set(["1"]));
+  await expect(figure.locator("svg text")).not.toHaveCount(0);
+});
+
+test("the legend of bars and lines is a row over the plot", async ({ page }) => {
+  for (const title of [STACKS, LINES]) {
+    const wrapper = chart(page, title);
+    const legend = await figureOf(wrapper).locator("ul").first().boundingBox();
+    const drawing = await wrapper.locator("svg").first().boundingBox();
+    expect(legend.y + legend.height).toBeLessThanOrEqual(drawing.y);
+  }
+});
+
+test("the control of the data shows the focus of the keyboard", async ({ browserName, page }) => {
+  await chart(page, STACKS).focus();
+  await page.keyboard.press(tabKey(browserName));
+  const summary = figureOf(chart(page, STACKS)).locator("summary");
+  await expect(summary).toBeFocused();
+  await expect(summary).toHaveCSS("outline-style", "solid");
+  await expect(summary).toHaveCSS("outline-width", "2px");
 });
 
 test("a slice has the tip of its row, of the row it stands for", async ({ page }) => {
@@ -452,13 +565,14 @@ test("the tip of the lines stays off the legend and the lines, at either end", a
   const wrapper = chart(page, LINES);
   const legend = figureOf(wrapper).locator("ul").first();
   const count = await pointCount(wrapper);
-  await wrapper.scrollIntoViewIfNeeded();
+  // with room under the chart: without it the tip goes above the plot
+  await wrapper.evaluate((element) => element.scrollIntoView({ block: "center" }));
   const drawing = await wrapper.locator("svg").first().boundingBox();
   for (const index of [count - 1, 0]) {
     const { x } = await pointOf(wrapper, index);
     await page.mouse.move(x, drawing.y + drawing.height / 2);
     await expect(crossOf(wrapper)).toHaveAttribute("data-chart-active", String(index));
-    const plot = (await crossOf(wrapper).locator("line").boundingBox()).y;
+    const line = await crossOf(wrapper).locator("line").boundingBox();
     expect(await inSight(wrapper)).toBe(true);
     const tip = await tipOf(wrapper).boundingBox();
     const list = await legend.boundingBox();
@@ -468,8 +582,8 @@ test("the tip of the lines stays off the legend and the lines, at either end", a
       tip.y + tip.height <= list.y ||
       list.y + list.height <= tip.y;
     expect(apart).toBe(true);
-    // above the plot, and over the drawing
-    expect(tip.y + tip.height).toBeLessThanOrEqual(plot + 1);
+    // below the plot, and within the width of the drawing
+    expect(tip.y).toBeGreaterThanOrEqual(line.y + line.height - 1);
     expect(tip.x).toBeGreaterThanOrEqual(drawing.x - 1);
     expect(tip.x + tip.width).toBeLessThanOrEqual(drawing.x + drawing.width + 1);
   }
@@ -487,10 +601,10 @@ test.describe("touch", () => {
     const index = Number(await tapped.getAttribute("data-chart-mark"));
     await wrapper.scrollIntoViewIfNeeded();
     const bar = await tapped.boundingBox();
-    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height - 2);
+    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height / 2);
     await expect(tapped).toHaveAttribute("data-chart-active", "");
     await expect.poll(() => isOpen(wrapper)).toBe(true);
-    expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+    expect(await tipText(wrapper)).toEqual(await barOf(wrapper, index));
     // the finger is gone, the tip stays
     await page.waitForTimeout(600);
     expect(await isOpen(wrapper)).toBe(true);

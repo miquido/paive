@@ -195,7 +195,8 @@ def test_base_styles_media_queries_use_the_widths_of_the_components() -> None:
 
 
 _NOT_AN_AREA = (
-    ":not( button, input, select, textarea, fieldset, body, [data-chat-log], [data-chat-pending] )"
+    ":not( button, input, select, textarea, fieldset, body, [data-chat-log], [data-chat-pending],"
+    " [data-loader] )"
 )
 _LOADER = "progress, [data-loader]"
 

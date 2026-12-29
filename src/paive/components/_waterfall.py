@@ -11,7 +11,10 @@ from paive.components._base import (
     CHEVRON_DOWN,
     CHEVRON_END,
     KEY_TEXT,
+    MARK_ACCENT,
     NARROW,
+    PANEL_FILL,
+    PANEL_GROUND,
     STATE_MOTION,
     TEXT_STYLES,
     TONE_COLORS,
@@ -91,7 +94,7 @@ _LIST: Final = htmx.style(
 _SELECTED: Final = htmx.style(
     background="var(--pv-accent-soft)",
     border_radius="var(--pv-radius-sm)",
-    box_shadow="inset 3px 0 0 var(--pv-accent)",
+    box_shadow=f"inset 3px 0 0 {MARK_ACCENT}",
 )
 _ROW: Final = htmx.style(
     box_sizing="border-box",
@@ -226,10 +229,16 @@ _DETAILS_DESCRIPTION: Final = htmx.style(
     margin="0 0 0.5rem",
     media={NARROW: {"display": "flex"}},
 )
+# the icon is centred on a line of text which it holds itself, an empty one: that line is what the
+# row aligns with the name, not the bottom of the icon
 _DESCRIPTION_ICON: Final = htmx.style(
     display="flex",
     flex="none",
-    when={" > svg": {"width": "0.875rem", "height": "0.875rem"}},
+    align_items="center",
+    when={
+        "::before": {"content": '"\N{ZERO WIDTH SPACE}"'},
+        " > svg": {"width": "0.875rem", "height": "0.875rem"},
+    },
 )
 # what the events of a span add to its details, and its tip: a line each
 _EVENTS: Final = htmx.style(
@@ -248,7 +257,7 @@ _TRACK: Final = htmx.style(
     width="100%",
     height="2rem",
     overflow="visible",
-    color="var(--pv-accent-fg)",
+    color=MARK_ACCENT,
     background_image=", ".join(["linear-gradient(var(--pv-border), var(--pv-border))"] * 3),
     background_size="1px 100%",
     background_repeat="no-repeat",
@@ -264,11 +273,37 @@ _SCALE: Final = htmx.style(
 # an event on the track, over the bar: a line in the colour of the surface
 _EVENT: Final = htmx.style(color="var(--pv-surface)")
 _MARKS: Final = htmx.style(display="flex", justify_content="space-between", direction="ltr")
-_MARK_INNER: Final = htmx.style(media={NARROW: {"display": "none"}})
+
+
+# a mark takes no room, so the marks stand at the very quarters of the track, where the gridlines
+# are, and the text runs over from there: the first starts at the start of the track, the last ends
+# at its end, the others are centred on their gridlines
+_MARK_FIRST: Final = htmx.style(
+    display="flex", justify_content="flex-start", width=0, white_space="nowrap"
+)
+_MARK_LAST: Final = htmx.style(
+    display="flex", justify_content="flex-end", width=0, white_space="nowrap"
+)
+# an inner mark has a box for its text, which its margins take back; on a track of up to 16rem,
+# where the texts would touch, the box is empty and hides it - the track is narrow in a narrow
+# container, which no query of the screen tells
+_MARK_ROOM: Final = "clamp(0px, (100% - 16rem) * 999, 12rem)"
+_MARK_INNER: Final = htmx.style(
+    display="flex",
+    flex="none",
+    justify_content="center",
+    width=_MARK_ROOM,
+    margin_inline=f"calc({_MARK_ROOM} * -0.5)",
+    overflow="hidden",
+    white_space="nowrap",
+    media={NARROW: {"display": "none"}},
+)
 _CONTENT: Final = htmx.style(
+    # code and values in the details stand off their fill in the dark scheme
+    {PANEL_GROUND: "light-dark(var(--pv-bg), var(--pv-surface))"},
     margin="0 0.5rem 0.25rem 3.75rem",
     padding="0.75rem 1rem",
-    background="var(--pv-bg)",
+    background=PANEL_FILL,
     border_radius="var(--pv-radius-md)",
 )
 _MORE: Final = htmx.style(margin_block="0.5rem 0")
@@ -305,7 +340,9 @@ STYLES: Final = Styles.of(
     _EVENT,
     _SCALE,
     _MARKS,
+    _MARK_FIRST,
     _MARK_INNER,
+    _MARK_LAST,
     _CONTENT,
     _MORE,
 )
@@ -509,7 +546,14 @@ def _scale(length: float, format: Callable[[float], str], /) -> Node:  # noqa: A
         htmx.span(),
         htmx.div(
             [
-                htmx.span(format(mark), css=_MARK_INNER if 0 < index < len(points) - 1 else None)
+                htmx.span(
+                    format(mark),
+                    css=_MARK_FIRST
+                    if index == 0
+                    else _MARK_LAST
+                    if index == len(points) - 1
+                    else _MARK_INNER,
+                )
                 for index, mark in enumerate(points)
             ],
             css=_MARKS,

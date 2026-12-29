@@ -38,7 +38,9 @@ from paive._hooks import (
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    MARK_ACCENT,
     NEUTRAL_EDGE,
+    PANEL_FILL,
     TEXT_STYLES,
     TONES,
     Action,
@@ -107,9 +109,6 @@ _NEAR: Final = f"[data-{GRAPH_NEAR}]"
 _FAR: Final = f"[data-{GRAPH_FAR}]"
 # the button of the title of a node, in the wrapper of the title (a child of the node)
 _SELECT: Final = f"> * > [data-{GRAPH_SELECT}]"
-# the selected node keeps its fill and gets a 2px edge: its 1px border and a 1px ring outside it, so
-# nothing moves; the accent itself in the light, the readable accent in the dark
-_SELECTED_EDGE: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 # the title buttons of one graph: the last node picked wins over one still on its way
 _SYNC_NODES: Final = f"closest [data-{GRAPH}]:replace"
 # the ids of the title button of a node, of its status and of its meta line: ``<prefix><node id>``.
@@ -200,11 +199,13 @@ _VIEWPORT: Final = htmx.style(
     grid_template_columns="minmax(0, 1fr)",
     # the third row is the legend, which has none of the height when there is no legend
     grid_template_rows="auto minmax(0, 1fr) auto",
-    background="var(--pv-bg)",
+    background=PANEL_FILL,
     # an edge for forced-colors mode; an outline, so the view keeps its size
     outline="1px solid transparent",
     outline_offset="-1px",
     border_radius="var(--pv-radius-lg)",
+    # the halo which parts a label from its line is the ground it stands on
+    when={f" {_TEXT}": {"stroke": PANEL_FILL}},
 )
 _VIEWPORT_VIEW: Final = htmx.style(
     display="flex",
@@ -329,11 +330,13 @@ _NODE: Final = htmx.style(
         # a click anywhere in a node with an action picks it (the client script)
         f":has({_SELECT})": {"cursor": "pointer"},
         # the node which is current: ``aria-current`` on the button of its title, or on the node
-        # itself when it has no action; both rules are more specific than the hover and the line
+        # itself when it has no action; both rules are more specific than the hover and the line. It
+        # keeps its fill and gets a 2px edge: its 1px border and a 1px ring outside it, so nothing
+        # moves
         **{
             selector: {
-                "border-color": _SELECTED_EDGE,
-                "box-shadow": f"0 0 0 1px {_SELECTED_EDGE}",
+                "border-color": MARK_ACCENT,
+                "box-shadow": f"0 0 0 1px {MARK_ACCENT}",
                 # forced colours drop the shadow and draw a transparent outline: the second pixel
                 "outline": "1px solid transparent",
             }

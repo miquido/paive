@@ -40,6 +40,11 @@ def _legend(markup: str) -> str:
     return markup[markup.index("<ul") :].split("</ul>", maxsplit=1)[0]
 
 
+def _drawing(markup: str) -> str:
+    """The chart up to the end of its drawing, without the legend, whose marks are drawings too."""
+    return re.sub(r"<ul\b.*?</ul>", "", markup).split("</svg>", maxsplit=1)[0]
+
+
 def _cells(markup: str) -> Sequence[Sequence[str]]:
     rows = [
         re.findall(r'<(?:td|th scope="row")(?=[ >])[^>]*>([^<]*)</t[dh]>', row)
@@ -197,7 +202,7 @@ def _rects(html: str) -> Sequence[Mapping[str, str]]:
     # which is rounded at its end is a path, the one of a segment which is not is a rect; the unseen
     # band of a category with no bar is none
     boxes: MutableSequence[Mapping[str, str]] = []
-    drawing = html.split("</svg>", maxsplit=1)[0]
+    drawing = _drawing(html)
     for tag in re.finditer(r"<(rect|path)\b([^>]*)>", drawing):
         attributes = dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', tag.group(2)))
         if attributes.get("class") == _charts._EMPTY_BAND.name:  # pyright: ignore[reportPrivateUsage]
@@ -251,7 +256,7 @@ def test_negative_values_go_below_the_zero_baseline() -> None:
 
 def test_a_bar_is_rounded_at_its_data_end_only_and_a_stack_at_its_top() -> None:
     single = render(ui.bar_chart("T", data=[Datum(label="A", value=2)]))
-    (bar,) = _tags(single.split("</svg>")[0], "path")
+    (bar,) = _tags(_drawing(single), "path")
     # a path with two arcs of radius 4: the data end; the baseline end is straight
     assert bar["d"].count("A4 4 0 0 1 ") == 2
     stack = render(
@@ -262,7 +267,7 @@ def test_a_bar_is_rounded_at_its_data_end_only_and_a_stack_at_its_top() -> None:
             stacked=True,
         )
     )
-    drawing = stack.split("</svg>")[0]
+    drawing = _drawing(stack)
     assert len(_tags(drawing, "rect")) == 1  # the lower segment is square
     assert len(_tags(drawing, "path")) == 1  # the top one is rounded
 
@@ -278,7 +283,7 @@ def test_bars_are_16_thick_in_rows_of_34_and_gridlines_include_zero_without_a_ba
     first, second = _rects(html)
     assert float(first["height"]) == 16
     assert float(second["y"]) - float(first["y"]) == 34
-    lines = _tags(html.split("</svg>")[0], "line")
+    lines = _tags(_drawing(html), "line")
     assert len({line["class"] for line in lines}) == 1  # all gridlines alike, none a baseline
     assert len(lines) == 5  # one for each tick 0 to 4, zero's too
 
@@ -473,7 +478,7 @@ def test_a_line_chart_draws_one_polyline_for_each_series() -> None:
 def test_series_differ_by_dashes_and_marker_shapes_and_not_by_colour_alone() -> None:
     labels = ["a", "b"]
     html = render(ui.line_chart("T", labels=labels, series=_series(6, 2)))
-    drawing = html.split("</svg>")[0]
+    drawing = _drawing(html)
     groups = [group.split("</g>")[0] for group in drawing.split("<g>")[1:]]
     assert len(groups) == 6
     marks = []
@@ -490,7 +495,7 @@ def test_series_differ_by_dashes_and_marker_shapes_and_not_by_colour_alone() -> 
 
 def test_the_legend_repeats_the_dashes_and_markers_of_the_drawing() -> None:
     html = render(ui.line_chart("T", labels=["a", "b"], series=_series(3, 2)))
-    legend = html[html.index("<ul") :].split("<details")[0]
+    legend = _legend(html)
     assert re.findall(r"<span>([^<]*)</span>", legend) == ["s0", "s1", "s2"]
     marks = legend.split("<li>")[1:]
     assert len(marks) == 3
@@ -622,7 +627,7 @@ def test_a_donut_draws_a_slice_for_every_part_with_a_value() -> None:
     assert " 0 1 1 " in rest["d"]  # three quarters is a large one
     # no share is written on a slice: the legend has them. The centre is the text given
     assert _texts(html, "text") == ["4"]
-    assert "4" in html.split("</svg>")[0]
+    assert "4" in _drawing(html)
 
 
 def test_a_whole_ring_is_two_arcs_and_its_hole_the_opposite_way() -> None:
@@ -1055,6 +1060,30 @@ def test_more_pairs_than_series_can_hold_are_a_markup_error() -> None:
         ui.bar_chart("T", data=[Datum(label=str(n), value=1) for n in range(2001)])
 
 
+@pytest.mark.parametrize("count", [1, 2, 5, 12, 13, 24, 31, 100])
+@pytest.mark.parametrize("name", ["{}", "Week {}", "December the {}"])
+def test_the_last_point_of_a_line_is_labelled_and_no_label_covers_another(
+    count: int, name: str
+) -> None:
+    labels = [name.format(index) for index in range(count)]
+    html = render(ui.line_chart("T", labels=labels, series=_series(1, count)))
+    written = [
+        (float(tag["x"]), tag["text-anchor"], text)
+        for tag, text in zip(
+            _tags(_drawing(html), "text"), _texts(_drawing(html), "text"), strict=True
+        )
+        if tag.get("y") == "284"
+    ]
+    assert labels[-1].startswith(written[-1][2].rstrip("…"))
+    edges = [
+        (x - width, x) if anchor == "end" else (x - width / 2, x + width / 2)
+        for x, anchor, text in written
+        for width in (len(text) * _charts._CHAR,)  # pyright: ignore[reportPrivateUsage]
+    ]
+    assert edges[-1][1] <= 520 + 0.01
+    assert all(left[1] <= right[0] + 0.01 for left, right in itertools.pairwise(edges))
+
+
 # -- words, ids, sizes, outlines
 
 
@@ -1213,7 +1242,7 @@ def test_an_id_with_whitespace_or_markup_is_refused(bad: str) -> None:
 
 
 def _rule_of(markup: str, sheet: str, /) -> str:
-    match = re.search(rf"\.{_tags(markup, 'svg')[0]['class']}\{{([^}}]*)\}}", sheet)
+    match = re.search(rf"\.{_tags(_drawing(markup), 'svg')[0]['class']}\{{([^}}]*)\}}", sheet)
     assert match
     return match.group(1)
 
@@ -1233,7 +1262,7 @@ def test_the_drawing_scales_to_its_place_and_nothing_scrolls() -> None:
         # read, which the client script makes one
         assert 'role="group" aria-label="T"' in drawing
         assert 'role="region"' not in drawing
-        assert "viewBox" in _tags(html, "svg")[0]
+        assert "viewBox" in _tags(_drawing(html), "svg")[0]
         rule = _rule_of(html, sheet)
         assert "min-width" not in rule
         assert "height:auto" in rule
@@ -1260,8 +1289,8 @@ def test_the_text_of_a_drawing_stays_readable_on_a_narrow_place() -> None:
         ui.line_chart("T", labels=["a", "b"], series=_series(1, 2)),
     ):
         html = render(chart)
-        width = float(_tags(html, "svg")[0]["viewBox"].split()[2])
-        classes = {tag["class"] for tag in _tags(html.split("</svg>")[0], "text")}
+        width = float(_tags(_drawing(html), "svg")[0]["viewBox"].split()[2])
+        classes = {tag["class"] for tag in _tags(_drawing(html), "text")}
         assert classes
         for name in classes:
             rule = re.search(rf"\.{name}\{{([^}}]*)\}}", sheet)
@@ -1275,7 +1304,7 @@ def test_the_text_of_a_drawing_stays_readable_on_a_narrow_place() -> None:
     for center in ("12", "a long text"):
         html = render(ui.donut_chart("T", data=[Datum(label="A", value=1)], center=center))
         width = float(_tags(html, "svg")[0]["viewBox"].split()[2])
-        (name,) = {tag["class"] for tag in _tags(html.split("</svg>")[0], "text")}
+        (name,) = {tag["class"] for tag in _tags(_drawing(html), "text")}
         rule = _rule_of(html.replace(name, _tags(html, "svg")[0]["class"], 1), sheet)
         shown = float(re.search(r"width:([\d.]+)rem", rule).group(1)) * 16  # pyright: ignore[reportOptionalMemberAccess]
         text = re.search(rf"\.{name}\{{[^}}]*font-size:([\d.]+)px", sheet)
@@ -1293,7 +1322,7 @@ def test_every_series_has_a_pattern_under_forced_colors_and_the_swatch_of_the_le
         )
     )
     # the swatches are the squares of 10 units, one in the fill of each series
-    legend = _tags(html.split("<ul")[1], "rect")
+    legend = _tags(_legend(html), "rect")
     assert [(tag["width"], tag["height"], tag["rx"]) for tag in legend] == [("10", "10", "2")] * 6
     patterns = []
     for name in (tag["class"] for tag in legend):
@@ -1391,7 +1420,7 @@ def test_every_bar_has_a_positive_size_however_narrow_its_band(
             orientation=orientation,
         )
     )
-    drawing = html.split("</svg>", maxsplit=1)[0]
+    drawing = _drawing(html)
     rects = _tags(drawing, "rect")
     paths = _tags(drawing, "path")
     assert rects or paths
@@ -1419,10 +1448,6 @@ def test_every_bar_has_a_positive_size_however_narrow_its_band(
 # -- description, sizes, totals, names at the ends, pending and empty charts
 
 DATA = [Datum(label="a", value=3), Datum(label="b", value=5)]
-
-
-def _drawing(html: str) -> str:
-    return html.split("</svg>", maxsplit=1)[0]
 
 
 def _stacked(values: Sequence[Sequence[float]], **options: object) -> str:
@@ -1568,19 +1593,39 @@ def test_a_pending_chart_is_busy_grey_and_has_no_values_legend_or_table() -> Non
     for kind, html in _pending().items():
         assert _tags(html, "figure")[0]["aria-busy"] == "true", kind
         assert "<details" not in html and "<table" not in html and "<ul" not in html, kind
-        assert "<text" not in html, kind
         assert _texts(html, "desc") == ["Loading"], kind
         assert _texts(html, "figcaption") == ["T"], kind
-        # the placeholders are the loader of the busy figure: its dimming leaves them be
+        # the figure is the loader itself: neither its title nor its placeholders are dimmed
         assert html.count("data-loader") == 1, kind
+        assert "data-loader" in html.split(">", maxsplit=1)[0], kind
 
     assert "data-loader" not in render(ui.bar_chart("T", data=[]))
-    for kind in ("bar", "horizontal", "grouped", "line"):
+    for kind, bars in (("bar", 5), ("horizontal", 5), ("grouped", 1), ("line", 2)):
         html = _pending()[kind]
-        assert len(_rects(html) + _tags(html, "line")) >= 5 + 5, kind
+        assert (len(_rects(html)), len(_tags(html, "line"))) == (bars, 5), kind
         assert len({tag["class"] for tag in _rects(html)}) == 1, kind
 
     assert len(_tags(_pending()["donut"], "circle")) == 1
+
+
+def test_a_pending_chart_writes_the_labels_it_was_given_with_a_bar_for_each() -> None:
+    pending = _pending()
+    assert _texts(pending["grouped"], "text") == ["a"]
+    assert _texts(pending["line"], "text") == ["a", "b"]
+    # the labels of a bar chart come with its values
+    assert _texts(pending["bar"], "text") == _texts(pending["horizontal"], "text") == []
+
+    for orientation in ("vertical", "horizontal"):
+        html = render(
+            ui.grouped_bar_chart(
+                "T",
+                labels=["a", "b", "c"],
+                series=_charts.ChartPending(),
+                orientation=orientation,
+            )
+        )
+        assert _texts(html, "text") == ["a", "b", "c"]
+        assert len(_rects(html)) == 3
 
 
 def test_the_bars_of_a_pending_chart_are_fixed_and_round_only_at_their_ends() -> None:
@@ -1725,9 +1770,10 @@ def _tip(markup: str, /) -> str:
 
 
 def _tip_lines(markup: str, /) -> Sequence[tuple[bool, str]]:
-    """Each line of the values of the tip: whether it has a swatch, and its name."""
+    """Each line of the values of the tip: whether it has a swatch, and its name - none for the
+    value which stands beside the head."""
     return [
-        ("<svg" in line, re.findall(r"<span>([^<]*)</span>", line)[0])
+        ("<svg" in line, re.findall(r"<span(?: data-chart-head=\"\")?>([^<]*)</span>", line)[0])
         for line in _tip(markup).split("</b>")[:-1]
     ]
 
@@ -1828,13 +1874,45 @@ def test_the_tip_has_a_line_for_each_column_of_the_table() -> None:
         # a head, filled from the first cell of the row, and a value for each other cell
         assert _tip(html).count('data-chart-head=""') == 1
         assert _tip(html).count('data-chart-value=""') == len(_heads(html)) - 1
-        assert [name for _, name in _tip_lines(html)] == _heads(html)[1:]
 
-    # a series has the swatch of its colour, a value of no series - the total, the share - none
-    assert _tip_lines(charts["bar"]) == [(False, "Value")]
+    # a series has the swatch of its colour, a value of no series - the total, the share - none; the
+    # one value of a bar or a slice stands beside the head
+    assert _tip_lines(charts["bar"]) == [(False, "")]
     assert _tip_lines(charts["grouped"]) == [(True, "s0"), (True, "s1"), (False, "Total")]
     assert _tip_lines(charts["line"]) == [(True, "s0"), (True, "s1")]
-    assert _tip_lines(charts["donut"]) == [(False, "Value"), (False, "Share")]
+    assert _tip_lines(charts["donut"]) == [(False, ""), (False, "Share")]
+
+
+def _shares(*values: float, show_share: bool = True) -> Sequence[str]:
+    data = [Datum(label=f"c{n}", value=value) for n, value in enumerate(values)]
+    html = render(ui.bar_chart("T", data=data, show_share=show_share))
+    shares = re.findall(r'data-chart-share="([^"]*)"', html)
+    # the tip has the line of the share where the bars hold one
+    assert _tip_lines(html) == [(False, ""), *([(False, "Share")] if shares else [])]
+    return shares
+
+
+def test_a_bar_chart_shows_the_share_of_the_total_only_when_asked_for() -> None:
+    assert _shares(1, 0, 3) == ["25%", "0%", "75%"]
+    assert _shares(1, 0, 3, show_share=False) == []
+    assert _shares(1, -1, 3, show_share=False) == []
+    assert _shares(0, 0) == []  # no total to be a part of
+
+
+def test_shares_of_negative_values_are_refused_as_a_donut_refuses_them() -> None:
+    with pytest.raises(MarkupError, match="not negative"):
+        _shares(1, -1, 3)
+
+
+def test_a_bar_chart_without_values_takes_show_share() -> None:
+    for data in ([], _charts.ChartPending()):
+        assert "data-chart" not in render(ui.bar_chart("T", data=data, show_share=True))
+
+
+@pytest.mark.parametrize(("orientation", "kind"), [("vertical", "marks"), ("horizontal", "rows")])
+def test_the_script_is_told_which_way_the_bars_grow(orientation: str, kind: str) -> None:
+    html = render(ui.bar_chart("T", data=DATA, orientation=orientation))
+    assert _wrapper(html)["data-chart"] == kind
 
 
 def test_the_tip_has_the_look_of_a_tooltip_in_the_metrics_of_the_chart_tip() -> None:
@@ -1891,11 +1969,12 @@ def test_a_category_whose_bars_are_all_zero_has_an_unseen_band_to_be_shown_by() 
         )
     )
     for html, empty in ((vertical, "2"), (horizontal, "1")):
-        groups = dict(re.findall(r'<g data-chart-mark="(\d+)">(.*?)</g>', html))
+        groups = dict(re.findall(r'<g data-chart-mark="(\d+)"[^>]*>(.*?)</g>', html))
         # only the empty category has it - a rect of the band, which the tip is placed above
         assert [mark for mark, inside in groups.items() if band in inside] == [empty]
         assert re.search(rf'<rect [^>]*class="{band}"', groups[empty])
-    assert re.search(rf"\.{band}\{{opacity:0\}}", _sheet())
+    # found by the pointer though nothing is drawn, whatever fades the shapes of the other marks
+    assert re.search(rf"\.{band}\{{fill:none;pointer-events:all\}}", _sheet())
 
 
 def _rule_of_class(name: str, sheet: str, /) -> str:
@@ -1908,11 +1987,16 @@ def test_the_other_marks_fade_while_one_is_shown_and_the_wrapper_shows_its_focus
     sheet = _sheet()
     for html in _charts_of_every_kind().values():
         name = _wrapper(html)["class"]
-        assert re.search(
-            rf"\.{name}:has\(\[data-chart-mark\]\[data-chart-active\]\) "
-            rf"\[data-chart-mark\]:not\(\[data-chart-active\]\)\{{opacity:0?\.35\}}",
-            sheet,
-        )
+        # a slice, which is its mark, and the bars within a mark - but not the values beside them
+        shown = rf"\.{name}:has\(\[data-chart-mark\]\[data-chart-active\]\) "
+        other = r"\[data-chart-mark\]:not\(\[data-chart-active\]\)"
+        assert re.search(rf"{shown}path{other}\{{opacity:0?\.35\}}", sheet)
+        assert re.search(rf"{shown}{other} > :is\(path, ?rect\)\{{opacity:0?\.35\}}", sheet)
+        assert not re.search(rf"{shown}{other}\{{", sheet)
         assert re.search(rf"\.{name}:focus-visible\{{outline:2px solid var\(--pv-focus\)", sheet)
         # the fading follows the motion tokens, which are 0s where less motion is asked for
-        assert re.search(rf"\.{name} \[data-chart-mark\]\{{transition:opacity var\(--pv-", sheet)
+        for shape in (
+            r"path\[data-chart-mark\]",
+            r"\[data-chart-mark\] > :is\(path, ?rect\)",
+        ):
+            assert re.search(rf"\.{name} {shape}\{{transition:opacity var\(--pv-", sheet)

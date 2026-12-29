@@ -1,9 +1,11 @@
+import json
 import math
 import re
 import time
 from array import array
 from collections import UserString
-from collections.abc import Mapping, MutableMapping, MutableSequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from html import unescape
 from types import MappingProxyType
 
 import pytest
@@ -15,10 +17,19 @@ from paive.components import (
     Action,
     Column,
     ColumnSort,
+    _buttons,  # pyright: ignore[reportPrivateUsage]
     _data,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
-from paive.components._base import CHEVRON_DOWN, CHEVRON_END, NARROW, STATE_MOTION
+from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
+    NARROW,
+    PANEL_BACKGROUND,
+    PANEL_FILL,
+    STATE_MOTION,
+    TONES,
+)
 from paive.components._data import (
     _JSON_BRANCH,  # pyright: ignore[reportPrivateUsage]
     _JSON_FOLD,  # pyright: ignore[reportPrivateUsage]
@@ -38,8 +49,15 @@ from paive.components._data import (
 )
 from paive.markup import MarkupError, Style, htmx, render
 from paive.texts import Texts
-from tests._helpers import compact, contrast, scheme_values, shallow_then_endless
-from tests._mixes import resolved
+from tests._helpers import (
+    compact,
+    composited,
+    contrast,
+    luminance,
+    scheme_values,
+    shallow_then_endless,
+)
+from tests._mixes import resolved, scheme_side
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -448,13 +466,34 @@ def test_the_chevron_of_a_numeric_column_comes_before_its_label() -> None:
     assert head(True).index("<svg") < head(True).index("Cost")
 
 
+def _panel_grounds(scheme: int) -> Sequence[str]:
+    """What the texts of a block of code or JSON are read on: the block, and a row under the
+    pointer."""
+    colors = scheme_values(scheme)
+    panel = resolved(scheme_side(PANEL_FILL, scheme), colors, colors["--pv-surface"])
+    return (panel, composited(colors["--pv-fill-ghost-hover"], panel))
+
+
+def test_code_and_json_are_a_step_lighter_than_a_card_in_the_dark() -> None:
+    for style in (
+        _data._CODE,  # pyright: ignore[reportPrivateUsage]
+        _data._JSON_VIEW,  # pyright: ignore[reportPrivateUsage]
+        _buttons._COPY_VALUE_TEXT,  # pyright: ignore[reportPrivateUsage]
+    ):
+        # the ground of the element around them, where it gives one, as a chat bubble does
+        assert _rule(style, "")["background"] == PANEL_BACKGROUND
+    dark = scheme_values(1)
+    assert _panel_grounds(0)[0] == scheme_values(0)["--pv-bg"]
+    assert luminance(_panel_grounds(1)[0]) > luminance(dark["--pv-surface"])
+
+
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_strings_of_json_are_readable_on_the_ground_of_a_block(scheme: int) -> None:
     colors = scheme_values(scheme)
     found = re.search(r"color:(var\([^;}]*)", _JSON_STRING.css.replace(": ", ":"))
     assert found is not None
-    surface = colors["--pv-bg"]
-    assert contrast(resolved(found.group(1), colors, surface), surface) >= 4.5
+    for ground in _panel_grounds(scheme):
+        assert contrast(resolved(found.group(1), colors, ground), ground) >= 4.5
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
@@ -463,7 +502,19 @@ def test_the_marks_of_json_are_readable_on_the_ground_of_a_block(scheme: int, st
     colors = scheme_values(scheme)
     found = re.search(r"color:var\((--[\w-]+)\)", style.css.replace(": ", ":"))
     assert found is not None
-    assert contrast(colors[found.group(1)], colors["--pv-bg"]) >= 4.5
+    for ground in _panel_grounds(scheme):
+        assert contrast(colors[found.group(1)], ground) >= 4.5
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_tones_are_readable_on_the_ground_of_a_block(scheme: int) -> None:
+    # the outcome of a span in its details, the lines and the labels of a graph on its canvas
+    colors = scheme_values(scheme)
+    ground = _panel_grounds(scheme)[0]
+    for tone, (_, paint) in TONES.items():
+        if paint is not None:
+            assert contrast(resolved(paint.text, colors, ground), ground) >= 4.5, tone
+            assert contrast(resolved(paint.color, colors, ground), ground) >= 4.5, tone
 
 
 def test_an_unsortable_column_has_no_button_and_no_aria_sort() -> None:
@@ -498,6 +549,33 @@ def test_a_numeric_first_column_keeps_its_alignment_as_a_row_header() -> None:
 
 def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
     assert "min-height:24px" in compact(_data.STYLES)
+
+
+def test_the_quotes_of_a_json_key_are_hidden_but_stay_in_the_text() -> None:
+    written = render(json_view({"a": 1, 'say "x"': 2}))
+    keys = re.findall(rf'<span class="{_JSON_KEY.name}">([^<]*)</span>', written)
+    # as json writes them: what is selected and copied is still JSON
+    assert [json.loads(unescape(key)) for key in keys] == ["a", 'say "x"']
+    look = _rule(_JSON_KEY, "")
+    # one character of the monospace font at each end is clipped, and the room of it taken back
+    assert look["clip-path"] == "inset(0 1ch)"
+    assert look["margin-inline"] == "-1ch"
+
+
+def test_the_rows_of_a_json_view_are_as_wide_as_the_view_and_indented_by_their_own_padding() -> (
+    None
+):
+    written = render(json_view({"a": {"b": {"c": 1}}}, expanded=3))
+    # the members around a row only say how deep it is
+    depths = [_data._JSON_INDENTS[depth] for depth in range(3)]  # pyright: ignore[reportPrivateUsage]
+    assert [written.index(f'class="{style.name}"') for style in depths] == sorted(
+        written.index(f'class="{style.name}"') for style in depths
+    )
+    for depth, style in enumerate(depths, start=1):
+        assert _rule(style, "") == {"--pvi-json-indent": f"{depth}rem"}
+    for style, room in ((_JSON_BRANCH, "0rem"), (_JSON_ROW, "1.25rem"), (_JSON_FOLD, "1.25rem")):
+        padding = _rule(style, "")["padding-inline-start"]
+        assert padding == f"calc(var(--pvi-json-indent, 0rem) + {room})"
 
 
 def test_the_key_of_a_json_row_keeps_its_width() -> None:
