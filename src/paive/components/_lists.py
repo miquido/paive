@@ -4,8 +4,9 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._current_screen import Link, served_item
 from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
-from paive._routing import Address, Link, address, address_for, served_item
+from paive._routing import Address, address, address_for
 from paive.components._base import (
     NARROW,
     STATE_MOTION,

@@ -6,9 +6,10 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._current_screen import Link, parent_screen, served_item
 from paive._events import SHOW
 from paive._hooks import LOAD_MORE, MIRRORED, TAB_LABEL, TABS
-from paive._routing import Address, Link, address, address_for, parent_screen, served_item
+from paive._routing import Address, address, address_for
 from paive.components._base import (
     NEUTRAL_EDGE,
     STATE_MOTION,

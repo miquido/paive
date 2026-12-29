@@ -18,7 +18,7 @@
 // and with the focus where it was, unless the swap was a navigation. One which was closed before - by
 // the reader, a day picked, a dialog of the answer - stays closed.
 import { invokerOf, invokersOf } from "./anchor.js";
-import { filled } from "./dom.js";
+import { filled, focused } from "./dom.js";
 import {
   CALENDAR,
   CALENDAR_DAY,
@@ -362,8 +362,8 @@ const onToggle = (event) => {
     event.newState === "closed" &&
     panel.hasAttribute(`data-${CALENDAR_FROM_FIELD}`)
   ) {
-    const focused = document.activeElement;
-    if (focused === document.body || focused === invokerOf(panel) || panel.contains(focused)) {
+    const element = focused();
+    if (element === null || element === invokerOf(panel) || panel.contains(element)) {
       fieldOf(panel)?.focus();
     }
   }
@@ -480,7 +480,7 @@ const restore = (panel, { open }) => {
     return;
   }
   if (open === null) {
-    if (document.activeElement === document.body) {
+    if (!focused()) {
       invokerOf(panel).focus();
     }
     return;

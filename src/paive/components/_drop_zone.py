@@ -128,18 +128,11 @@ _ROOT: Final = htmx.style(
         for selector, declarations in dragged_over({"border-color": "var(--pv-accent-fg)"}).items()
     }
 )
-# the zone shows the focus, so the input shows none of its own. While the files are sent it has the
-# look ``FILE_INPUT`` gives a disabled one
+# the zone shows the focus, so the input shows none of its own
 _INPUT: Final = htmx.style(
     width="100%",
     when={
         ":focus-visible": {"outline": "none"},
-        '[aria-disabled="true"]': {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
-        '[aria-disabled="true"]::file-selector-button': {
-            "color": "var(--pv-text-disabled)",
-            "background": "var(--pv-fill-disabled)",
-            "cursor": "not-allowed",
-        },
     },
 )
 # a list 0.5rem below the zone, its files 0.25rem apart, and as far below the list before it while

@@ -8,7 +8,7 @@
 // too and gets the same "aria-expanded" and focus, but no placement: base.css lays it out.
 
 import { invokersOf, reset, settle } from "./anchor.js";
-import { FOCUSABLE, focusScripted, isHidden } from "./dom.js";
+import { FOCUSABLE, focused, focusScripted, isHidden } from "./dom.js";
 import { PAGE_SIDE, POPOVER } from "./hooks.js";
 
 const PANEL = `[data-${POPOVER}]`;
@@ -70,8 +70,8 @@ const focusInto = (panel) => {
 // or in the panel, as after a dismiss by a click outside it. A focus moved elsewhere (a click on
 // another control) is kept
 const giveBack = (panel, invoker) => {
-  const active = document.activeElement;
-  if (invoker && (active === null || active === document.body || panel.contains(active))) {
+  const active = focused();
+  if (invoker && (active === null || panel.contains(active))) {
     invoker.focus();
   }
 };

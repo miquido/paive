@@ -1,6 +1,6 @@
 // a button which loads more of a list (LOAD_MORE) is replaced by the
 // answer, so the focus it held would be lost: it moves to the first item the answer brought.
-import { FOCUSABLE, focusMain, focusScripted } from "./dom.js";
+import { FOCUSABLE, focused, focusMain, focusScripted } from "./dom.js";
 import { LOAD_MORE } from "./hooks.js";
 
 const onBefore = (event) => {
@@ -19,8 +19,7 @@ const onBefore = (event) => {
 
 const onAfterSwap = (event) => {
   const more = event.detail.ctx?.pvMoreFocus;
-  const active = document.activeElement;
-  if (!more || (active && active !== document.body)) {
+  if (!more || focused()) {
     return;
   }
   const first = more.before ? more.before.nextElementSibling : more.parent?.firstElementChild;

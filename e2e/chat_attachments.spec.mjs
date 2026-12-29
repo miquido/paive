@@ -6,9 +6,13 @@ import {
   cancelOf,
   contrastOf,
   drawnOf,
+  drop,
+  file,
   holdFiles,
   measureOf,
+  names,
   STAGE,
+  sendMessage,
   test,
   ZONE,
 } from "./uploads.mjs";
@@ -36,8 +40,6 @@ const HALF_UP = 1150; // bytes: 1.15 kB, which is 1.2 rounded half up
 const SIZES = ["7 byte", "1,2 kB"];
 const ALMOST_A_MEGABYTE = 999_950; // bytes: 999.95 kB, which is a megabyte rounded half up
 
-const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
-
 const open = async (page) => {
   await page.goto("/chat");
   const composer = page.locator("[data-chat-composer]");
@@ -53,28 +55,11 @@ const open = async (page) => {
   };
 };
 
-const names = (input) =>
-  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
-
 // the message of the user (its author is "You") which carries the file `name`
 const sentWith = (log, name) =>
   log.getByRole("article").filter({ hasText: YOU }).filter({ hasText: name });
 
-// files given to an element of the composer as the browser gives them: dropped, or pasted
-const drop = (target, files) =>
-  target.evaluate((element, given) => {
-    const transfer = new DataTransfer();
-    for (const { name, text, type } of given) {
-      transfer.items.add(new File([text], name, { type }));
-    }
-    for (const kind of ["dragenter", "dragover", "drop"]) {
-      element.dispatchEvent(
-        new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }),
-      );
-    }
-  }, files);
-
-// pasted with a text too, when one is given, as cells copied from a spreadsheet are (text and a
+// files pasted in an element of the composer, as the browser gives them, with a text too, when one is given, as cells copied from a spreadsheet are (text and a
 // picture); true when the script took the paste for itself (cancelled it)
 const paste = (target, files, plain = "") =>
   target.evaluate(
@@ -507,22 +492,11 @@ const READABLE = 3; // the least contrast of a mark
 const PENDING_REPLY =
   '<article id="chat-reply-held" data-chat-pending="" aria-busy="true">On it</article>';
 
-const upload = async (page, uploads, text, query = "") => {
-  await page.goto(`${uploads.origin}/chat${query}`);
-  const composer = page.locator("[data-chat-composer]");
-  const zone = composer.locator(ZONE);
-  const area = page.locator("#pv-message");
-  await area.fill(text);
-  await holdFiles(zone, ["large.txt"]);
-  await area.press("Enter");
-  return { area, log: page.getByRole("log"), sent: await uploads.next(), zone };
-};
-
 test("the chips of a message show how much of it was sent, then Stop ends its stream", async ({
   page,
   uploads,
 }) => {
-  const { area, log, sent, zone } = await upload(page, uploads, "Measured");
+  const { area, log, sent, zone } = await sendMessage(page, uploads, "Measured");
   let value = 0;
   for (const share of PARTS) {
     value = await advance(zone, sent, share, value);
@@ -572,7 +546,7 @@ test("the browser which stops while an answer to files is streamed ends it", asy
   page.tolerateNetworkFailure();
   // the live stream of the page is stopped too
   page.tolerateError(/^htmx: htmx:sse:error: network error/u);
-  const { area, log, sent, zone } = await upload(page, uploads, "Cut");
+  const { area, log, sent, zone } = await sendMessage(page, uploads, "Cut");
   await page.evaluate(() => {
     document.addEventListener("htmx:finally:request", () => {
       globalThis.ended = true;
@@ -603,7 +577,7 @@ test("the cancel button of a chip stays in place as its word changes", async ({
   uploads,
 }) => {
   // the Polish words differ in width more than the English ones
-  const { sent, zone } = await upload(page, uploads, "Bez ruchu", "?lang=pl");
+  const { sent, zone } = await sendMessage(page, uploads, "Bez ruchu", "?lang=pl");
   await advance(zone, sent, PARTS[0]);
   await expect(zone.getByText("Wysyłanie", { exact: true })).toBeVisible();
   await expect(zone.getByText("Przetwarzanie")).toBeHidden();
@@ -623,7 +597,7 @@ for (const colorScheme of ["light", "dark"]) {
   }) => {
     test.skip(browserName !== "chromium", "WebKit has no forced colours");
     await page.emulateMedia({ colorScheme, forcedColors: "active" });
-    const { sent, zone } = await upload(page, uploads, "Seen");
+    const { sent, zone } = await sendMessage(page, uploads, "Seen");
     await advance(zone, sent, PARTS[0]);
     expect(await contrastOf(zone)).toBeGreaterThanOrEqual(READABLE);
   });
@@ -652,7 +626,7 @@ test("Stop before the first item of an answer to files gives the text and the fi
 });
 
 test("the cancel of a chip while the message is sent gives it back", async ({ page, uploads }) => {
-  const { area, sent, zone } = await upload(page, uploads, "Taken back");
+  const { area, sent, zone } = await sendMessage(page, uploads, "Taken back");
   await advance(zone, sent, PARTS[0]);
   await cancelOf(zone).click();
   await expect(area).toHaveValue("Taken back");
@@ -664,7 +638,7 @@ test("the cancel of a chip while the message is sent gives it back", async ({ pa
 
 test("a message refused once all of it was sent is held again", async ({ page, uploads }) => {
   page.tolerate(HTTP.tooLarge);
-  const { area, sent, zone } = await upload(page, uploads, "Refused");
+  const { area, sent, zone } = await sendMessage(page, uploads, "Refused");
   await sent.read(1);
   await expect(zone).toHaveAttribute(STAGE, "processing");
   sent.answer({ body: "Too much.", status: HTTP.tooLarge });
@@ -678,7 +652,7 @@ test("the page passes axe while the files of a message are sent and processed", 
   page,
   uploads,
 }) => {
-  const { sent, zone } = await upload(page, uploads, "Scanned");
+  const { sent, zone } = await sendMessage(page, uploads, "Scanned");
   await advance(zone, sent, PARTS[0]);
   expect(await scan(page)).toEqual([]);
   await sent.read(1);

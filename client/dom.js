@@ -1,6 +1,10 @@
 // What more than one module of the client script needs.
 import { READY } from "./hooks.js";
 
+// the element which has the focus, or null while it is nowhere: on the body
+const focused = () =>
+  document.activeElement === document.body ? null : (document.activeElement ?? null);
+
 const enabled = (selector) => `${selector}:not([disabled])`;
 
 // what a keyboard user can reach: the first of it takes the focus of new content
@@ -103,6 +107,7 @@ export {
   composing,
   FOCUSABLE,
   filled,
+  focused,
   focusMain,
   focusScripted,
   isHidden,

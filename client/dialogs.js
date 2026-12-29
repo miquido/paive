@@ -17,7 +17,7 @@
 // give it to are kept for each opened dialog, as the id of an element or, without one, the element:
 // what had the focus, what sent the request, the dialog around them, and the places of that dialog
 // and of the one replaced. Last comes the main.
-import { focusMain } from "./dom.js";
+import { focused, focusMain } from "./dom.js";
 import { focusUsable, wanted } from "./focus.js";
 import { DIALOG_CLOSE, DIALOG_CLOSE_IDS, DIALOG_LOAD, DIALOG_OPENED } from "./hooks.js";
 
@@ -45,9 +45,6 @@ const onBefore = (event) => {
 
 const isOpened = (node) =>
   node instanceof HTMLDialogElement && node.hasAttribute(`data-${DIALOG_OPENED}`);
-
-const focused = () =>
-  document.activeElement === document.body ? null : (document.activeElement ?? null);
 
 // the delete swap of htmx, which cleans up what it removes; it has no fade, so it is done at once
 const remove = (dialog) =>
