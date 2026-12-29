@@ -683,6 +683,8 @@ for (const width of [390, 320]) {
     await input.setInputFiles([file(LONG)]);
     await expect(chips.getByRole("listitem")).toHaveCount(1);
     expect(await pageOverflow()).toBe(0);
+    // down to the composer and never sideways: how far the focus scrolled the page differs
+    await page.evaluate(() => globalThis.scrollTo(0, document.documentElement.scrollHeight));
     await expect(page.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
     // the name gives way, not the size nor the button after it
     await expect(chips.getByRole("button", { name: `Remove ${LONG}` })).toBeInViewport({
