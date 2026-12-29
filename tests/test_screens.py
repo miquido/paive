@@ -39,6 +39,7 @@ from paive import (
     Action,
     ActionHandler,
     Bounds,
+    Download,
     Endpoint,
     FieldError,
     Formats,
@@ -630,11 +631,29 @@ async def test_a_page_is_navigated_to_and_an_action_is_not() -> None:
     assert "/tasks/7" in str(headers)
 
     async def probe(request: Request) -> Response:
-        with pytest.raises(MarkupError, match=r"save_task is no page to navigate to.*takes put"):
-            update(navigate=save_task.at(1))
+        # refused by what it is, also where nothing serves it
+        for target, instead in (
+            (save_task.at(1), r"<action \S+save_task> .*screen .*Action\(endpoint=\.\.\.\)"),
+            (add_task, r"<action \S+add_task> .*screen"),
+            (history.at(1), r"<fragment \S+history> .*screen .*view.*Download\(endpoint="),
+            (unserved_part, r"<fragment \S+unserved_part> .*screen"),
+        ):
+            with pytest.raises(MarkupError, match=rf"{instead}") as refused:
+                update(navigate=target)
 
-        with pytest.raises(MarkupError, match="takes post, not 'get'"):
+            assert "is no page to navigate to" in str(refused.value)
+
+        # the file a fragment sends is saved, and the page stays
+        update(navigate=Download(endpoint=history.at(1)))
+
+        with pytest.raises(MarkupError, match=r"takes post, not 'get': <action \S+> is a change"):
             render(ui.link("Add", href=add_task))
+
+        with pytest.raises(MarkupError, match=r"takes put, not 'post': <action \S+> is a change"):
+            render(ui.button("Save", Action(endpoint=save_task.at(1), method="post")))
+
+        with pytest.raises(MarkupError, match=r"not 'post': <screen \S+> only shows .*@action"):
+            render(ui.button("Send", Action(endpoint=home, method="post")))
 
         with pytest.raises(MarkupError, match=r"task_page has parameters .*\.at\(\.\.\.\)"):
             address(task_page)
@@ -649,6 +668,10 @@ async def test_a_page_is_navigated_to_and_an_action_is_not() -> None:
 
     @screen("/unserved")
     async def unserved() -> Response:
+        return Response()
+
+    @fragment("/part")
+    async def unserved_part() -> Response:
         return Response()
 
     app = application(ServerContext(), routes=[*routes, Route("/-probe", probe)])
@@ -1089,8 +1112,17 @@ def test_a_module_serves_the_handlers_it_defines() -> None:
 def test_what_is_no_source_of_handlers_is_refused() -> None:
     for wrong in (plain, "pages", [task_page], None):
         source: Any = wrong
-        with pytest.raises(TypeError, match="declared takes modules and declared handlers"):
+        with pytest.raises(TypeError, match=r"declared takes modules and declared .* a Route"):
             declared(source)
+
+
+def test_a_handler_is_declared_once() -> None:
+    twice: Any = history
+    with pytest.raises(TypeError, match=r"<fragment \S+history> is not an async function"):
+        screen("/history")(twice)
+
+    with pytest.raises(TypeError, match=r"is another screen, not <fragment \S+history>"):
+        screen("/x", parent=twice)
 
 
 @pytest.mark.parametrize(

@@ -1,9 +1,21 @@
 from haiway.starlette import ServerContext
-from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
 
-from paive import Action, Branding, Child, LightDark, Node, application, page, ui, update, view
+from paive import (
+    Action,
+    Branding,
+    Child,
+    LightDark,
+    Node,
+    application,
+    declared,
+    fragment,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
 
 
 @view
@@ -11,7 +23,8 @@ def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 
 
-async def home(request: Request) -> Response:
+@screen("/")
+async def home() -> Response:
     return page(
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
@@ -22,7 +35,8 @@ async def home(request: Request) -> Response:
     )
 
 
-async def greet(request: Request) -> Response:
+@fragment("/greet")
+async def greet() -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
@@ -38,4 +52,4 @@ BRANDING = Branding(
     }
 )
 
-app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))
+app = application(ServerContext(BRANDING), routes=declared(home, greet))

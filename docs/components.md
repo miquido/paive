@@ -208,7 +208,7 @@ Accessibility:
 - `back_link(label=None, *, href=None)` is a link for the `leading` of a `header_bar`: a chevron
     which points back in the direction of the text, and the `label` (`Texts.back_link_label`,
     "Back"). Without an `href` it leads to the parent of the screen being served, see
-    [Declared handlers](frontend.md#declared-handlers)
+    [The screen above](screens.md#the-screen-above)
 - `split_view` puts the side pane in an `aside` named by `label` (a complementary landmark), with
     `width` of 14, 18 or 24rem (`small`, `medium`, `large`). The DOM order is the visual one: the
     side pane comes first only at `position="start"`. With `collapse="narrow"` the panes are one
@@ -741,7 +741,7 @@ Accessibility:
 - `nav_list` is a `nav` named by `label`. `current` is the `href` of the item which leads to the
     page shown (`aria-current="page"`, with an accent tint, accent text and a bold label, no bar),
     where none is given the item which leads to the declared screen being served, else to its
-    nearest ancestor (see [Declared handlers](frontend.md#declared-handlers)), and none on any other
+    nearest ancestor (see [The screen above](screens.md#the-screen-above)), and none on any other
     page. A `current` which no item has, or more than one does, is a `MarkupError`. The `icon` of a
     `NavItem` is hidden from assistive technology, so the label is the name of the link. A
     `NavSection` is a group named by its title, plain text: a heading would put the entries of a

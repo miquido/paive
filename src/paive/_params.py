@@ -146,7 +146,10 @@ class Parameters:
             )
 
         if not (isfunction(function) or ismethod(function)) or not iscoroutinefunction(function):
-            raise TypeError(f"{function!r} is not an async function, which a declared handler is")
+            raise TypeError(
+                f"{function!r} is not an async function, which one of @screen, @fragment and "
+                "@action declares"
+            )
 
         try:
             hints: Mapping[str, Any] = get_type_hints(function, include_extras=True)
@@ -499,7 +502,10 @@ def _without_form(
     ]
     if not forms:
         if rules is not None:
-            raise TypeError(f"{where} takes no Submitted, the form which limit= is for")
+            raise TypeError(
+                f"{where} takes no Submitted, the form which limit= is for: annotate its first "
+                "parameter with Submitted[TaskForm], or an alias which has no parameters itself"
+            )
 
         return called, None
 

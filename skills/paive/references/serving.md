@@ -289,7 +289,8 @@ Not resolvable, with a `MarkupError` naming why: a handler without a route, one 
 (`Route("/x", guard(handler))`), `static_route`, a route below a parametrised mount
 (`Mount("/{tenant}")`) or a `Host`, an ambiguous match, path parameters which make a path starting
 with `//` or a segment `.` or `..` (a browser would go elsewhere). A path parameter named `query`, `handler` or
-`params` cannot be given to an `Endpoint`. A missing `routing()` raises, naming the fix.
+`params` cannot be given to an `Endpoint`. Nor can values which the route splits otherwise
+(`kind="tar.gz"` of `/{name}.{kind}`). A missing `routing()` raises, naming the fix.
 
 A text address still works. A relative one resolves against the URL of the page, so it is right
 only between pages at the same depth: `tasks` from `/tasks/3` is `/tasks/tasks`. A text address to a
@@ -335,7 +336,7 @@ app = application(ServerContext(), routes=declared(home, task_page))
     does not fit is a `404`, unknown keys are ignored. `Sensitive`, `*args`, `**kwargs`,
     positional-only and unannotated parameters are a `TypeError` when declared.
 - `handler.at(...)` takes what the function takes and is an `Endpoint` for any `Address`, defaults
-    left out; the handler alone is an address when nothing has to be given. A value no address is
+    left out (a `bool` which is `True` is written); the handler alone is an address when nothing has to be given. A value no address is
     read back as is a `MarkupError`: a blank text, an empty list where the default has items, a
     `datetime` without a time zone, `"/"`, `"."` or `".."` in the path.
 - `@screen(path, parent=tasks)` names the screen above this one. `ui.nav_list` and `ui.nav_tabs`
@@ -343,7 +344,11 @@ app = application(ServerContext(), routes=declared(home, task_page))
     ancestor (of more with one path, the one with the same query, or none); `ui.back_link()` leads to
     the parent. What the parent requires is a parameter of the child of the same name, type and
     limits, in the path of the child when it is in the path of the parent: else a `TypeError`. A fragment, an action and a plain `Route` mark nothing: give `current=` there.
-- In a test call it: `await task_page(task_id=7)`.
+- `update(navigate=)` takes a screen: a fragment (place it with `update(view(...))`, or save its file
+    with `navigate=Download(endpoint=...)`) and an action are a `MarkupError`, as is a link to an
+    action (`ui.button(label, Action(endpoint=...))`).
+- In a test call it, `await save_task(submitted, task_id=7)`; a `page` and an answer with addresses need the
+    application, see the testing recipe.
 
 The form of an action is its first parameter, a `Submitted` of the `State` which `bind_form` reads:
 

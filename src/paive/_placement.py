@@ -320,11 +320,11 @@ def update(
     navigate : Handler | Endpoint | Redirect | Location | PushUrl | ReplaceUrl | Download | ...
         Where the browser goes, as in ``htmx.respond`` (``Redirect``, ``Location``, ``PushUrl``,
         ``ReplaceUrl``, ``"refresh"``, ``"keep"``, ``None``). A handler or an ``Endpoint`` is the
-        page of its route, which has to take ``GET``: resolved when ``update`` is called (see
-        ``address``), the browser goes there as with ``Redirect(url=address(...))``. As a
-        ``Download``, the file the browser saves while the page stays: the answer fires the
-        ``pv:download`` event, which the script of the page answers by saving the file of the
-        address. An answer may be a navigation alone.
+        page of its route, which has to take ``GET``, a ``screen`` when it is declared: resolved
+        when ``update`` is called (see ``address``), the browser goes there as with
+        ``Redirect(url=address(...))``. As a ``Download``, the file the browser saves while the page
+        stays: the answer fires the ``pv:download`` event, which the script of the page answers by
+        saving the file of the address. An answer may be a navigation alone.
     changed : str | None
         A key of ``changed``: the answer announces that the data of this key changed, so the
         elements listening with ``on_changed`` refresh.
@@ -356,7 +356,8 @@ def update(
         ``Prepend`` or an ``Open`` holds an element placed out of band (a toast), as a replaced
         element may not either. Also when the address of a ``Download`` is not of this site or is of
         a route which takes no ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot
-        be resolved, as ``address`` says, or its route takes no ``GET``. When ``transition`` is
+        be resolved, as ``address`` says, its route takes no ``GET``, or it is a declared
+        ``fragment`` or ``action``. When ``transition`` is
         negative, not a number, infinite, a ``bool`` or longer than 2147483.647 seconds, the longest
         a browser timer waits.
     """

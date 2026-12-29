@@ -62,11 +62,23 @@ A page, an update of it and the shared assets, served as one Starlette applicati
 
 ```python
 from haiway.starlette import ServerContext
-from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
 
-from paive import Action, Branding, Child, LightDark, Node, application, page, ui, update, view
+from paive import (
+    Action,
+    Branding,
+    Child,
+    LightDark,
+    Node,
+    application,
+    declared,
+    fragment,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
 
 
 @view
@@ -74,7 +86,8 @@ def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 
 
-async def home(request: Request) -> Response:
+@screen("/")
+async def home() -> Response:
     return page(
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
@@ -85,7 +98,8 @@ async def home(request: Request) -> Response:
     )
 
 
-async def greet(request: Request) -> Response:
+@fragment("/greet")
+async def greet() -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
@@ -101,7 +115,7 @@ BRANDING = Branding(
     }
 )
 
-app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))
+app = application(ServerContext(BRANDING), routes=declared(home, greet))
 ```
 
 Save it as `app.py` and run it with `uvicorn app:app`.
@@ -122,9 +136,10 @@ Save it as `app.py` and run it with `uvicorn app:app`.
     the `section` which the answer of `/greet` returns replaces the `section` of the page, and the
     button, which asked, is left as it is. Application code writes no element id and no swap; see
     [Answering with `update`](https://miquido.github.io/paive/frontend/#answering-with-update)
-- `paive.application` also wires `routing()`, which lets a route handler stand for its address:
-    `Action(endpoint=greet)` resolves the address of `Route("/greet", greet)` from the request,
-    under any mount point, and infers the method when the route takes exactly one
+- `@screen` declares a page and `@fragment` what a page asks for, each with its path; `@action`
+    declares a change, such as a form which is saved. `declared` makes their routes, and a handler
+    stands for its address: `Action(endpoint=greet)` asks for `/greet`, under any mount point. See
+    [Screens](https://miquido.github.io/paive/screens/); a plain Starlette `Route` works beside them
 - `page(title, *content)` answers with a whole page: the head, a `main` holding the content, then a
     toast region, under the content security policy derived from it. `update` answers a request of
     htmx
@@ -145,6 +160,8 @@ Read the [paive documentation](https://miquido.github.io/paive/) for the full pi
 - [Overview](https://miquido.github.io/paive/): what paive is, how to run it and a complete page.
 - [Components](https://miquido.github.io/paive/components/): the `ui` namespace by area, with
     accessibility notes and endpoint contracts.
+- [Screens](https://miquido.github.io/paive/screens/): declaring pages, fragments and actions with
+    their typed addresses and forms.
 - [Pages, Serving and Styling](https://miquido.github.io/paive/frontend/): answering with `update`,
     addresses, page helpers, `Branding` and design tokens, styles in code, serving, telemetry and
     the content security policy, and last the lower level with the hooks of the client script.

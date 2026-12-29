@@ -48,11 +48,23 @@ provides them to every request.
 
 ```python
 from haiway.starlette import ServerContext
-from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
 
-from paive import Action, Branding, Child, LightDark, Node, application, page, ui, update, view
+from paive import (
+    Action,
+    Branding,
+    Child,
+    LightDark,
+    Node,
+    application,
+    declared,
+    fragment,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
 
 
 @view
@@ -60,7 +72,8 @@ def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 
 
-async def home(request: Request) -> Response:
+@screen("/")
+async def home() -> Response:
     return page(
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
@@ -71,7 +84,8 @@ async def home(request: Request) -> Response:
     )
 
 
-async def greet(request: Request) -> Response:
+@fragment("/greet")
+async def greet() -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
@@ -87,7 +101,7 @@ BRANDING = Branding(
     }
 )
 
-app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))
+app = application(ServerContext(BRANDING), routes=declared(home, greet))
 ```
 
 - `application(context=None, /, *, routes=(), middleware=(), origin_check=same_origin(),
@@ -106,8 +120,8 @@ app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/gre
     *shared_routes())`, `middleware=[routing(), same_origin()]`,
     `exception_handlers=error_handlers()`, `exception_handler=server_error`).
 - `routing()` is the middleware which lets a route handler stand for its address (`application`
-    adds it). Then `Action(endpoint=greet, ...)` resolves the address of `Route("/greet", greet)`
-    from the request and infers the method, see Navigation, actions and forms.
+    adds it). Then `Action(endpoint=greet, ...)` resolves the address of the declared handler, or of
+    a `Route("/greet", greet)`, from the request and infers the method, see Navigation, actions and forms.
 - `shared_routes()` (added by `application` at its root only; a router mounted below it which serves
     pages includes them itself) serves the two assets every page loads: `assets/paive.css` (the
     `@font-face` rules of the bundled fonts, the `Branding` tokens, `base.css` (with the htmx
@@ -1117,7 +1131,7 @@ Views and answers.
 - Not resolvable (`MarkupError` naming why): a handler without a route, a handler wrapped when
     routed (`Route("/x", guard(h))`), `static_route`, a parametrised mount (`Mount("/{tenant}")`), a
     `Host` route, an ambiguous match, a path a browser takes elsewhere (it starts with `//`, or has a
-    segment `.` or `..`); a path parameter named `query`, `handler` or `params` cannot
+    segment `.` or `..`) or the route splits otherwise (`kind="tar.gz"` of `/{name}.{kind}`); a path parameter named `query`, `handler` or `params` cannot
     be given; a missing `routing()` raises, naming the fix.
 - Declared handlers: `@screen("/tasks/{task_id}")` (a page), `@fragment(path)` (any other `GET`: a
     part, a stream, a file) and `@action(path, method="post")` (`"put"`, `"patch"`, `"delete"`) on an
@@ -1129,6 +1143,8 @@ Views and answers.
     never `Route(path, handler)`. Address them with `task_page.at(task_id=7, tab="history")`
     (typed, an `Endpoint`), or the handler itself when nothing has to be given; `.at` raises
     `MarkupError` for a value no address is read back as (a blank text, a naive `datetime`).
+    Write new handlers this way. `update(navigate=)` takes a screen: a fragment or an action is a
+    `MarkupError`, and so is a link to an action.
 - The parent of a screen: `@screen("/tasks/{task_id}", parent=tasks)`. `ui.nav_list` and `ui.nav_tabs`
     without `current=` mark the item which leads to the screen being served, else to its nearest
     ancestor, and `ui.back_link()` leads to the parent. Each parameter the parent requires is one of

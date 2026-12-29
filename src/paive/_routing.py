@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import wraps
 from http import HTTPStatus
 from types import MappingProxyType, MethodType
-from typing import Any, Final, Self, final, override
+from typing import Any, ClassVar, Final, Self, final, override
 from urllib.parse import parse_qsl, quote, urlencode
 from weakref import WeakKeyDictionary
 
@@ -70,8 +70,14 @@ class DeclaredHandler[**P, **C = P]:
     does: a form too.
     """
 
+    # what the messages call it: a screen, a fragment or an action
+    _kind: ClassVar[str]
+
     # what the library reads of the function (internal), and the lowercase method it answers
     parameters: Parameters
+
+    def __repr__(self) -> str:
+        return f"<{self._kind} {self.parameters.name}>"
 
     @property
     def method(self) -> str:
@@ -134,6 +140,8 @@ class ScreenHandler[**P](DeclaredHandler[P, P]):
     An address wherever paive takes one: itself when every parameter has a default, else
     ``handler.at(...)``. Called, it calls its function.
     """
+
+    _kind: ClassVar[str] = "screen"
 
     # what the library reads of the declaration (internal)
     parent: ParentScreen | None
@@ -681,8 +689,11 @@ class Resolved(State):
 _PLACEHOLDER: Final = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 
-def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /) -> str | None:
-    # the path of the route with the values in it, ``None`` where it takes other parameters
+def _written(
+    route: Route, handler: Handler, params: Mapping[str, str | int], /
+) -> tuple[str, str | None] | None:
+    # the path of the route with the values in it, and why it is no address of them if it is none;
+    # ``None`` where the route takes other parameters
     if set(route.param_convertors) != set(params):
         return None
 
@@ -706,17 +717,30 @@ def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /)
         # decodes the path before it is matched, so the route sees the value as given
         segments[name] = quote(text, safe="/" if isinstance(convertor, PathConvertor) else "")
 
-    # a declared handler is refused by ``resolve``, which says how its address is written
-    if not isinstance(handler, DeclaredHandler) and leads_elsewhere(
-        _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
-    ):
-        raise MarkupError(
-            f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) of the route "
-            f"{route.path!r}: a browser reads a host after a leading '//' and resolves the "
-            "segments '.' and '..', so the address would lead elsewhere"
+    return (
+        _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format),
+        # a declared handler is refused by ``resolve``, which says how its address is written
+        None if isinstance(handler, DeclaredHandler) else _misread(route, texts),
+    )
+
+
+def _misread(route: Route, texts: Mapping[str, str], /) -> str | None:
+    # why the path with the ``texts`` in it does not lead to the route with them, if it does not
+    path: str = _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
+    if leads_elsewhere(path):
+        return (
+            "a browser reads a host after a leading '//' and resolves the segments '.' and '..', "
+            "so the address would lead elsewhere"
         )
 
-    return _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format)
+    read: re.Match[str] | None = route.path_regex.match(path)
+    if read is None:
+        return "the route does not match the address with them"
+
+    if read.groupdict() != texts:
+        return f"the route reads the address as other values, {_given(read.groupdict())}"
+
+    return None
 
 
 def _verbs(route: Route, /) -> Set[str] | None:
@@ -787,6 +811,7 @@ def _refused(
 class _Search(State):
     # what the routes of a handler came to for the given path parameters
     found: Mapping[str, Set[str] | None]  # the addresses with the methods taken there
+    misread: Mapping[str, str]  # why one of them does not lead to the route, by the address
     named: Set[str]  # the path parameters of every route of the handler
     reserved: Set[str]  # the routes with a path parameter named as an ``Endpoint`` field
     under: str | None  # a mount with path parameters of its own
@@ -797,6 +822,7 @@ def _search(
     entries: Sequence[_Entry], handler: Handler, params: Mapping[str, str | int], root: str, /
 ) -> _Search:
     found: MutableMapping[str, Set[str] | None] = {}
+    misread: MutableMapping[str, str] = {}
     named: MutableSet[str] = set()
     reserved: MutableSet[str] = set()
     under: str | None = None
@@ -809,8 +835,8 @@ def _search(
             continue
 
         named.add(", ".join(sorted(route.param_convertors)))
-        path: str | None = _written(route, handler, params)
-        if path is None:
+        written: tuple[str, str | None] | None = _written(route, handler, params)
+        if written is None:
             continue
 
         if entry.parametrised is not None:
@@ -821,7 +847,11 @@ def _search(
             hosted = entry.hosted
             continue
 
+        path, refusal = written
         full: str = root + entry.prefix + path
+        if refusal is not None:
+            misread[full] = f"of the route {route.path!r}: {refusal}"
+
         verbs: Set[str] | None = _verbs(route)
         if full in found:
             # one address with more routes, one for each method
@@ -830,7 +860,9 @@ def _search(
 
         found[full] = verbs
 
-    return _Search(found=found, named=named, reserved=reserved, under=under, hosted=hosted)
+    return _Search(
+        found=found, misread=misread, named=named, reserved=reserved, under=under, hosted=hosted
+    )
 
 
 def _below(
@@ -871,6 +903,13 @@ def _located(handler: Handler, params: Mapping[str, str | int], /) -> tuple[str,
         raise _refused(handler, params, found, searched)
 
     ((path, verbs),) = found.items()
+    # only of the route which was chosen: another one of the handler may misread the values
+    if path in searched.misread:
+        raise MarkupError(
+            f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) "
+            f"{searched.misread[path]}"
+        )
+
     return path, verbs
 
 
@@ -1000,14 +1039,33 @@ def parent_screen() -> Endpoint:
         raise HTTPException(status_code=404) from exc
 
 
-def checked_method(resolved: Resolved, method: str, /) -> None:
-    """Refuse a ``method`` which the route of ``resolved`` is known not to take (internal)."""
+def checked_method(target: Handler | Endpoint, resolved: Resolved, method: str, /) -> None:
+    """Refuse a ``method`` which the route ``target`` resolved to does not take (internal)."""
     methods: Sequence[str] | None = resolved.methods
-    if methods is not None and method not in methods:
-        raise MarkupError(
-            f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
-            f"not {method!r}"
-        )
+    if methods is None or method in methods:
+        return
+
+    refused: str = (
+        f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, not {method!r}"
+    )
+    match _handler_of(target):
+        case DeclaredHandler(method="get") as handler:
+            raise MarkupError(
+                f"{refused}: {handler!r} only shows something, a change is declared with @action"
+            )
+
+        case DeclaredHandler() as handler:
+            raise MarkupError(
+                f"{refused}: {handler!r} is a change, sent by a button or a form with the method "
+                "it declares, Action(endpoint=...)"
+            )
+
+        case _:
+            raise MarkupError(refused)
+
+
+def _handler_of(target: Handler | Endpoint, /) -> Handler:
+    return target.handler if isinstance(target, Endpoint) else target
 
 
 def address_for(target: Address, method: str, /) -> str:
@@ -1026,7 +1084,7 @@ def address_for(target: Address, method: str, /) -> str:
         return target
 
     resolved: Resolved = resolve(target)
-    checked_method(resolved, method)
+    checked_method(target, resolved, method)
     return resolved.address
 
 
@@ -1049,19 +1107,33 @@ def page_address(target: Handler | Endpoint, /) -> str:
     """The address of the page of ``target``, which the browser goes to with a ``GET`` (internal).
 
     The address of ``update(navigate=handler)``: as ``address``, and a route known to take no
-    ``GET`` is refused, naming the handler - the browser would be answered ``405``.
+    ``GET`` is refused, naming the handler - the browser would be answered ``405`` -, and so is a
+    declared fragment or action, whatever its route takes.
 
     Raises
     ------
     MarkupError
-        As ``address`` does, or when the route takes no ``GET``.
+        As ``address`` does, when the route takes no ``GET``, or for a declared handler which is no
+        screen.
     """
+    handler: Handler = _handler_of(target)
+    if isinstance(handler, DeclaredHandler) and not isinstance(handler, ScreenHandler):
+        raise MarkupError(
+            f"{handler!r} is no page to navigate to: give the screen which "
+            + (
+                "shows it, place its content with update(view(...)), or save the file it sends "
+                "with navigate=Download(endpoint=...)"
+                if handler.method == "get"
+                else "shows what changed; the action itself is sent by a button or a form, "
+                "Action(endpoint=...)"
+            )
+        )
+
     resolved: Resolved = resolve(target)
     try:
-        checked_method(resolved, "get")
+        checked_method(target, resolved, "get")
 
     except MarkupError as exc:
-        handler: Handler = target.handler if isinstance(target, Endpoint) else target
         raise MarkupError(f"{_name_of(handler)} is no page to navigate to: {exc}") from exc
 
     return resolved.address
@@ -1107,8 +1179,8 @@ def address(target: Address, /) -> str:
         When the handler has no route which takes exactly the given path parameters, has more than
         one, is mounted with path parameters, or the application has no ``routing()`` middleware;
         when the values of the path parameters lead a browser elsewhere (a path which starts with
-        ``//``, a segment ``.`` or ``..``); or when a declared handler does not read the address of
-        an ``Endpoint`` written by hand.
+        ``//``, a segment ``.`` or ``..``), or are read by the route as others; or when a declared
+        handler does not read the address of an ``Endpoint`` written by hand.
     """
     match target:
         case str():

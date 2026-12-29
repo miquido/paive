@@ -2177,26 +2177,69 @@ async def test_the_stylesheet_address_follows_the_context() -> None:
         assert main_css_src("/") != before
 ```
 
-Starlette's `TestClient` (it needs `httpx`) serves a page for its test:
+A declared handler is the function it was: a test calls it with its parameters, and an action with
+its `Submitted` first. This is enough for an answer which writes no address and is no `page`, as those
+need the request being served.
+
+```python
+import pytest
+from haiway import State
+from starlette.responses import Response
+
+from paive import FormErrors, Submitted, action, ui, update
+
+
+class TaskForm(State):
+    title: str
+
+
+@action("/tasks/{task_id}", method="put", limit=65_536)
+async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
+    match submitted.result:
+        case FormErrors():
+            return update(ui.toast("Not saved", tone="error"), status_code=422)
+
+        case task:
+            return update(ui.toast(f"{task.title} saved", tone="success"))
+
+
+@pytest.mark.asyncio
+async def test_a_task_is_saved() -> None:
+    submitted = Submitted(values={}, files={}, result=TaskForm(title="Release"))
+    answer = await save_task(submitted, task_id=7)
+    assert answer.status_code == 200
+    assert b"Release saved" in answer.body
+```
+
+Everything else is asked for through the application, with Starlette's `TestClient` (it needs
+`httpx2`): a page and its policy, the reading of the address and of the form, the navigation. The
+application of a test serves only the handlers it needs - those whose addresses are written too.
 
 <!-- not-run -->
 ```python
-from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
 from starlette.testclient import TestClient
 
-from paive import application, page, ui
+from paive import application, declared, page, screen, ui
 
 
-async def home(request: Request) -> Response:
-    return page("T", ui.button("Go"))
+@screen("/tasks")
+async def tasks() -> Response:
+    return page("Tasks", ui.link("Release", href=task_page.at(task_id=7)))
 
 
-def test_a_page_has_no_unsafe_inline_policy() -> None:
-    with TestClient(application(routes=[Route("/", home)])) as client:
-        policy = client.get("/").headers["content-security-policy"]
+@screen("/tasks/{task_id}", parent=tasks)
+async def task_page(task_id: int) -> Response:
+    return page(f"Task {task_id}", ui.header_bar("Task", leading=ui.back_link()))
 
+
+def test_a_task_leads_back_and_has_no_unsafe_inline_policy() -> None:
+    with TestClient(application(routes=declared(tasks, task_page))) as client:
+        answer = client.get("/tasks/7")
+        assert client.get("/tasks/first").status_code == 404
+
+    assert 'href="/tasks"' in answer.text
+    policy = answer.headers["content-security-policy"]
     assert "'unsafe-inline'" not in policy
     assert "default-src 'none'" in policy
 ```

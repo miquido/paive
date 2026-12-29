@@ -7,7 +7,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass
 from types import MappingProxyType, ModuleType
-from typing import Concatenate, Final, Literal, final, get_args, overload, override
+from typing import ClassVar, Concatenate, Final, Literal, final, get_args, overload, override
 
 from haiway import State
 from starlette.responses import Response
@@ -43,6 +43,8 @@ class FragmentHandler[**P](DeclaredHandler[P, P]):
     ``handler.at(...)``. Called, it calls its function.
     """
 
+    _kind: ClassVar[str] = "fragment"
+
 
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
@@ -53,6 +55,8 @@ class ActionHandler[**P, **C = P](DeclaredHandler[P, C]):
     ``handler.at(...)``. Called, it calls its function. ``P`` is what ``at`` takes and ``C`` what
     the call does: the same, but for the ``Submitted`` form, which the call takes first.
     """
+
+    _kind: ClassVar[str] = "action"
 
     _method: _ActionMethod
 
@@ -366,5 +370,6 @@ def _routes_of(source: ModuleType | DeclaredHandler[...], /) -> Sequence[Declare
 
         case _:
             raise TypeError(
-                f"declared takes modules and declared handlers, not {type(source).__name__}"
+                f"declared takes modules and declared handlers, not {source!r}: declare a function "
+                "with @screen, @fragment or @action, or give it to a Route beside the declared ones"
             )
