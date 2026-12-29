@@ -136,6 +136,16 @@ test("the live trace grows, its spans end, and the stream closes at the end", as
       requests.push(request.url());
     }
   });
+  // the stream starts once the test has seen the trace as the page has it: a slow machine looks at
+  // the page only after the first messages
+  const seen = Promise.withResolvers();
+  await page.route(
+    ({ pathname }) => pathname === EVENTS,
+    async (route) => {
+      await seen.promise;
+      await route.continue();
+    },
+  );
   await page.setViewportSize(DESKTOP);
   await page.goto("/lab");
   const trace = page.locator(LIVE);
@@ -143,6 +153,7 @@ test("the live trace grows, its spans end, and the stream closes at the end", as
   await expect(rows).toHaveCount(ROWS_AT_START);
   const root = await trace.elementHandle();
   const connection = await connectionOf(trace);
+  seen.resolve();
 
   // rows appear as their spans start
   await expect.poll(() => rows.count(), { timeout: STREAM }).toBeGreaterThan(ROWS_AT_START);
