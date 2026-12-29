@@ -590,27 +590,43 @@ def _without_none(annotation: Any) -> Any:
         return annotation
 
     options: Sequence[Any] = [option for option in get_args(annotation) if option is not NoneType]
-    if len(options) == 1:
-        return unwrapped(options[0])
-
-    return annotation
+    # the union of one type is the type itself
+    return unwrapped(Union[tuple(options)])  # noqa: UP007 - made at runtime
 
 
-def _scalar_kind(annotation: Any) -> FieldKind | None:
+def _choice_values(annotation: Any, /) -> Sequence[Any] | None:
+    # the values a field of choices takes, in the order they are declared: those of an enumeration,
+    # of a ``Literal`` of ``str`` or ``int``, or of a union of nothing but these. ``None`` for any
+    # other type
     annotation = unwrapped(annotation)
-    if isinstance(annotation, type):
-        scalar: type[Any] = annotation
-        if issubclass(scalar, Enum):
-            return "choice"
-
-        return _SCALARS.get(scalar)
+    if isinstance(annotation, type) and issubclass(annotation, Enum):
+        enumeration: type[Enum] = annotation
+        return tuple(enumeration)
 
     if get_origin(annotation) is Literal:
         values: Sequence[Any] = get_args(annotation)
-        if values and all(type(value) in (str, int) for value in values):
-            return "choice"
+        return values if values and all(type(value) in (str, int) for value in values) else None
 
-    return None
+    if get_origin(annotation) not in (Union, UnionType):
+        return None
+
+    joined: MutableSequence[Any] = []
+    for option in get_args(annotation):
+        choices: Sequence[Any] | None = _choice_values(option)
+        if choices is None:
+            return None
+
+        joined.extend(choices)
+
+    return joined
+
+
+def _scalar_kind(annotation: Any) -> FieldKind | None:
+    if _choice_values(annotation) is not None:
+        return "choice"
+
+    annotation = unwrapped(annotation)
+    return _SCALARS.get(annotation) if isinstance(annotation, type) else None
 
 
 def optional_type(annotation: Any) -> bool:
@@ -632,22 +648,13 @@ def _kind_of(annotation: Any) -> tuple[FieldKind, bool] | None:
 def _choices(kind: type[State], name: str, annotation: Any, /) -> Mapping[str, Any]:
     annotation = _without_none(annotation)
     if get_origin(annotation) in (Sequence, AbstractSet):
-        annotation = unwrapped(get_args(annotation)[0])
+        annotation = get_args(annotation)[0]
 
-    values: Sequence[Any]
-    if get_origin(annotation) is Literal:
-        values = get_args(annotation)
-        texts: Sequence[str] = [str(value) for value in values]
-
-    elif isinstance(annotation, type) and issubclass(annotation, Enum):
-        enumeration: type[Enum] = annotation
-        values = list(enumeration)
-        # the text of a member is the one of its value, as for a ``Literal``
-        texts = [str(member.value) for member in enumeration]
-
-    else:
-        return {}
-
+    values: Sequence[Any] = _choice_values(annotation) or ()
+    # the text of a member of an enumeration is the one of its value, as for a ``Literal``
+    texts: Sequence[str] = [
+        str(value.value if isinstance(value, Enum) else value) for value in values
+    ]
     if any(not text.strip() for text in texts):
         raise TypeError(f"{kind.__qualname__}.{name} has a choice which a form sends as a blank")
 
@@ -1747,15 +1754,16 @@ def bind_form[S: State](
     notation and must be finite: ``nan``, ``inf``, ``1e400`` or ``1_0`` are refused.
 
     Supported are ``str``, ``int``, ``float``, ``bool``, ``date``, ``datetime``, ``time``,
-    ``UUID``, enumerations and ``Literal`` of ``str`` or ``int``, each of them optional too (but
-    ``bool``: a checkbox has two states), and ``Sequence`` or ``Set`` of them (but ``bool``). Any
-    other field, and an optional ``bool``, makes the call raise ``TypeError``, as does a key of
-    ``messages`` which is no field, a ``Length`` on anything but a single ``str``, ``Bounds`` on
-    anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another kind
-    than the field, a marker given twice to a field, and a field sent under ``pv-lists``.
-    ``bind_form`` does not read a ``Control``:
-    it reads a value the same with or without one, and whether the control of the field takes it
-    is checked by ``ui.fields_of``, which writes the control.
+    ``UUID``, enumerations and ``Literal`` of ``str`` or ``int`` - or a union of these two alone
+    (``Status | Literal["all"]``), which has the choices of each in their order -, each of them
+    optional too (but ``bool``: a checkbox has two states), and ``Sequence`` or ``Set`` of them
+    (but ``bool``). Any other field, and an optional ``bool``, makes the call raise ``TypeError``,
+    as does a key of ``messages`` which is no field, a ``Length`` on anything but a single ``str``,
+    ``Bounds`` on anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or
+    of another kind than the field, a marker given twice to a field, and a field sent under
+    ``pv-lists``. ``bind_form`` does not read a ``Control``: it reads a value the same with or
+    without one, and whether the control of the field takes it is checked by ``ui.fields_of``,
+    which writes the control.
 
     A field which is itself a ``State`` - ``address: Address``, or optional, ``Address | None``,
     with a default or without - is read from the fields of it, each under the dotted key of its

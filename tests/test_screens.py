@@ -171,6 +171,8 @@ TYPES: Sequence[tuple[Any, Any, str, FieldKind, str | None]] = (
     (Literal["details", "history"], "history", "history", "choice", "nope"),
     (Literal[1, 2], 2, "2", "choice", "3"),
     (Tab, "history", "history", "choice", "nope"),
+    (Shade | Literal["all"], "all", "all", "choice", "nope"),
+    (Literal["all"] | Color, Color.BLUE, "2", "choice", "3"),
     (Annotated[int, Bounds(min=1, max=9)], 9, "9", "int", "10"),
     (Annotated[str, Length(max=3)], "abc", "abc", "text", "abcd"),
 )

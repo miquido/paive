@@ -211,7 +211,8 @@ answer replaces the summary and the form together, carrying the typed values, an
 replaces them with the welcome.
 
 - Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`, `time`, `UUID`, enumerations and
-    `Literal` of `str` or `int`, each optional too, and `Sequence` or `Set` of them (not of `bool`);
+    `Literal` of `str` or `int` (and a union of these two alone, `Status | Literal["all"]`, the
+    choices of each in their order), each optional too, and `Sequence` or `Set` of them (not of `bool`);
     another type raises `TypeError`, as does a key of `messages` which is no field.
 - The message of a failed field is, first that applies: the `FieldError` of its verifier, `messages`
     of its name (the form key or the field name), else a default by type ("Enter a value", "Enter a
@@ -310,7 +311,7 @@ async def save_account(request):
     `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
     above them yourself, its links go to `pv-<key>`. Two such forms in one page each get a
     `prefix=` (ids `<prefix>-<key>`) and their summary the matching `ids=` and an `id=`.
-- A field which `bind_form` cannot read (a mapping, a union, a nested `State` which holds itself, is nested over 8 deep or is in a sequence), a sequence of
+- A field which `bind_form` cannot read (a mapping, a union of anything but choices, a nested `State` which holds itself, is nested over 8 deep or is in a sequence), a sequence of
     something which is neither a text nor a choice given `options`, a `Sensitive` which is not a single text, and
     `options` which are not exactly the choices of a `Literal` or an enumeration, and a marker which
     does not fit its field (`Length` on anything but a single `str`, `Bounds` of another kind, a

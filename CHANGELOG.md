@@ -102,6 +102,9 @@
 
 ### Fixed
 
+- `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form` take a union of enumerations and
+    `Literal`s (`Status | Literal["all"]`, optional or in a `Sequence` or `Set` too) as the choices of
+    each, in their order. Such a field was refused as one no form can hold.
 - An `Endpoint` whose path parameters make a path which a browser takes elsewhere is refused: one
     which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to another
     site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
