@@ -403,7 +403,8 @@ class Control(State):
 
     Declared with ``Annotated``, outermost, as ``Length``:
     ``bio: Annotated[str, Control(lines=4)]``,
-    ``email: Annotated[str, Control(autocomplete="email")]``. ``ui.fields_of`` and ``ui.model_form``
+    ``email: Annotated[str, Control(autocomplete="email")]``,
+    ``due: Annotated[date, Control(picker="calendar")]``. ``ui.fields_of`` and ``ui.model_form``
     read it; ``bind_form`` and ``form_values`` do not: they read and write a value the same with
     or without one. The words of a control (label, hint, placeholder, options) stay in
     ``FieldText``.
@@ -412,12 +413,13 @@ class Control(State):
     of that many rows. ``autocomplete`` belongs to a field whose control is an input, a text area
     or a select - a single ``str`` (a password too), number, ``UUID``, date, time or datetime, a
     single choice, or a single ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText``
-    - and not to a checkbox or a group of them. What the control of its field cannot take is a
-    ``TypeError`` of ``ui.fields_of`` and ``ui.model_form``, which know the control: ``lines`` on
-    anything but a text area (a field which ``options`` make a select included), ``autocomplete``
-    on a checkbox or a group. A ``Control`` with nothing set changes nothing. Which control takes
-    the focus is no part of the type: it is the ``autofocus`` of the call of ``ui.fields_of`` or
-    ``ui.model_form``.
+    - and not to a checkbox or a group of them. ``picker`` belongs to a single ``date`` and is the
+    one of ``ui.date_field``. What the control of its field cannot take is a ``TypeError`` of
+    ``ui.fields_of`` and ``ui.model_form``, which know the control: ``lines`` on anything but a text
+    area (a field which ``options`` make a select included), ``autocomplete`` on a checkbox or a
+    group, ``picker`` on anything but the input of a single date. A ``Control`` with nothing set
+    changes nothing. Which control takes the focus is no part of the type: it is the ``autofocus``
+    of the call of ``ui.fields_of`` or ``ui.model_form``.
 
     A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
 
@@ -427,10 +429,15 @@ class Control(State):
         The rows of a multi-line text. At least 1.
     autocomplete : str | None
         The ``autocomplete`` of the control (``"email"``, ``"current-password"``), not blank.
+    picker : Literal["native", "calendar"] | None
+        What the days of a date are chosen from, as the ``picker`` of ``ui.date_field``:
+        ``"calendar"``, the one of the library, or ``"native"``, the one of the browser, as when not
+        given.
     """
 
     lines: Annotated[int | None, Verifier(_rows)] = None
     autocomplete: Annotated[str | None, Verifier(_autocomplete)] = None
+    picker: Literal["native", "calendar"] | None = None
 
 
 # what a field holds, which decides the way its message is worded

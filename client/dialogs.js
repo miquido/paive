@@ -17,15 +17,35 @@
 // give it to are kept for each opened dialog, as the id of an element or, without one, the element:
 // what had the focus, what sent the request, the dialog around them, and the places of that dialog
 // and of the one replaced. Last comes the main.
-import { focused, focusMain } from "./dom.js";
+//
+// A form of a dialog may be sent and the dialog closed by the reader before the answer. One an answer
+// opened stays in the page, closed, until the request ends, so its form is there for the answer. When
+// the server refused the form (no 2xx) and the answer places something in the dialog, it opens again
+// before the swap, above any other, with the focus where it was as the form was sent: from there on it
+// is as if it had stayed open. Not after an answer closed it (`Close`) or a navigation, and not for a
+// form which only asks (GET) nor where what is around the dialog is hidden by then.
+import { focused, focusMain, formSentBy } from "./dom.js";
 import { focusUsable, wanted } from "./focus.js";
 import { DIALOG_CLOSE, DIALOG_CLOSE_IDS, DIALOG_LOAD, DIALOG_OPENED } from "./hooks.js";
 
 const initial = new WeakMap();
 
-const onBefore = (event) => {
+// the modal dialog of a form which is being sent, with the focus it has in it
+const formSent = (ctx) => {
+  const dialog = formSentBy(ctx.sourceElement)?.closest("dialog:modal");
+  if (!dialog || ctx.request.method === "GET") {
+    return null;
+  }
+  return { dialog, focus: dialog.contains(document.activeElement) ? document.activeElement : null };
+};
+
+const onBefore = (sending) => (event) => {
   const { ctx } = event.detail;
   const body = ctx.target;
+  const sent = formSent(ctx);
+  if (sent) {
+    sending.set(ctx, sent);
+  }
   // where the page was when a dialog of it asked: see onAfterRequest
   ctx.pvMain = ctx.sourceElement?.closest?.(`dialog[data-${DIALOG_OPENED}]`)
     ? document.querySelector("main")
@@ -50,6 +70,25 @@ const isOpened = (node) =>
 const remove = (dialog) =>
   globalThis.htmx.swap({ sourceElement: dialog, swap: "delete", target: dialog, text: "" });
 
+// shows a dialog, once the places which get the focus back are kept
+const show = (places, dialog, sender, before = []) => {
+  const origin = focused() ?? sender;
+  const around = origin?.closest?.("dialog");
+  places.set(dialog, [
+    // an element which left the page and has no id is never found again
+    ...new Set(
+      [
+        ...before,
+        ...[origin, sender, around]
+          .filter((element) => element instanceof Element && element !== document.body)
+          .map((element) => element.id || element),
+        ...(places.get(around) ?? []),
+      ].filter((place) => typeof place === "string" || place.isConnected),
+    ),
+  ]);
+  dialog.showModal();
+};
+
 const open = (places, dialog, sender) => {
   const replaced = [];
   for (const old of document.querySelectorAll(`dialog#${CSS.escape(dialog.id)}`)) {
@@ -62,26 +101,46 @@ const open = (places, dialog, sender) => {
       remove(old);
     }
   }
-  const origin = focused() ?? sender;
-  const around = origin?.closest?.("dialog");
-  places.set(dialog, [
-    // an element which left the page and has no id is never found again
-    ...new Set(
-      [
-        ...replaced,
-        ...[origin, sender, around]
-          .filter((element) => element instanceof Element && element !== document.body)
-          .map((element) => element.id || element),
-        ...(places.get(around) ?? []),
-      ].filter((place) => typeof place === "string" || place.isConnected),
-    ),
-  ]);
-  dialog.showModal();
+  show(places, dialog, sender, replaced);
   wanted([dialog])?.focus();
 };
 
-const onBeforeSettle = (places) => (event) => {
+const styleOf = ({ swapSpec }) =>
+  typeof swapSpec === "string" ? swapSpec.split(" ")[0] : swapSpec?.style;
+
+const placesIn = (dialog, task) =>
+  task.target instanceof Node && dialog.contains(task.target) && styleOf(task) !== "none";
+
+// whether a dialog in the element would be seen: one the page wrote in what is hidden by now (a tab, a
+// popover, another dialog) would not be, and the page would be inert. A closed details is itself seen
+const isShown = (around) => around.checkVisibility() && !around.matches("details:not([open])");
+
+// before focus.js looks for the focus in what the swap replaces
+const onBeforeSwap = (places, sending) => (event) => {
+  const { ctx, tasks } = event.detail;
+  const { dialog, focus } = sending.get(ctx) ?? {};
+  if (
+    dialog?.isConnected &&
+    !dialog.open &&
+    !event.defaultPrevented &&
+    ctx.response?.raw.ok === false &&
+    isShown(dialog.parentElement) &&
+    (tasks ?? []).some((task) => placesIn(dialog, task))
+  ) {
+    show(places, dialog, ctx.sourceElement);
+    focusUsable([focus]);
+  }
+};
+
+// the swaps which leave the page as it is but for what they add
+const ADDING = new Set(["afterbegin", "beforeend"]);
+
+const onBeforeSettle = (places, sending) => (event) => {
   const { newContent, task } = event.detail;
+  if (task.target === document.body && !ADDING.has(styleOf(task))) {
+    // a navigation: no form of the page which was left is refused in the next one
+    sending.clear();
+  }
   for (const node of newContent ?? []) {
     if (isOpened(node)) {
       open(places, node, task.sourceElement);
@@ -108,21 +167,26 @@ const giveBack = (dialog, places) => {
 
 // the animations of the dialog itself and of its backdrop which still run, not of what it holds: a
 // spinner in it never ends. An animation which holds its end (a fill) is listed also once it is
-// done. A dialog which was opened again meanwhile stays
-const removeFaded = (dialog) => {
+// done. A dialog which was opened again meanwhile stays, and one whose form is being sent until that
+// ends (onFinallyRequest)
+const removeFaded = (dialog, sending) => {
   const running = dialog
     .getAnimations({ subtree: true })
     .filter(({ effect, playState }) => effect?.target === dialog && playState !== "finished");
   if (running.length > 0) {
     Promise.allSettled(running.map((animation) => animation.finished)).then(() =>
-      removeFaded(dialog),
+      removeFaded(dialog, sending),
     );
-  } else if (dialog.isConnected && !dialog.open) {
+  } else if (
+    dialog.isConnected &&
+    !dialog.open &&
+    ![...sending.values()].some((sent) => sent.dialog === dialog)
+  ) {
     remove(dialog);
   }
 };
 
-const onClosed = (places) => (event) => {
+const onClosed = (places, sending) => (event) => {
   const dialog = event.target;
   if (!(dialog instanceof HTMLDialogElement) || dialog.open) {
     return;
@@ -131,7 +195,16 @@ const onClosed = (places) => (event) => {
     giveBack(dialog, places.get(dialog));
   }
   if (isOpened(dialog)) {
-    removeFaded(dialog);
+    removeFaded(dialog, sending);
+  }
+};
+
+const onFinallyRequest = (sending) => (event) => {
+  const { ctx } = event.detail;
+  const sent = sending.get(ctx);
+  sending.delete(ctx);
+  if (sent && isOpened(sent.dialog)) {
+    removeFaded(sent.dialog, sending);
   }
 };
 
@@ -144,11 +217,22 @@ const onCommand = (places) => (event) => {
   }
 };
 
-const onClose = (event) => {
+const onClose = (sending) => (event) => {
   for (const id of event.detail?.[DIALOG_CLOSE_IDS] ?? []) {
     const dialog = document.getElementById(id);
     if (dialog instanceof HTMLDialogElement) {
-      dialog.close();
+      // what its forms are answered from now on opens it no more
+      for (const [ctx, sent] of sending) {
+        if (sent.dialog === dialog) {
+          sending.delete(ctx);
+        }
+      }
+      if (dialog.open) {
+        dialog.close();
+      } else if (isOpened(dialog)) {
+        // it waited for one of them, closed
+        removeFaded(dialog, sending);
+      }
     }
   }
 };
@@ -171,11 +255,15 @@ const onAfterRequest = (event) => {
 export const install = () => {
   // where the focus goes when each dialog closes
   const places = new WeakMap();
-  document.addEventListener("htmx:before:request", onBefore);
+  // the dialog of each form which is being sent, by the context of its request
+  const sending = new Map();
+  document.addEventListener("htmx:before:request", onBefore(sending));
   document.addEventListener("htmx:after:request", onAfterRequest);
-  document.addEventListener("htmx:before:settle", onBeforeSettle(places));
-  document.addEventListener(DIALOG_CLOSE, onClose);
+  document.addEventListener("htmx:before:swap", onBeforeSwap(places, sending));
+  document.addEventListener("htmx:before:settle", onBeforeSettle(places, sending));
+  document.addEventListener("htmx:finally:request", onFinallyRequest(sending));
+  document.addEventListener(DIALOG_CLOSE, onClose(sending));
   // neither "close" nor "command" bubbles
-  document.addEventListener("close", onClosed(places), true);
+  document.addEventListener("close", onClosed(places, sending), true);
   document.addEventListener("command", onCommand(places), true);
 };

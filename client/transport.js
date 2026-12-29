@@ -19,18 +19,24 @@ const FETCH_ONLY = [
 const SAME_ORIGIN = "same-origin";
 // the statuses of an answer without a body, which a Response is refused with one
 const BODILESS = new Set([204, 205, 304]);
+// the statuses the constructor of a Response takes, the first of them for any other
+const LOWEST = 200;
+const HIGHEST = 599;
 // splits a line of the headers in its name and its value
 const HEADER = /: ?(?<value>.*)/su;
 
 const responseOf = (xhr, body) => {
   const { responseURL: url, status, statusText } = xhr;
   const lines = xhr.getAllResponseHeaders().trim().split("\r\n").filter(Boolean);
+  const taken = status >= LOWEST && status <= HIGHEST;
   const response = new Response(BODILESS.has(status) ? null : body, {
     headers: lines.map((line) => line.split(HEADER, 2)),
-    status,
+    status: taken ? status : LOWEST,
     statusText,
   });
-  return Object.defineProperty(response, "url", { value: url });
+  // fetch answers with any status a server sent, 999 too, which the constructor refuses
+  const sent = taken ? {} : { ok: { value: false }, status: { value: status } };
+  return Object.defineProperties(response, { ...sent, url: { value: url } });
 };
 
 // the body of the answer as it arrives, from the text the browser decoded, so no character is ever
@@ -112,12 +118,7 @@ const send = (ctx, action, { body, headers, method, signal }, onProgress) =>
     xhr.upload.onload = onUpload;
     xhr.onreadystatechange = () => {
       if (xhr.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
-        try {
-          resolve(responseOf(xhr, answer.stream));
-        } catch (error) {
-          // a status a Response does not take
-          fail(error);
-        }
+        resolve(responseOf(xhr, answer.stream));
       }
     };
     xhr.onprogress = answer.take;

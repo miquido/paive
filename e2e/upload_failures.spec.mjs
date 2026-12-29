@@ -31,6 +31,7 @@ const NO_MESSAGE = /^\s*$/u;
 const TIMED_OUT = /^htmx: htmx:error: (?:timeout\b|Fetch is aborted)/u;
 const LATE = { name: "late.txt", text: "late", type: "text/plain" };
 const PROGRAM = { name: "run.exe", text: "x", type: "application/x-msdownload" };
+const UNKNOWN = 999;
 const LARGE_ALONE = ["large.txt"];
 
 const partsOf = (page) => ({
@@ -217,6 +218,29 @@ test("a request which replaces an upload carries the files, and the zone still t
   await takesFiles(page);
 });
 
+test("a morph of a zone whose files are sent keeps what it said", async ({ page, uploads }) => {
+  const { sent, zone } = await upload(page, uploads);
+  await sent.read(1);
+  await refused(page, () => drop(zone, [LATE]));
+  const { error, hint, input } = partsOf(page);
+  await page.evaluate(async (form) => {
+    await globalThis.htmx.ajax("GET", "/tasks/new", {
+      select: form,
+      source: document.body,
+      swap: "outerMorph",
+      target: form,
+    });
+  }, `form:has(${ZONE})`);
+  await expect(error).toHaveText(BUSY);
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(hint).toBeHidden();
+  sent.answer(EMPTY);
+  await atRest(zone);
+  await expect(error).toHaveText(NO_MESSAGE);
+  await expect(input).not.toHaveAttribute("aria-invalid");
+  await expect(hint).toBeVisible();
+});
+
 test("a morph of a zone whose files are sent leaves it taking none", async ({ page, uploads }) => {
   const { sent, zone } = await upload(page, uploads);
   // no progress comes any more, which would mark the zone again by itself
@@ -327,9 +351,13 @@ for (const { end, name } of [
     end: ({ sent }) => sent.answer({ headers: { "HX-Reswap": "none" }, status: 500 }),
     name: "answered with a 500",
   },
+  {
+    end: ({ sent }) => sent.answer({ headers: { "HX-Reswap": "none" }, status: UNKNOWN }),
+    name: "answered with a status which is none of HTTP",
+  },
 ]) {
   test(`an upload ${name} is not told as one which was not sent`, async ({ page, uploads }) => {
-    page.tolerate(HTTP.unprocessable, HTTP.serverError);
+    page.tolerate(HTTP.unprocessable, HTTP.serverError, UNKNOWN);
     const { sent, zone } = await upload(page, uploads);
     await sent.read(1);
     await expect(zone).toHaveAttribute(STAGE, PROCESSING);

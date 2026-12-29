@@ -5,6 +5,14 @@ import { READY } from "./hooks.js";
 const focused = () =>
   document.activeElement === document.body ? null : (document.activeElement ?? null);
 
+// the form a request of htmx sends, when its source is the form or a button of it
+const formSentBy = (source) => {
+  if (source?.matches?.("form")) {
+    return source;
+  }
+  return source?.matches?.("button") ? source.form : null;
+};
+
 const enabled = (selector) => `${selector}:not([disabled])`;
 
 // what a keyboard user can reach: the first of it takes the focus of new content
@@ -110,6 +118,7 @@ export {
   focused,
   focusMain,
   focusScripted,
+  formSentBy,
   isHidden,
   moved,
   onContent,

@@ -5,7 +5,7 @@
 // the browser offers to save the password. A request of htmx counts when its source is the form or
 // a button of it, so the live validation of a field, whose source is the field, leaves what is
 // revealed as it is.
-import { onContent } from "./dom.js";
+import { formSentBy, onContent } from "./dom.js";
 import { PASSWORD_REVEAL } from "./hooks.js";
 
 const BUTTONS = `button[data-${PASSWORD_REVEAL}]`;
@@ -56,14 +56,6 @@ const onClick = (event) => {
 const onSubmit = (event) => conceal(event.target);
 
 const onReset = (event) => conceal(event.target);
-
-// the form a request of htmx sends, when its source is the form or a button of it
-const formSentBy = (source) => {
-  if (source?.matches?.("form")) {
-    return source;
-  }
-  return source?.matches?.("button") ? source.form : null;
-};
 
 const onBefore = (event) => {
   const form = formSentBy(event.detail.ctx.sourceElement);

@@ -51,6 +51,7 @@ __all__ = (
     "address",
     "carried_query",
     "carry",
+    "checked_shown",
     "current_request",
     "index_routes",
     "own_query",
@@ -1006,6 +1007,29 @@ def page_address(target: Handler | Endpoint, /) -> str:
         raise MarkupError(f"{_name_of(handler)} is no page to navigate to: {exc}") from exc
 
     return resolved.address
+
+
+def checked_shown(target: Address, /) -> None:
+    """Refuse a declared handler which is no screen as what the address bar shows (internal).
+
+    A reload, or Back, loads that address alone: of a fragment a part of a page, of an action
+    nothing. A text and any other handler are taken as they are.
+
+    Raises
+    ------
+    MarkupError
+        For a declared fragment or action.
+    """
+    if isinstance(target, str):
+        return
+
+    handler: Handler = _handler_of(target)
+    if isinstance(handler, DeclaredHandler) and not isinstance(handler, ScreenHandler):
+        raise MarkupError(
+            f"{handler!r} is no page to put in the address bar, where a reload and Back load it "
+            "alone: give push_url= the address of the screen which shows "
+            + ("it" if handler.method == "get" else "what changed")
+        )
 
 
 def address(target: Address, /) -> str:

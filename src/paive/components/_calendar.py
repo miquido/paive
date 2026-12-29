@@ -169,6 +169,12 @@ def _step(name: IconName, label: str, months: int, /) -> Node:
     )
 
 
+def calendar_ids(control_id: str, /) -> tuple[str, str, str]:
+    """The ids ``calendar`` writes for ``control_id``: of its panel, heading and button."""
+    panel: str = f"{control_id}-calendar"
+    return panel, f"{panel}-heading", f"{panel}-button"
+
+
 def calendar(control_id: str, label: str, /, *, css: Style, disabled: bool) -> Child:
     """The button of the calendar of the date input ``control_id``, hidden, and its panel.
 
@@ -177,14 +183,13 @@ def calendar(control_id: str, label: str, /, *, css: Style, disabled: bool) -> C
     """
     texts: CalendarText = state_of(Texts).calendar
     first: int = _FIRST_DAYS[state_of(Formats).week_start]
-    panel_id: str = f"{control_id}-calendar"
-    heading_id: str = f"{panel_id}-heading"
+    panel_id, heading_id, button_id = calendar_ids(control_id)
     name: str = texts.open_label.format(label=label)
     return (
         htmx.button(
             icon("calendar", size="small"),
             type="button",
-            id=f"{panel_id}-button",
+            id=button_id,
             hidden=True,
             disabled=disabled,
             aria_label=name,

@@ -31,7 +31,15 @@ from haiway import State, Verifier, Verifying
 
 from paive._events import ON_READY, STREAM_END
 from paive._hooks import BUSY, SIDE_DRAWER
-from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
+from paive._routing import (
+    Address,
+    Endpoint,
+    Handler,
+    Resolved,
+    checked_method,
+    checked_shown,
+    resolve,
+)
 from paive.markup import (
     Child,
     Element,
@@ -631,7 +639,9 @@ class Action(State):
         that does not matter.
     push_url : bool | str | None
         Put the request address (or the given one) in the browser history. An address of this
-        site, relative or root-relative: an absolute URL is refused.
+        site, relative or root-relative: an absolute URL is refused, and so is ``True`` for a
+        declared ``endpoint`` which is no screen, as a reload would not show the page - give the
+        address of the screen, ``address(...)``.
     trigger : str | Trigger | Poll | None
         What sends the request, the natural event of the element when not given.
     busy : Target | None
@@ -836,6 +846,9 @@ class ActionAttributes(HxAttributes, total=False):
 def attributes_of(action: Action, sent: Requested, /) -> ActionAttributes:
     """The attributes of ``action.attributes()``, for a request already found by ``requested``."""
     endpoint, method = sent.address, sent.method
+    if action.push_url is True:
+        checked_shown(action.endpoint)
+
     # one case for each method, so the key of the endpoint is one the type checker knows
     attributes: ActionAttributes = {}
     match method:

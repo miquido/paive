@@ -68,7 +68,8 @@ application code writes no element id and no swap.
 - `Open(dialog=ui.dialog(...))` (or `ui.sheet`, `ui.confirm_dialog`, also as the root of a view) shows
     a modal dialog which the answer brings and which leaves the page once closed. `Close(target=)`
     closes the dialog of an id; one the page wrote stays in the page, one which is not open is no
-    error. A form in it: refused `update(form_view(...), status_code=422)`, the dialog stays open;
+    error. A form in it: refused `update(form_view(...), status_code=422)`, the dialog stays
+    open, and opens again when the reader closed it before the answer;
     saved `update(record_view(...), Close(target=EDITOR), ui.toast("Saved."))`. Use `Open` when the
     server decides what is asked, and instead of a dialog for each row; `ui.open_dialog` for a dialog
     of the page, with `load_endpoint=` to open at once with a placeholder. An `Open` replaces a

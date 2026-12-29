@@ -136,7 +136,7 @@ test("a form saved while its dialog is closed is still answered, and the focus s
   const release = await hold(page, "**/lab/contact", "POST");
   await save.click();
   await page.keyboard.press("Escape");
-  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(page.locator(EDITOR)).toBeHidden();
   const elsewhere = button(page, "Add at the end");
   await elsewhere.focus();
 
@@ -145,6 +145,332 @@ test("a form saved while its dialog is closed is still answered, and the focus s
   await expect(record).toContainText("Karen Smith");
   await expect(page.getByText("Contact saved.")).toBeVisible();
   await expect(elsewhere).toBeFocused();
+  // the dialog waited for the answer, closed
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+});
+
+// the contact sent with a blank name, and the dialog closed before the answer, which `release` lets in
+const refusedOnceClosed = async (page) => {
+  page.tolerate(HTTP.unprocessable);
+  const { name, ...rest } = await editContact(page);
+  await name.fill(" ");
+  await rest.dialog.getByLabel("Phone").fill("555 0199");
+  const release = await hold(page, "**/lab/contact", "POST");
+  await name.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toBeHidden();
+  return { ...rest, name, release };
+};
+
+test("a form refused once its dialog was closed opens it again, with the errors", async ({
+  page,
+}) => {
+  const { dialog, name, opener, record, release, save } = await refusedOnceClosed(page);
+  await expect(opener).toBeFocused();
+  release();
+
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel("Phone")).toHaveValue("555 0199");
+  await expect(name).toBeFocused();
+  await expect(record).toContainText(NAME);
+
+  // and works as before: closed it leaves, and what is sent again is saved
+  await name.fill("Karen Brown");
+  await save.click();
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(record).toContainText("Karen Brown");
+  await expect(contactOf(page).opener).toBeFocused();
+});
+
+test("a dialog opened again by a refusal gives the focus back once closed", async ({ page }) => {
+  const { dialog, release } = await refusedOnceClosed(page);
+  const elsewhere = button(page, "Add at the end");
+  await elsewhere.focus();
+  release();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(elsewhere).toBeFocused();
+});
+
+test("a refusal opens its dialog above another one which was opened meanwhile", async ({
+  page,
+}) => {
+  const { dialog, name, release } = await refusedOnceClosed(page);
+  await serve(page, { other: { body: opening("other") } });
+  await add(page, asking("other"));
+  await button(page, "other").click();
+  await expect(page.locator("#other")).toBeVisible();
+  release();
+  await expect(name).toBeFocused();
+  await expect(page.locator("#other")).toBeVisible();
+  // the one above takes Escape
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#other")).toBeVisible();
+  await expect(page.locator("#other :focus")).toHaveCount(1);
+});
+
+test("a request which got no answer leaves the dialog closed, and out of the page", async ({
+  page,
+}) => {
+  page.tolerateNetworkFailure();
+  const { name } = await editContact(page);
+  await page.route("**/lab/contact", async (route) => {
+    await expect(page.locator(EDITOR)).toBeHidden();
+    await route.abort();
+  });
+  await name.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+});
+
+test("a dialog closed by another answer is not opened by a refusal", async ({ page }) => {
+  page.tolerate(HTTP.unprocessable);
+  const { name } = await editContact(page);
+  await serve(page, { finish: { closes: ["lab-contact-editor"] } });
+  await name.fill(" ");
+  const release = await hold(page, "**/lab/contact", "POST");
+  await name.press("Enter");
+  await page.evaluate(() => globalThis.htmx.ajax("GET", "/answer/finish", { swap: "none" }));
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  const answered = page.waitForEvent("requestfinished", (request) => request.method() === "POST");
+  release();
+  await answered;
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+});
+
+// a dialog the page wrote, with a form whose answer a test gives; the server refuses it by default
+const OWN = "#own";
+const ownForm = (attributes = "") =>
+  `<form id="own-form" hx-post="/own" hx-swap="none"><input name="title" aria-label="Title" ${attributes}></form>`;
+const DIALOG = `<dialog id="own" aria-label="Own"><button type="button">First</button>${ownForm()}</dialog>`;
+const pressEnter = (page) => page.getByLabel("Title").press("Enter");
+const sendOwn = async (page, answer, { dialog = DIALOG, send = pressEnter } = {}) => {
+  page.tolerate(HTTP.unprocessable);
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route("**/own*", async (route) => {
+    await promise;
+    await route.fulfill({ contentType: "text/html", status: HTTP.unprocessable, ...answer });
+  });
+  await add(
+    page,
+    `<button type="button" command="show-modal" commandfor="own">Own</button>
+     ${dialog}`,
+  );
+  await button(page, "Own").click();
+  await send(page);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(OWN)).toBeHidden();
+  return resolve;
+};
+
+// lets the answer in, and waits for the swap which would open the dialog
+const settled = async (page, release) => {
+  const ended = page.evaluate(() =>
+    new Promise((resolve) => {
+      document.addEventListener("htmx:finally:request", resolve, { once: true });
+    }).then(() => undefined),
+  );
+  release();
+  await ended;
+};
+
+test("a dialog the page wrote is opened again by a refusal as well", async ({ page }) => {
+  await page.goto("/lab");
+  const release = await sendOwn(page, {
+    body: replacing("own-form", ownForm('aria-invalid="true"')),
+  });
+  release();
+  await expect(page.locator(OWN)).toBeVisible();
+  await expect(page.getByLabel("Title")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Own")).toBeFocused();
+});
+
+for (const { answer, name } of [
+  {
+    answer: { body: replacing("own-form", ownForm()), status: 200 },
+    name: "an answer of success",
+  },
+  { answer: { body: "<p>Refused</p>" }, name: "a refusal which places nothing" },
+  {
+    answer: { body: replacing("elsewhere", '<p id="elsewhere">Refused</p>') },
+    name: "a refusal placed elsewhere",
+  },
+]) {
+  test(`${name} leaves a closed dialog closed`, async ({ page }) => {
+    await page.goto("/lab");
+    await add(page, '<p id="elsewhere">Before</p>');
+    await settled(page, await sendOwn(page, answer));
+    await expect(page.locator(OWN)).toBeHidden();
+  });
+}
+
+const REFUSED = { body: replacing("own-form", ownForm('aria-invalid="true"')) };
+
+test("a form refused to a button of it with a request of its own opens the dialog again", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const release = await sendOwn(page, REFUSED, {
+    dialog: DIALOG.replace(
+      "</form>",
+      '<button type="button" hx-post="/own" hx-swap="none">Draft</button></form>',
+    ),
+    send: () => button(page, "Draft").click(),
+  });
+  release();
+  await expect(page.locator(OWN)).toBeVisible();
+  await expect(page.getByLabel("Title")).toHaveAttribute("aria-invalid", "true");
+});
+
+// what is around the dialog, and how it is hidden while the form is sent
+for (const { around, hide, name } of [
+  {
+    around: ['<div id="around">', "</div>"],
+    hide: (element) => {
+      element.hidden = true;
+    },
+    name: "a hidden tab",
+  },
+  {
+    around: ['<details id="around" open><summary>More</summary>', "</details>"],
+    hide: (element) => {
+      element.open = false;
+    },
+    name: "a closed details",
+  },
+  {
+    around: ['<dialog id="around" open aria-label="Around">', "</dialog>"],
+    hide: (element) => {
+      element.close();
+    },
+    name: "a closed dialog",
+  },
+]) {
+  test(`a refusal does not open a dialog inside ${name}, and the page stays usable`, async ({
+    page,
+  }) => {
+    await page.goto("/lab");
+    const release = await sendOwn(page, REFUSED, { dialog: around.join(DIALOG) });
+    await page.locator("#around").evaluate(hide);
+    await settled(page, release);
+    expect(await page.evaluate(() => document.querySelector("dialog:modal"))).toBeNull();
+    await button(page, "Own").click({ trial: true });
+  });
+}
+
+test("a refused form which only asks leaves its dialog closed", async ({ page }) => {
+  await page.goto("/lab");
+  const release = await sendOwn(page, REFUSED, { dialog: DIALOG.replace("hx-post", "hx-get") });
+  await settled(page, release);
+  await expect(page.locator(OWN)).toBeHidden();
+});
+
+test("a refusal does not make a dialog modal which was not", async ({ page }) => {
+  await page.goto("/lab");
+  const release = await sendOwn(page, REFUSED, {
+    send: async () => {
+      await page.locator(OWN).evaluate((dialog) => {
+        dialog.close();
+        dialog.show();
+      });
+      await pressEnter(page);
+      await page.locator(OWN).evaluate((dialog) => dialog.close());
+    },
+  });
+  await settled(page, release);
+  await expect(page.locator(OWN)).toBeHidden();
+});
+
+// the toast of a refusal, as the library writes it
+const alertOf = (page) =>
+  page.evaluate(async () => (await fetch("/lab/refuse", { method: "POST" })).text());
+
+test("a toast sent with a late refusal is shown over the dialog it opens", async ({ page }) => {
+  await page.goto("/lab");
+  page.tolerate(HTTP.unprocessable);
+  const toast = await alertOf(page);
+  const release = await sendOwn(page, {
+    body: `${replacing("own-form", ownForm('aria-invalid="true"'))}${toast}`,
+  });
+  // every alert put in the page, with the place it was put in
+  await page.evaluate(() => {
+    globalThis.alerts = [];
+    new MutationObserver((records) => {
+      for (const node of records.flatMap(({ addedNodes }) => [...addedNodes])) {
+        if (node instanceof Element && node.matches("[role=alert]")) {
+          globalThis.alerts.push(node.closest("dialog")?.id);
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  release();
+  const shown = page.locator(OWN).getByRole("alert");
+  await expect(shown).toBeVisible();
+  await expect(page.getByLabel("Title")).toBeFocused();
+  // the last time it was put in the page is the one it is announced by
+  await expect.poll(() => page.evaluate(() => globalThis.alerts.at(-1))).toBe("own");
+  await shown.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.locator("[data-toast]")).toHaveCount(0);
+  await expect(page.locator(OWN)).toBeVisible();
+});
+
+test("a refusal which is a toast alone leaves a closed dialog closed", async ({ page }) => {
+  await page.goto("/lab");
+  page.tolerate(HTTP.unprocessable);
+  await settled(page, await sendOwn(page, { body: await alertOf(page) }));
+  await expect(page.locator("[data-toast]")).toBeVisible();
+  await expect(page.locator(OWN)).toBeHidden();
+});
+
+test("a refusal does not open the dialog of a page which was left by a morph", async ({ page }) => {
+  await page.goto("/lab");
+  const release = await sendOwn(page, { body: replacing("own-form", ownForm()) });
+  // the next page has a dialog of the id too, which the morph keeps as the same element
+  await page.evaluate(async () => {
+    const same = document.querySelector("#own");
+    await globalThis.htmx.swap({
+      swap: "innerMorph",
+      target: document.body,
+      text: document.body.innerHTML,
+    });
+    if (document.querySelector("#own") !== same) {
+      throw new Error("the dialog was replaced");
+    }
+  });
+  await settled(page, release);
+  await expect(page.locator(OWN)).toBeHidden();
+});
+
+test("the buttons of a popover and a menu say closed once a dialog opens over them", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, { open: { body: opening("over") } });
+  await add(
+    page,
+    `<button type="button" popovertarget="panel" aria-expanded="false">Panel</button>
+     <div id="panel" popover data-popover="start" role="dialog" aria-label="Panel">Text</div>
+     <button type="button" command="toggle-popover" commandfor="list" aria-haspopup="menu"
+       aria-expanded="false">List</button>
+     <div id="list" popover data-menu="start" role="menu"><button role="menuitem">One</button></div>`,
+  );
+  for (const name of ["Panel", "List"]) {
+    const opener = button(page, name);
+    await opener.click();
+    await expect(opener).toHaveAttribute("aria-expanded", "true");
+    await page.evaluate(() => globalThis.htmx.ajax("GET", "/answer/open", { swap: "none" }));
+    await expect(page.locator("#over")).toBeVisible();
+    await expect(page.locator(":popover-open")).toHaveCount(0);
+    await expect(opener).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#over")).toHaveCount(0);
+  }
 });
 
 test("the focus an answer to a closed dialog takes with it goes to what replaced it", async ({

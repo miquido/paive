@@ -9,7 +9,7 @@ from paive._context import state_of
 from paive._current_screen import Link, parent_screen, served_item
 from paive._events import SHOW
 from paive._hooks import LOAD_MORE, MIRRORED, TAB_LABEL, TABS
-from paive._routing import Address, address, address_for
+from paive._routing import Address, address, address_for, checked_shown
 from paive.components._base import (
     NEUTRAL_EDGE,
     STATE_MOTION,
@@ -264,7 +264,8 @@ class NavTab(State):
         ``endpoint`` is - unlike ``Action.push_url``, never ``True``, as the endpoint answers only
         the panel. The route of it must answer with the whole page, this tab current (``current`` of
         ``nav_tabs`` may be this address as well as the ``endpoint``) - Back and Forward load that
-        page whole, the default ``history="reload"`` of the page. ``None`` pushes nothing.
+        page whole, the default ``history="reload"`` of the page. A declared handler has to be a
+        ``screen``. ``None`` pushes nothing.
     icon : IconName | None
         A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
         colour of the text when the tab is under the pointer or current. ``None`` writes none.
@@ -323,6 +324,10 @@ def nav_tabs(
         ``"medium"`` tabs are 34px high with 14px text; ``"small"`` ones are 26px high with 12px
         text, for the toolbar of a card.
     """
+    for tab in items:
+        if tab.push_url is not None:
+            checked_shown(tab.push_url)
+
     # the endpoint of each tab, then the address it pushes when it has one
     links: Sequence[Sequence[Link]] = [
         [

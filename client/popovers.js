@@ -14,6 +14,7 @@ import { PAGE_SIDE, POPOVER } from "./hooks.js";
 const PANEL = `[data-${POPOVER}]`;
 const SIDE = `[data-${PAGE_SIDE}]`;
 const PANELS = `${PANEL}, ${SIDE}`;
+const EXPANDED = ":is([commandfor], [popovertarget])[aria-expanded=true]";
 
 const expanded = (invokers, open) => {
   for (const invoker of invokers) {
@@ -76,8 +77,22 @@ const giveBack = (panel, invoker) => {
   }
 };
 
+// WebKit closes every popover as a modal dialog opens and tells of none, only of the dialog: the
+// buttons of those which are closed say so, the ones of menus and calendars too
+const onDialogOpen = () => {
+  for (const invoker of document.querySelectorAll(EXPANDED)) {
+    const id = invoker.getAttribute("popovertarget") ?? invoker.getAttribute("commandfor");
+    if (document.getElementById(id)?.matches("[popover]:not(:popover-open)")) {
+      expanded([invoker], false);
+    }
+  }
+};
+
 const onToggle = (event) => {
   const panel = event.target;
+  if (panel.localName === "dialog" && event.newState === "open") {
+    onDialogOpen();
+  }
   if (!panel.matches?.(PANELS)) {
     return;
   }

@@ -205,8 +205,9 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
   `from paive import Bounds, Control, Length` (keyword-only haiway `State`s, `Length(max=80)`; a
   wrong value raises haiway's `ValidationError`, neither end, `min` above `max` or `Bounds` of different kinds a `ValueError`);
   `Annotated[str, Control(lines=4)]` is a text area, `Control(autocomplete="email")` goes to an
-  input, a text area or a select; a `Control` the control cannot take (`lines` on anything but a
-  text area, `autocomplete` on a checkbox or a group) is a `TypeError` of `fields_of`, and
+  input, a text area or a select, `Annotated[date, Control(picker="calendar")]` has the calendar of
+  `ui.date_field`; a `Control` the control cannot take (`lines` on anything but a text area,
+  `autocomplete` on a checkbox or a group, `picker` on anything but a single `date`) is a `TypeError` of `fields_of`, and
   `bind_form` does not read it. A field with a `Length` or `Bounds` and no `hint` in its `FieldText`
   gets a default hint from the limits (`BindingText.hint_length_min`/`hint_length_max`/
   `hint_length_range`/`hint_length_exact`, `hint_number_min`/`hint_number_max`/`hint_number_range`

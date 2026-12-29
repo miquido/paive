@@ -602,7 +602,8 @@ Navigation, overlays and updates:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`
     (`None`: found from the declared screen being served, as in `nav_list`);
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
-    tab's page into the history: that route must render the whole page with the tab `current`.
+    tab's page into the history: that route must render the whole page with the tab `current` (of the
+    declared handlers a `screen` only, as for `Action(push_url=True)`).
     `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label) and `count=None` (the
     number of items behind the tab, not negative: a badge after the label, a part of the tab's name).
     `size="small"` on `nav_tabs` and `tabs` makes 26px tabs with 12px text, for a card toolbar.
@@ -1013,7 +1014,8 @@ outside such an application). Without `paive.application`, put `localization_mid
     data, a confirmation, the next step), and so that a list holds no dialog for each row; it
     appears with the answer. `ui.open_dialog` for a dialog of the page, with `load_endpoint=` to open
     at once with a placeholder. A form in an opened dialog: refused `update(form_view(...),
-    status_code=422)` (the dialog stays open), saved `update(record_view(...), Close(target=EDITOR),
+    status_code=422)` (the dialog stays open, and opens again when the reader closed it before the
+    answer), saved `update(record_view(...), Close(target=EDITOR),
     ui.toast(...))`. An `Open` replaces a dialog of its id, also one the page wrote, which is then
     gone once closed: give it an id of its own. The focus goes back to what had it, else to the
     sender of the request which opened the dialog (by its `id` when replaced: give an opener in a
@@ -1232,9 +1234,10 @@ async def create(request: Request) -> Response:
     Control, Length` imports the markers, haiway `State`s with keyword-only fields
     (`Length(max=80)`), checked whenever made: a wrong value is haiway's `ValidationError`, neither
     end, `min` above `max` or `Bounds` of different kinds a `ValueError`.
-    `Control(lines=, autocomplete=)` is the third marker, which `bind_form` and `form_values` do
+    `Control(lines=, autocomplete=, picker=)` is the third marker, which `bind_form` and `form_values` do
     not read and `ui.fields_of` writes into the control (`lines` a text area, `autocomplete` for an
-    input, a text area or a select; a `Control` which does not fit is a `TypeError` of
+    input, a text area or a select, `picker="calendar"` for the calendar of `ui.date_field` on a
+    single `date`; a `Control` which does not fit is a `TypeError` of
     `fields_of`). `strip=True` strips the texts of every `str` field which is not `Sensitive`
     first (the server then counts the stripped text, the browser's `minlength` what was typed).
     `FieldError(message, field=None)` may also come from `__init__` (without a field, or naming

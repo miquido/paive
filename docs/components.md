@@ -879,7 +879,9 @@ text), for the toolbar of a card.
     `Action.push_url`) the tab puts the address of its page in the history, so the tab survives a
     reload and Back and Forward. That route answers the whole page with `nav_tabs(current=...)` set
     to it (`current` matches a tab's `push_url` as well as its `endpoint`); Back and Forward load
-    that page whole (`history="reload"`). Without a `push_url` nothing is pushed
+    that page whole (`history="reload"`). Without a `push_url` nothing is pushed. Of the declared
+    handlers it takes a `screen` alone, as a reload of a fragment would show a part of a page; so
+    does `push_url=True` of an `Action`, which pushes its `endpoint`
 
 `breadcrumbs`:
 
@@ -1023,8 +1025,9 @@ field is a plain password input. The button is a toggle (`aria-pressed`) with on
 states, `reveal_label` (`Texts.password_field_reveal_label`: `Show {label}`), and a tooltip which
 says `hide_label` (`password_field_hide_label`: `Hide {label}`) while the text is revealed. The
 input is a password one again when its form is sent - by a submit, or by a request of htmx whose
-source is the form or a button of it - and when the form is reset. `field(type="password")` has no
-button.
+source is the form or a button of it - and when the form is reset. The button of a `disabled` field
+is written `disabled` too: a script of the application which enables the input enables both.
+`field(type="password")` has no button.
 
 ```python
 from paive import ui
@@ -1400,18 +1403,20 @@ async def signup(request):
     raises haiway's `ValidationError`, which is not a `ValueError` (a `Length` with a negative
     `min`, a `max` below 1, a value which is not a whole number, or a `bool`; `Bounds` with a
     `bool`, a `float` which is not finite, a `time` or `datetime` with a fraction of a second, a
-    `time` with a time zone; a `Control` with `lines` below 1 or not whole, a blank `autocomplete`).
-    What spans fields is a `ValueError`: a `Length` or `Bounds` with neither end, a `min` above the
-    `max`, `Bounds` of different kinds
-- `Control(lines=None, autocomplete=None)` is the third marker, for how the control of
+    `time` with a time zone; a `Control` with `lines` below 1 or not whole, a blank `autocomplete`
+    or an unknown `picker`). What spans fields is a `ValueError`: a `Length` or `Bounds` with
+    neither end, a `min` above the `max`, `Bounds` of different kinds
+- `Control(lines=None, autocomplete=None, picker=None)` is the third marker, for how the control of
     `ui.fields_of` is written where that is no word: `lines` makes a single `str` which is not
     `Sensitive` a text area of that many rows, `autocomplete` goes to an input (a text, a password,
-    a `UUID`, a number, a date, a time or a datetime), a text area and a select. `Control()` with
-    nothing set changes nothing. A `Control` on a field which cannot take it - `lines` on anything
-    but a text area (a select made by `options` too), `autocomplete` on a checkbox or a group of
-    checkboxes - is a `TypeError` of `ui.fields_of` and `ui.model_form`, which choose the control;
-    `bind_form` and `form_values` do not read a `Control` at all. Which control takes the focus is
-    not a marker: it is the `autofocus` of the call
+    a `UUID`, a number, a date, a time or a datetime), a text area and a select, and
+    `picker="calendar"` gives the input of a single `date` the
+    [calendar of `ui.date_field`](#the-calendar-of-a-date-field). `Control()` with nothing set
+    changes nothing. A `Control` on a field which cannot take it - `lines` on anything but a text
+    area (a select made by `options` too), `autocomplete` on a checkbox or a group of checkboxes,
+    `picker` on anything but the input of a single `date` - is a `TypeError` of `ui.fields_of` and
+    `ui.model_form`, which choose the control; `bind_form` and `form_values` do not read a `Control`
+    at all. Which control takes the focus is not a marker: it is the `autofocus` of the call
 - `FieldError(message, field=None)` may also be raised by the `__init__` of the `State`, for a check
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
@@ -1952,7 +1957,8 @@ ui.date_field(
 - The calendar needs the client script and a main pointer which is a mouse or a trackpad. On a touch
     device, in a browser which cannot hide its own picker (Firefox) and without the script the
     browser's picker stays, and there is only ever one of the two. Nor does a `readonly` or
-    `disabled` field open it
+    `disabled` field open it: its button is written `disabled`. A script of the application which
+    enables the field enables the button too, `<id>-calendar-button`
 - Keys: the arrows move by day and week, Home and End to the ends of the week, Page Up and Page Down
     by month (with Shift by year), Enter or Space chooses, Escape closes the calendar and leaves a
     dialog around it open. Days outside `min` and `max`, or between the steps of `step`, can be

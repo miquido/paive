@@ -228,6 +228,8 @@ const markTold = (input, told) => {
 const say = (root, { messages, refused }) => {
   const input = inputOf(root);
   const slot = errorOf(input);
+  // the text of the upload goes with the rest of the element
+  root.pvNotice = null;
   if (slot) {
     slot.textContent = messages.join(" ");
   }
@@ -248,7 +250,8 @@ const say = (root, { messages, refused }) => {
 
 // what a zone says of its upload, by the name of its text, or the end of it: after the message of
 // the refused files in the error element, which stays as it is. A zone which left the page, or has
-// no such text, says nothing
+// no such text, says nothing. The name is kept on the root (pvNotice), for a text which a morph took
+// away during the upload to be said again (restore)
 const sayUpload = (root, name = null) => {
   const text = name === null ? null : textOf(root, name);
   const said = part(root, DROP_ZONE_NOTICE);
@@ -257,6 +260,7 @@ const sayUpload = (root, name = null) => {
   }
   const input = inputOf(root);
   const slot = errorOf(input);
+  root.pvNotice = name;
   said?.remove();
   if (text !== null) {
     const notice = document.createElement("span");
@@ -715,6 +719,9 @@ const restore = (root) => {
   markUploading(root);
   if (!input) {
     return;
+  }
+  if (sends(root) && root.pvNotice && !part(root, DROP_ZONE_NOTICE)) {
+    sayUpload(root, root.pvNotice);
   }
   const files = [...input.files];
   const before = held.get(input);

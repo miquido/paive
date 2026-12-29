@@ -247,6 +247,9 @@ def test_a_meter_draws_the_track_of_a_progress_bar_filled_by_its_tone() -> None:
         ("even-less-good-value", "bad"),
     ):
         assert f"::-webkit-meter-{part}{{background:var(--pv-{token});border-radius:{mark}}}" in css
+    # forced colours drop the track, which an outline shows
+    assert "@media (forced-colors:active)" in css
+    assert "outline:1px solid CanvasText" in css
     # Firefox tones its fill only through pseudo-classes: its own fill stays
     assert "-moz-meter" not in css
 
