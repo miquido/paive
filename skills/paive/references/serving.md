@@ -276,7 +276,8 @@ from `mount_base(request)`.
 
 Not resolvable, with a `MarkupError` naming why: a handler without a route, one wrapped when routed
 (`Route("/x", guard(handler))`), `static_route`, a route below a parametrised mount
-(`Mount("/{tenant}")`) or a `Host`, an ambiguous match. A path parameter named `query`, `handler` or
+(`Mount("/{tenant}")`) or a `Host`, an ambiguous match, path parameters which make a path starting
+with `//` or a segment `.` or `..` (a browser would go elsewhere). A path parameter named `query`, `handler` or
 `params` cannot be given to an `Endpoint`. A missing `routing()` raises, naming the fix.
 
 A text address still works. A relative one resolves against the URL of the page, so it is right
