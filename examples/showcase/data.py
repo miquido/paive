@@ -9,7 +9,7 @@ from haiway import State, Verifier, ctx
 
 from examples.showcase.languages import ShowcaseTexts
 from paive import Bounds, Control, FieldError, Length
-from paive.components import PAGE_PARAM, TimelineEntry, parse_json_field
+from paive.components import TimelineEntry, parse_json_field
 
 Status = Literal["open", "in progress", "done"]
 Priority = Literal["low", "medium", "high"]
@@ -323,38 +323,10 @@ class Query(State):
     order: Order = "ascending"
     page: int = 1
 
-    @classmethod
-    def of(cls, params: Mapping[str, str], /) -> Query:
-        """Read the query string; what is not understood raises a ``ValueError``."""
-        # other parameters, such as the theme, are not the business of the list
-        return cls.from_mapping(
-            {**params, "page": int(params.get(PAGE_PARAM, 1))}, ignore_extra=True
-        )
-
-    def params(
-        self,
-        *,
-        status: str | None = None,
-        sort: SortKey | None = None,
-        order: Order | None = None,
-        page: int = 1,
-    ) -> Mapping[str, str | int]:
-        """The query of an address showing this one, some parameters changed - only what is set."""
-        wanted = {
-            "q": self.q,
-            "status": status or self.status,
-            "assignee": self.assignee,
-            "priority": self.priority,
-            "sort": sort or self.sort,
-            "order": order or self.order,
-        }
+    def params(self) -> Mapping[str, str | int]:
+        """The query of the address of an action on this list: only what is set."""
         defaults = Query().to_mapping()
-        params: MutableMapping[str, str | int] = {
-            name: value for name, value in wanted.items() if value != defaults[name]
-        }
-        if page > 1:
-            params[PAGE_PARAM] = page
-        return params
+        return {name: value for name, value in self.to_mapping().items() if value != defaults[name]}
 
 
 def find(query: Query, /) -> Sequence[Task]:

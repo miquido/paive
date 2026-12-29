@@ -416,7 +416,6 @@ def authorization_views(tab: PanelTab, role: Role | None, /) -> Node:
 def authorization_page(request: Request, tab: PanelTab, role: Role | None, /) -> Response:
     words = ctx.state(ShowcaseTexts)
     return views.shell(
-        request,
         words.authorization,
         authorization_views(tab, role),
         current=roles_page,
@@ -437,7 +436,6 @@ async def role_page(request: Request) -> Response:
     if role is None:
         words = ctx.state(ShowcaseTexts)
         return views.shell(
-            request,
             words.authorization,
             ui.empty_state(
                 words.role_not_found,

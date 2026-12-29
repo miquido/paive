@@ -19,15 +19,19 @@ from examples.showcase.languages import ShowcaseTexts
 from paive import (
     Action,
     Endpoint,
+    FormErrors,
     Node,
     Paging,
     ServerEvent,
     Target,
+    bind_form,
     download_response,
     event_stream_response,
     formatting,
+    fragment,
     fragment_response,
     refusal,
+    screen,
     ui,
     update,
 )
@@ -54,32 +58,33 @@ TASK_DETAILS = Target(id="task-details")  # the dialog which task_details fills
 
 
 def parsed_query(request: Request, /) -> Query:
-    """The query of the list as the address says it; one which is not understood is a 404."""
+    """The query of the list as the address of an action says it; one not understood is a 404."""
+    match bind_form(Query, request.query_params):
+        case FormErrors():
+            raise HTTPException(404)
+
+        case query:
+            return query
+
+
+def found_of(query: Query, /) -> Sequence[Task] | None:
+    """The tasks of the list, ``None`` when it has no such page: one beyond the last."""
+    found = data.find(query)
     try:
-        return Query.of(request.query_params)
+        Paging(total=len(found), per_page=data.PER_PAGE, number=query.page)
+        return found
 
     except ValueError, ValidationError:
-        raise HTTPException(404) from None
-
-
-def query_of(request: Request, /) -> Query:
-    """The query of the list; one the list cannot show, a page beyond the last, is a 404."""
-    query = parsed_query(request)
-    try:
-        Paging(total=len(data.find(query)), per_page=data.PER_PAGE, number=query.page)
-        return query
-
-    except ValueError, ValidationError:
-        raise HTTPException(404) from None
+        return None
 
 
 def task_of(request: Request, /) -> Task | None:
+    """The task of the address of an action."""
     return data.TASKS.get(int(request.path_params["task_id"]))
 
 
-async def missing(request: Request, /) -> Response:
+def missing() -> Response:
     return views.shell(
-        request,
         "Not found",
         ui.empty_state(
             "Nothing is kept under this address.",
@@ -87,19 +92,18 @@ async def missing(request: Request, /) -> Response:
             heading_level=2,
             actions=ui.link_button("Back to the tasks", href=tasks),
         ),
-        current=tasks,
         status_code=404,
     )
 
 
-async def dashboard(request: Request) -> Response:
+@screen("/")
+async def dashboard() -> Response:
     by_status = data.counts("status")
     by_assignee = data.counts("assignee")
     total = len(data.TASKS)
     done = by_status.get("done", 0)
     words = ctx.state(ShowcaseTexts)
     return views.shell(
-        request,
         words.dashboard,
         ui.stats(
             ui.stat(words.tasks, value=str(total)),
@@ -205,7 +209,7 @@ async def dashboard(request: Request) -> Response:
                             trailing=ui.tag(
                                 task.priority, tone=views.PRIORITY_TONES[task.priority]
                             ),
-                            href=Endpoint(task_page, task_id=task.id),
+                            href=task_page.at(task.id),
                         )
                         for task in list(data.TASKS.values())[-4:]
                     ),
@@ -216,35 +220,36 @@ async def dashboard(request: Request) -> Response:
             ),
             min="medium",
         ),
-        current=dashboard,
     )
 
 
-async def tasks(request: Request) -> Response:
+@screen("/tasks")
+async def tasks(query: Query) -> Response:
     words = ctx.state(ShowcaseTexts)
-    query = query_of(request)
+    found = found_of(query)
+    if found is None:
+        raise HTTPException(404)
+
     return views.shell(
-        request,
         words.tasks,
-        views.tasks_panel(query, data.find(query)),
-        current=tasks,
+        views.tasks_panel(query, found),
         actions=ui.link_button(words.new_task, href=new_task, variant="primary", icon="plus"),
     )
 
 
-async def tasks_list(request: Request) -> Response:
-    try:
-        query = query_of(request)
-
-    except HTTPException:
+@fragment("/tasks/list")
+async def tasks_list(query: Query) -> Response:
+    found = found_of(query)
+    if found is None:
         # an answer to a request of htmx is swapped in: a refusal which says nothing there
         return refusal("The list has no such page.", status_code=404)
 
-    return update(views.tasks_panel(query, data.find(query)))
+    return update(views.tasks_panel(query, found))
 
 
-async def search(request: Request) -> Response:
-    text = request.query_params.get("find", "").strip().lower()
+@fragment("/search")
+async def search(find: str = "") -> Response:
+    text = find.strip().lower()
     if not text:
         return fragment_response(ui.text("Type to find a task.", tone="muted"))
 
@@ -254,49 +259,27 @@ async def search(request: Request) -> Response:
 
     return fragment_response(
         ui.list_view(
-            *(
-                ui.list_row(task.title, href=Endpoint(task_page, task_id=task.id))
-                for task in matches
-            ),
+            *(ui.list_row(task.title, href=task_page.at(task.id)) for task in matches),
             label="Found",
         )
     )
 
 
-async def new_task(request: Request) -> Response:
+@screen("/tasks/new", parent=tasks)
+async def new_task() -> Response:
     words = ctx.state(ShowcaseTexts)
     return views.shell(
-        request,
         words.new_task,
         views.task_form(None, {}, {}),
-        current=tasks,
         crumbs=[Crumb(label=words.tasks, href=tasks), Crumb(label=words.new_task)],
     )
 
 
-async def edit_task(request: Request) -> Response:
-    task = task_of(request)
+@screen("/tasks/{task_id}", parent=tasks)
+async def task_page(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
-        return await missing(request)
-
-    words = ctx.state(ShowcaseTexts)
-    return views.shell(
-        request,
-        words.edit_task.format(title=task.title),
-        views.task_form(task, views.form_values(task), {}),
-        current=tasks,
-        crumbs=[
-            Crumb(label=words.tasks, href=tasks),
-            Crumb(label=task.title, href=Endpoint(task_page, task_id=task.id)),
-            Crumb(label=words.edit),
-        ],
-    )
-
-
-async def task_page(request: Request) -> Response:
-    task = task_of(request)
-    if task is None:
-        return await missing(request)
+        return missing()
 
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
@@ -306,7 +289,6 @@ async def task_page(request: Request) -> Response:
     metadata = parse_json_field(task.metadata)
     words = ctx.state(ShowcaseTexts)
     return views.shell(
-        request,
         task.title,
         ui.columns(
             ui.vstack(
@@ -383,7 +365,7 @@ async def task_page(request: Request) -> Response:
                     LazyTab(
                         key="history",
                         label=words.history,
-                        endpoint=Endpoint(task_history, task_id=task.id),
+                        endpoint=task_history.at(task.id),
                         placeholder=ui.skeleton(2),
                     ),
                     label=words.task,
@@ -401,7 +383,7 @@ async def task_page(request: Request) -> Response:
                             "Details",
                             target=TASK_DETAILS,
                             variant="secondary",
-                            load_endpoint=Endpoint(task_details, task_id=task.id),
+                            load_endpoint=task_details.at(task.id),
                         ),
                         ui.open_dialog("Attachments", target=attachments, variant="secondary"),
                         label="More about the task",
@@ -420,7 +402,7 @@ async def task_page(request: Request) -> Response:
                     heading_level=2,
                 ),
                 ui.button_group(
-                    ui.link_button("Edit", href=Endpoint(edit_task, task_id=task.id), icon="edit"),
+                    ui.link_button("Edit", href=edit_task.at(task.id), icon="edit"),
                     ui.open_dialog("Delete", target=removal, variant="danger"),
                     label="Task actions",
                 ),
@@ -445,13 +427,31 @@ async def task_page(request: Request) -> Response:
             confirm_label="Delete",
             confirm_icon="trash",
         ),
-        current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label=task.title)],
     )
 
 
-async def task_details(request: Request) -> Response:
-    task = task_of(request)
+@screen("/tasks/{task_id}/edit", parent=task_page)
+async def edit_task(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
+    if task is None:
+        return missing()
+
+    words = ctx.state(ShowcaseTexts)
+    return views.shell(
+        words.edit_task.format(title=task.title),
+        views.task_form(task, views.form_values(task), {}),
+        crumbs=[
+            Crumb(label=words.tasks, href=tasks),
+            Crumb(label=task.title, href=task_page.at(task.id)),
+            Crumb(label=words.edit),
+        ],
+    )
+
+
+@fragment("/tasks/{task_id}/details")
+async def task_details(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
         return refusal("No such task.", status_code=404)
 
@@ -465,7 +465,7 @@ async def task_details(request: Request) -> Response:
             ui.button(
                 "Reload",
                 Action(
-                    endpoint=Endpoint(task_details, task_id=task.id),
+                    endpoint=task_details.at(task.id),
                     target=ui.dialog_body(TASK_DETAILS),
                 ),
                 variant="secondary",
@@ -474,8 +474,9 @@ async def task_details(request: Request) -> Response:
     )
 
 
-async def task_history(request: Request) -> Response:
-    task = task_of(request)
+@fragment("/tasks/{task_id}/history")
+async def task_history(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
         return refusal("No such task.", status_code=404)
 
@@ -488,17 +489,19 @@ async def task_history(request: Request) -> Response:
     )
 
 
-async def task_title_edit(request: Request) -> Response:
-    task = task_of(request)
+@fragment("/tasks/{task_id}/title/edit")
+async def task_title_edit(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
         return refusal("No such task.", status_code=404)
 
     return fragment_response(views.title_edit(task, task.title, None))
 
 
-async def task_title(request: Request) -> Response:
+@fragment("/tasks/{task_id}/title")
+async def task_title(task_id: int) -> Response:
     """Cancel of the title form: the title as it is."""
-    task = task_of(request)
+    task = data.TASKS.get(task_id)
     if task is None:
         return refusal("No such task.", status_code=404)
 
@@ -516,9 +519,9 @@ def export_csv(rows: int, /) -> str:
     return out.getvalue()
 
 
-async def activity(request: Request) -> Response:
+@screen("/activity")
+async def activity() -> Response:
     return views.shell(
-        request,
         "Activity",
         # an export which has to be validated is a form: its answer is a `Download`
         ui.form(
@@ -537,10 +540,9 @@ async def activity(request: Request) -> Response:
             label="Activity",
             id="activity",
             heading_level=2,
-            more_endpoint=Endpoint(activity_more, query={"after": PAGE}),
+            more_endpoint=activity_more.at(after=str(PAGE)),
             live_endpoint=activity_events,
         ),
-        current=activity,
         # what the page lists is saved by a link, which leaves the page and its live feed be; a
         # file of another origin (`DownloadSources`) is saved through a frame, and a missing one
         # shows a toast
@@ -569,19 +571,15 @@ async def activity(request: Request) -> Response:
     )
 
 
-async def missing_file(request: Request) -> Response:
+@fragment("/files/missing")
+async def missing_file() -> Response:
     """What a file server answers for a file it does not have: no page, only the status."""
     return Response("Not found", status_code=404, media_type="text/plain")
 
 
-async def activity_download(request: Request) -> Response:
+@fragment("/activity/export")
+async def activity_download(rows: int = len(ACTIVITY)) -> Response:
     """The activity as a file: ``?rows=`` entries, all of them by default."""
-    try:
-        rows = int(request.query_params.get("rows", len(ACTIVITY)))
-
-    except ValueError:
-        return refusal("There is no such number of rows.", status_code=404)
-
     return download_response(export_csv(rows), filename="activity.csv")
 
 
@@ -596,30 +594,29 @@ def tasks_csv(tasks: Sequence[Task], /) -> str:
     return out.getvalue()
 
 
-async def tasks_download(request: Request) -> Response:
+@fragment("/tasks/export")
+async def tasks_download(selected: Sequence[str] = ()) -> Response:
     """The tasks of the ``?selected=`` keys as a file; keys of tasks which are gone are skipped."""
-    found = (
-        data.TASKS.get(int(key))
-        for key in request.query_params.getlist("selected")
-        if key.isdigit()
-    )
+    found = (data.TASKS.get(int(key)) for key in selected if key.isdigit())
     return download_response(
         tasks_csv([task for task in found if task is not None]), filename="tasks.csv"
     )
 
 
-async def activity_more(request: Request) -> Response:
+@fragment("/activity/more")
+async def activity_more(after: str = "0") -> Response:
+    # read here, as the refusal of the library is a page for a request which is not of htmx
     try:
-        after = int(request.query_params.get("after", 0))
+        start = int(after)
 
     except ValueError:
         return refusal("There is nothing after that.", status_code=404)
 
-    following = after + PAGE
+    following = start + PAGE
     return fragment_response(
         ui.timeline_entries(
-            *ACTIVITY[after:following],
-            more_endpoint=Endpoint(activity_more, query={"after": following})
+            *ACTIVITY[start:following],
+            more_endpoint=activity_more.at(after=str(following))
             if following < len(ACTIVITY)
             else None,
         )
@@ -651,14 +648,15 @@ async def news() -> AsyncIterator[Node | ServerEvent]:
     # the stream ends here: `pv:end` is written and the list closes it
 
 
-async def activity_events(request: Request) -> Response:
+@fragment("/activity/events")
+async def activity_events() -> Response:
     return event_stream_response(news())
 
 
-async def flow(request: Request) -> Response:
+@screen("/flow")
+async def flow() -> Response:
     words = ctx.state(ShowcaseTexts)
     return views.shell(
-        request,
         words.flow,
         ui.section(views.pipeline(), title=words.pipeline_title, heading_level=2),
         ui.section(views.live_pipeline(0), title=words.live_title, heading_level=2),
@@ -681,7 +679,6 @@ async def flow(request: Request) -> Response:
             title=words.services_title,
             heading_level=2,
         ),
-        current=flow,
     )
 
 
@@ -697,7 +694,8 @@ async def stages() -> AsyncIterator[Node | ServerEvent]:
     # the stream ends here: `pv:end` is written and the graph closes it
 
 
-async def flow_events(request: Request) -> Response:
+@fragment("/flow/events")
+async def flow_events() -> Response:
     return event_stream_response(stages())
 
 
@@ -707,7 +705,8 @@ async def announcements() -> AsyncIterator[Node | ServerEvent]:
         yield ui.chat_message(text, author="Support", at=datetime.now(UTC))
 
 
-async def chat_events(request: Request) -> Response:
+@fragment("/chat/events")
+async def chat_events() -> Response:
     return event_stream_response(announcements())
 
 
@@ -715,19 +714,14 @@ async def chat_events(request: Request) -> Response:
 CHAT_EARLIER_PAGES = 3
 
 
-async def chat_earlier(request: Request) -> Response:
+@fragment("/chat/earlier")
+async def chat_earlier(page: int = 1) -> Response:
     """The messages before those shown: another ``chat_earlier`` first while more remain."""
-    try:
-        page = int(request.query_params.get("page", "1"))
-
-    except ValueError:
-        page = 1
-
     page = min(max(page, 1), CHAT_EARLIER_PAGES)
     return fragment_response(
         htmx.fragment(
             (
-                ui.chat_earlier(endpoint=Endpoint(chat_earlier, query={"page": page + 1}))
+                ui.chat_earlier(endpoint=chat_earlier.at(page=page + 1))
                 if page < CHAT_EARLIER_PAGES
                 else ui.chat_notice("This is the start of the conversation.")
             ),
@@ -744,11 +738,11 @@ async def chat_earlier(request: Request) -> Response:
     )
 
 
-async def chat(request: Request) -> Response:
+@screen("/chat")
+async def chat() -> Response:
     # the refund step of this page: its own key, so each page shown asks anew
     refund = f"page-{uuid4().hex[:12]}"
     return views.shell(
-        request,
         "Chat",
         ui.chat_log(
             # loads the earlier messages when the reader scrolls up to it
@@ -782,7 +776,7 @@ async def chat(request: Request) -> Response:
                     ChatAttachment(
                         name="activity.csv",
                         size=len(export_csv(3).encode()),
-                        endpoint=Endpoint(activity_download, query={"rows": 3}),
+                        endpoint=activity_download.at(rows=3),
                     )
                 ],
             ),
@@ -801,5 +795,4 @@ async def chat(request: Request) -> Response:
             hint="Text, Markdown, CSV, PDF or images, up to 1 MB each.",
             attachments=actions.CHAT_FILES,
         ),
-        current=chat,
     )
