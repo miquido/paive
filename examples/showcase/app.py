@@ -10,7 +10,7 @@ from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
 from examples.showcase import actions, authorization, lab, pages
-from examples.showcase.common import CHIME_PATH, FAVICON, FILES_ORIGIN
+from examples.showcase.common import FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
 from paive import (
@@ -55,49 +55,10 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
 
 def routes() -> Sequence[BaseRoute]:
     return (
-        # the pages and what they ask for declare their own addresses, as the handbook of the lab
-        *declared(pages, actions, lab),
-        Route("/authorization", authorization.roles_page),
-        Route("/authorization/new", authorization.new_role),
-        Route("/authorization/bindings", authorization.bindings_page),
-        Route("/authorization/effective", authorization.effective_page),
-        Route("/authorization/panel/{tab}", authorization.panel_of),
-        Route("/authorization/filter", authorization.roles_filter),
-        Route("/authorization/roles", authorization.roles_save, methods=["POST"]),
-        Route("/authorization/roles/{name}", authorization.role_page),
-        Route("/authorization/roles/{name}", authorization.roles_save, methods=["PUT"]),
-        Route("/authorization/roles/{name}", authorization.roles_delete, methods=["DELETE"]),
-        Route("/lab", lab.lab),
-        Route("/lab/view", lab.view),
-        Route("/lab/spans/{key}", lab.examine),
-        Route("/lab/trace/events", lab.trace_events),
-        Route("/lab/people", lab.people),
-        Route("/lab/people/more", lab.more_people),
-        Route("/lab/names", lab.more_names),
-        Route("/lab/reviewers", lab.add_reviewer, methods=["POST"]),
-        Route("/lab/figures", lab.figures),
-        Route("/lab/pages", lab.pages),
-        Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
+        # every handler declares its own address
+        *declared(pages, actions, authorization, lab),
+        # but for one, which answers two methods: a plain route stands beside them
         Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),
-        Route("/lab/owner", lab.set_owner, methods=["POST"]),
-        Route("/lab/reviewer", lab.check_reviewer, methods=["POST"]),
-        Route("/lab/profile", lab.save_profile, methods=["POST"]),
-        Route("/lab/tags", lab.save_tags, methods=["POST"]),
-        Route("/lab/scopes", lab.save_scopes, methods=["POST"]),
-        Route("/lab/key", lab.save_key, methods=["POST"]),
-        Route("/lab/notes", lab.add_note, methods=["POST"]),
-        Route("/lab/contact", lab.edit_contact),
-        Route("/lab/contact", lab.save_contact, methods=["POST"]),
-        Route("/lab/contact", lab.delete_contact, methods=["DELETE"]),
-        Route("/lab/contact/removal", lab.ask_to_delete_contact),
-        Route("/lab/preferences", lab.edit_preferences),
-        Route("/lab/preferences", lab.save_preferences, methods=["POST"]),
-        Route("/guarded", lab.guarded),
-        Route("/lab/notice", lab.notice, methods=["POST"]),
-        Route("/lab/notice/action", lab.notice_with_action, methods=["POST"]),
-        Route("/lab/tag", lab.forget_tag, methods=["DELETE"]),
-        Route("/lab/refuse", lab.refuse, methods=["POST"]),
-        Route(f"/{CHIME_PATH}", lab.chime),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),
         static_route("/logo.svg", LOGO, "image/svg+xml"),
         static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),

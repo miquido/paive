@@ -4,7 +4,6 @@ from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from haiway import ctx
-from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import roles, views
@@ -13,16 +12,16 @@ from examples.showcase.roles import ALL_PERMISSIONS, PERMISSIONS, Role, RoleForm
 from paive import (
     Action,
     Address,
-    Endpoint,
     FieldMessage,
     FormErrors,
     Node,
+    Submitted,
     Target,
-    Texts,
+    action,
     address,
-    bind_form,
-    read_form_values,
+    fragment,
     refusal,
+    screen,
     ui,
     update,
     view,
@@ -90,10 +89,6 @@ STYLES = Styles.of(
 REMOVAL = Target(id="role-removal")  # the dialog which asks before a role is deleted
 
 
-def role_of(request: Request, /) -> Role | None:
-    return roles.ROLES.get(request.path_params["name"])
-
-
 def values_of(role: Role | None, /) -> Mapping[str, Sequence[str]]:
     """What the form of a role sends for it: to fill the editor; none for a new role."""
     if role is None:
@@ -104,10 +99,6 @@ def values_of(role: Role | None, /) -> Mapping[str, Sequence[str]]:
 
 def permission_group_id(group: str, /) -> str:
     return f"permissions-{group}"
-
-
-def role_address(role: Role, /) -> Endpoint:
-    return Endpoint(role_page, name=role.name)
 
 
 @view(name="roles-list")
@@ -126,7 +117,8 @@ def roles_list(selected: str | None, text: str, /) -> Node:
                     cells=[
                         ui.hstack(
                             htmx.span(
-                                ui.link(role.name, href=role_address(role)), css=views.TITLE_LINK
+                                ui.link(role.name, href=role_page.at(role.name)),
+                                css=views.TITLE_LINK,
                             ),
                             ui.badge(words.system) if role.system else None,
                             gap="small",
@@ -165,9 +157,7 @@ def roles_card(selected: str | None, /) -> Node:
                 words.filter_roles,
                 name="filter",
                 # the table is built again with the role which is open current
-                endpoint=Endpoint(
-                    roles_filter, query={} if selected is None else {"role": selected}
-                ),
+                endpoint=roles_filter.at(role=selected),
                 target=roles_list.target(),
                 placeholder=words.filter_roles,
             ),
@@ -305,7 +295,7 @@ def role_editor(
                     sticky=True,
                     align="between",
                 ),
-                endpoint=roles_save if role is None else Endpoint(roles_save, name=role.name),
+                endpoint=create_role if role is None else save_role.at(role.name),
                 method="post" if role is None else "put",
                 label=words.role,
                 native_validation=False,  # the server answers with every error, summary included
@@ -315,7 +305,7 @@ def role_editor(
             id=REMOVAL,
             title=words.delete_role_title,
             message=words.delete_role_message.format(name=role.name),
-            action=Action(endpoint=Endpoint(roles_delete, name=role.name)),
+            action=Action(endpoint=delete_role.at(role.name)),
             confirm_label=words.delete_role,
             confirm_icon="trash",
         )
@@ -385,19 +375,19 @@ def authorization_views(tab: PanelTab, role: Role | None, /) -> Node:
             ui.nav_tabs(
                 NavTab(
                     label=words.tab_roles,
-                    endpoint=Endpoint(panel_of, tab="roles"),
+                    endpoint=panel_of.at("roles"),
                     push_url=roles_page,
                     icon="users",
                 ),
                 NavTab(
                     label=words.tab_bindings,
-                    endpoint=Endpoint(panel_of, tab="bindings"),
+                    endpoint=panel_of.at("bindings"),
                     push_url=bindings_page,
                     icon="link",
                 ),
                 NavTab(
                     label=words.tab_effective,
-                    endpoint=Endpoint(panel_of, tab="effective"),
+                    endpoint=panel_of.at("effective"),
                     push_url=effective_page,
                     icon="key-round",
                     count=len(ALL_PERMISSIONS),
@@ -413,26 +403,28 @@ def authorization_views(tab: PanelTab, role: Role | None, /) -> Node:
     )
 
 
-def authorization_page(request: Request, tab: PanelTab, role: Role | None, /) -> Response:
+def authorization_page(tab: PanelTab, role: Role | None, /) -> Response:
     words = ctx.state(ShowcaseTexts)
     return views.shell(
         words.authorization,
         authorization_views(tab, role),
-        current=roles_page,
         description=words.authorization_lead,
     )
 
 
-async def roles_page(request: Request) -> Response:
-    return authorization_page(request, "roles", roles.first())
+@screen("/authorization")
+async def roles_page() -> Response:
+    return authorization_page("roles", roles.first())
 
 
-async def new_role(request: Request) -> Response:
-    return authorization_page(request, "roles", None)
+@screen("/authorization/new", parent=roles_page)
+async def new_role() -> Response:
+    return authorization_page("roles", None)
 
 
-async def role_page(request: Request) -> Response:
-    role = role_of(request)
+@screen("/authorization/roles/{name}", parent=roles_page)
+async def role_page(name: str) -> Response:
+    role = roles.ROLES.get(name)
     if role is None:
         words = ctx.state(ShowcaseTexts)
         return views.shell(
@@ -443,19 +435,20 @@ async def role_page(request: Request) -> Response:
                 heading_level=2,
                 actions=ui.link_button(words.to_the_roles, href=roles_page),
             ),
-            current=roles_page,
             status_code=404,
         )
 
-    return authorization_page(request, "roles", role)
+    return authorization_page("roles", role)
 
 
-async def bindings_page(request: Request) -> Response:
-    return authorization_page(request, "bindings", None)
+@screen("/authorization/bindings", parent=roles_page)
+async def bindings_page() -> Response:
+    return authorization_page("bindings", None)
 
 
-async def effective_page(request: Request) -> Response:
-    return authorization_page(request, "effective", None)
+@screen("/authorization/effective", parent=roles_page)
+async def effective_page() -> Response:
+    return authorization_page("effective", None)
 
 
 # the whole page of each tab, which the tab puts in the history
@@ -466,48 +459,50 @@ PAGES: Mapping[PanelTab, Address] = {
 }
 
 
-async def panel_of(request: Request) -> Response:
+@fragment("/authorization/panel/{tab}")
+async def panel_of(tab: PanelTab) -> Response:
     """The tabs with the panel of the tab asked for."""
-    match request.path_params["tab"]:
-        case "roles":
-            return update(authorization_views("roles", roles.first()))
-
-        case "bindings":
-            return update(authorization_views("bindings", None))
-
-        case "effective":
-            return update(authorization_views("effective", None))
-
-        case _:
-            return refusal(ctx.state(Texts).errors.not_found.message, status_code=404)
+    return update(authorization_views(tab, roles.first() if tab == "roles" else None))
 
 
-async def roles_filter(request: Request) -> Response:
+@fragment("/authorization/filter")
+async def roles_filter(
+    role: str | None = None,
+    filter: str = "",  # noqa: A002 - the name of the search field
+) -> Response:
     """The table of the roles which the text typed matches."""
-    return update(
-        roles_list(request.query_params.get("role"), request.query_params.get("filter", ""))
-    )
+    return update(roles_list(role, filter))
 
 
-async def roles_save(request: Request) -> Response:
-    """Create a role (``POST``) or change one (``PUT``), a rename too."""
+def name_missing() -> Mapping[str, str]:
+    return {"name": ctx.state(ShowcaseTexts).name_missing}
+
+
+@action("/authorization/roles", limit=FORM_LIMIT, messages=name_missing)
+async def create_role(submitted: Submitted[RoleForm]) -> Response:
+    return saved_role(None, submitted)
+
+
+@action("/authorization/roles/{name}", method="put", limit=FORM_LIMIT, messages=name_missing)
+async def save_role(submitted: Submitted[RoleForm], name: str) -> Response:
+    """Change a role, a rename too."""
+    role = roles.ROLES.get(name)
+    if role is None:
+        return refusal(ctx.state(ShowcaseTexts).no_such_role, status_code=404)
+
+    return saved_role(role, submitted)
+
+
+def saved_role(role: Role | None, submitted: Submitted[RoleForm], /) -> Response:
+    """Save what was sent as a new role or as ``role``: the list and the editor again."""
     words = ctx.state(ShowcaseTexts)
-    role = role_of(request) if "name" in request.path_params else None
-    if "name" in request.path_params and role is None:
-        return refusal(words.no_such_role, status_code=404)
-
-    values = await read_form_values(request, limit=FORM_LIMIT)
-    if values is None:
-        return refusal(words.form_too_large, status_code=413)
-
-    match bind_form(RoleForm, values, messages={"name": words.name_missing}):
-        case FormErrors() as refused:
-            return update(role_editor(role, values, refused.fields), status_code=422)
+    match submitted.result:
+        case FormErrors(fields=errors):
+            return update(role_editor(role, submitted.values, errors), status_code=422)
 
         case form if form.name in roles.ROLES and (role is None or form.name != role.name):
-            return update(
-                role_editor(role, values, {"name": words.role_name_taken}), status_code=422
-            )
+            errors = {"name": words.role_name_taken}
+            return update(role_editor(role, submitted.values, errors), status_code=422)
 
         case form:
             saved = roles.add(form) if role is None else roles.change(role, form)
@@ -516,14 +511,15 @@ async def roles_save(request: Request) -> Response:
                 role_editor(saved, values_of(saved), {}),
                 ui.toast(words.role_saved.format(name=saved.name), tone="success"),
                 # a reload shows the role which was saved, under its new name
-                navigate=ReplaceUrl(url=address(role_address(saved))),
+                navigate=ReplaceUrl(url=address(role_page.at(saved.name))),
             )
 
 
-async def roles_delete(request: Request) -> Response:
+@action("/authorization/roles/{name}", method="delete")
+async def delete_role(name: str) -> Response:
     """Delete a role and its bindings, and show the one which takes its place."""
     words = ctx.state(ShowcaseTexts)
-    role = role_of(request)
+    role = roles.ROLES.get(name)
     if role is None:
         return refusal(words.no_such_role, status_code=404)
 
@@ -535,5 +531,5 @@ async def roles_delete(request: Request) -> Response:
         roles_card(taken.name),
         role_editor(taken, values_of(taken), {}),
         ui.toast(words.role_deleted.format(name=role.name), tone="success"),
-        navigate=ReplaceUrl(url=address(role_address(taken))),
+        navigate=ReplaceUrl(url=address(role_page.at(taken.name))),
     )

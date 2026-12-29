@@ -36,7 +36,6 @@ from paive import (
     event_stream_response,
     fragment,
     fragment_response,
-    read_form_values,
     read_multipart,
     refusal,
     ui,
@@ -280,13 +279,8 @@ async def bulk_export(submitted: Submitted[BulkForm]) -> Response:
 
 @action("/tasks/bulk", method="delete")
 async def bulk_delete(query: Query, selected: Sequence[str] = ()) -> Response:
-    # htmx sends the keys of a ``DELETE`` in its address; another client may send them in a body,
-    # which a ``Submitted`` is not for
-    values = await read_form_values(current_request(), limit=BULK_LIMIT)
-    if values is None:
-        return refusal("Too many tasks selected.", status_code=413)
-
-    tasks = data.tasks_of([*values.get("selected", ()), *selected])
+    # htmx sends the keys of a ``DELETE`` in its address
+    tasks = data.tasks_of(selected)
     for task in tasks:
         del data.TASKS[task.id]
 

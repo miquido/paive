@@ -22,7 +22,6 @@ from paive import (
     Child,
     Close,
     Control,
-    Endpoint,
     FormErrors,
     Guard,
     Length,
@@ -31,9 +30,12 @@ from paive import (
     Prepend,
     Remove,
     ServerEvent,
+    Submitted,
     Target,
-    bind_form,
+    action,
+    current_request,
     event_stream_response,
+    fragment,
     fragment_response,
     mount_base,
     read_form_values,
@@ -94,6 +96,7 @@ SCIENTISTS: Sequence[tuple[str, str]] = (
     ("radia", "Radia Perlman"),
 )
 PAGE_SIZE = 3
+type Part = Annotated[int, Bounds(min=0, max=1)]  # a page of the table by pages
 
 # the owner of a form which takes any text: what is sent is the key, what is shown the name
 OWNERS: Sequence[Option] = (
@@ -278,7 +281,8 @@ async def trace_steps() -> AsyncIterator[Node | ServerEvent]:
     # the stream ends here: `pv:end` is written and the waterfall closes it
 
 
-async def trace_events(request: Request) -> Response:
+@fragment("/lab/trace/events")
+async def trace_events() -> Response:
     return event_stream_response(trace_steps())
 
 
@@ -634,11 +638,7 @@ def contact_view(contact: Contact, /) -> Node:
         ui.spacer(),
         ui.button(
             "Edit contact",
-            Action(
-                endpoint=Endpoint(
-                    edit_contact, query={"name": contact.name, "phone": contact.phone}
-                )
-            ),
+            Action(endpoint=edit_contact.at(contact)),
             id="lab-contact-edit",
             variant="secondary",
         ),
@@ -762,9 +762,7 @@ def pages_bar(part: int, /) -> Node:
     return ui.bulk_actions(
         BulkAction(
             label="Dismiss",
-            action=Action(
-                endpoint=Endpoint(dismiss, query={"part": part}), busy=pages_table.target()
-            ),
+            action=Action(endpoint=dismiss.at(part), busy=pages_table.target()),
         ),
         selection=pages_selection(),
         label="Scientists",
@@ -1142,15 +1140,13 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "Only two",
-                    Action(
-                        endpoint=Endpoint(people, query={"only": 2}), busy=people_table.target()
-                    ),
+                    Action(endpoint=people.at(only=2), busy=people_table.target()),
                     variant="ghost",
                 ),
                 ui.button(
                     "Only two, keeping Margaret",
                     Action(
-                        endpoint=Endpoint(people, query={"only": 2, "keep": "margaret"}),
+                        endpoint=people.at(only=2, keep=["margaret"]),
                         busy=people_table.target(),
                     ),
                     variant="ghost",
@@ -1177,12 +1173,12 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "First page",
-                    Action(endpoint=Endpoint(pages, query={"part": 0}), busy=pages_table.target()),
+                    Action(endpoint=pages.at(0), busy=pages_table.target()),
                     variant="ghost",
                 ),
                 ui.button(
                     "Second page",
-                    Action(endpoint=Endpoint(pages, query={"part": 1}), busy=pages_table.target()),
+                    Action(endpoint=pages.at(1), busy=pages_table.target()),
                     variant="ghost",
                 ),
                 label="The pages",
@@ -1197,7 +1193,7 @@ def sections(base: str) -> Node:
                 ui.button(
                     "Add at the end",
                     Action(
-                        endpoint=Endpoint(add_reviewer, query={"at": "end"}),
+                        endpoint=add_reviewer.at("end"),
                         busy=added_reviewers.target(),
                     ),
                     variant="ghost",
@@ -1205,7 +1201,7 @@ def sections(base: str) -> Node:
                 ui.button(
                     "Add at the start",
                     Action(
-                        endpoint=Endpoint(add_reviewer, query={"at": "start"}),
+                        endpoint=add_reviewer.at("start"),
                         busy=added_reviewers.target(),
                     ),
                     variant="ghost",
@@ -1226,7 +1222,7 @@ def sections(base: str) -> Node:
                 *(
                     ui.button(
                         f"Preferences, {side}",
-                        Action(endpoint=Endpoint(edit_preferences, query={"side": side})),
+                        Action(endpoint=edit_preferences.at(side)),
                         variant="secondary",
                     )
                     for side in SHEET_SIDES
@@ -1263,40 +1259,47 @@ def sections(base: str) -> Node:
     )
 
 
-async def people(request: Request) -> Response:
-    only = request.query_params.get("only", "")
-    shown = TEAM[: int(only)] if only.isdigit() else TEAM[:TEAM_SHOWN]
-    kept = {key for key, _ in TEAM if key in request.query_params.getlist("keep")}
-    return update(people_table(shown, kept))
+@screen("/lab")
+async def lab() -> Response:
+    return views.shell("Components", sections(mount_base(current_request())))
 
 
-def part_of(request: Request, /) -> int:
-    part = request.query_params.get("part", "0")
-    return int(part) if part in ("0", "1") else 0
+@fragment("/lab/people")
+async def people(
+    only: Annotated[int, Bounds(min=0)] = TEAM_SHOWN, keep: Sequence[str] = ()
+) -> Response:
+    kept = {key for key, _ in TEAM if key in keep}
+    return update(people_table(TEAM[:only], kept))
 
 
-async def pages(request: Request) -> Response:
+@fragment("/lab/pages")
+async def pages(part: Part) -> Response:
     """One page of the table by pages."""
-    return update(pages_table(part_of(request)))
+    return update(pages_table(part))
 
 
-async def dismiss(request: Request) -> Response:
+class Dismissed(State):
+    """The keys of the selected scientists, as a repeated field."""
+
+    scientists: Sequence[str] = ()
+
+
+@action("/lab/pages/dismiss", limit=LIMIT)
+async def dismiss(submitted: Submitted[Dismissed], part: Part) -> Response:
     """The table again without the people dismissed: the keys were acted on."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("Too many people selected.", status_code=413)
-
-    return update(pages_table(part_of(request), set(values.get("scientists", ()))))
+    return update(pages_table(part, set(submitted.values.get("scientists", ()))))
 
 
-async def more_names(request: Request) -> Response:
+@fragment("/lab/names")
+async def more_names() -> Response:
     """The rest of the list, which replaces the button that loaded it."""
     return fragment_response(
         htmx.fragment(*(ui.list_row(name) for _, name in SCIENTISTS[NAMES_SHOWN:]))
     )
 
 
-async def more_people(request: Request) -> Response:
+@fragment("/lab/people/more")
+async def more_people() -> Response:
     """The rows after the ones shown, for the end of the table: they come unchecked."""
     return fragment_response(
         ui.table_rows(
@@ -1309,7 +1312,12 @@ async def more_people(request: Request) -> Response:
 
 
 async def chosen(request: Request) -> Response:
-    """What a ``GET`` or a ``DELETE`` of the bar was sent: the keys, in the address or the form."""
+    """What a ``GET`` or a ``DELETE`` of the bar was sent: the keys, in the address or the form.
+
+    The one handler of the showcase which is not declared: ``app.py`` lists it as a ``Route``,
+    the fallback for what a declaration does not say. It answers two methods, and reads the body of
+    a ``DELETE``.
+    """
     values = await read_form_values(request, limit=LIMIT)
     if values is None:
         return refusal("Too many people selected.", status_code=413)
@@ -1319,95 +1327,81 @@ async def chosen(request: Request) -> Response:
     return fragment_response(ui.message(f"{verb}: {', '.join(keys) or 'nobody'}", tone="info"))
 
 
-async def set_owner(request: Request) -> Response:
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
+class OwnerForm(State):
+    """The owner: the value of a person, or any text."""
 
-    sent = next(iter(values.get("owner", ())), "")
+    owner: str = ""
+
+
+@action("/lab/owner", limit=LIMIT)
+async def set_owner(submitted: Submitted[OwnerForm]) -> Response:
+    sent = actions.sent(submitted, "owner")
     # a person is written again with the name, any other text as it was typed
     return update(owner_form(next((person for person in OWNERS if person.value == sent), sent)))
 
 
-async def save_profile(request: Request) -> Response:
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(Profile, values):
+@action("/lab/profile", limit=LIMIT)
+async def save_profile(submitted: Submitted[Profile]) -> Response:
+    match submitted.result:
         case FormErrors() as refused:
-            return update(profile_form(values, refused), status_code=422)
+            return update(profile_form(submitted.values, refused), status_code=422)
 
         case saved:
             return update(profile_form(saved))
 
 
-async def save_tags(request: Request) -> Response:
-    """The tags of the list of values: what ``bind_form`` read, or the form again as ``422``."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(Tagged, values):
+@action("/lab/tags", limit=LIMIT)
+async def save_tags(submitted: Submitted[Tagged]) -> Response:
+    """The tags of the list of values: what was read, or the form again as ``422``."""
+    match submitted.result:
         case FormErrors() as refused:
-            sent = values.get("tags", ())
+            sent = [tag for tag in submitted.values.get("tags", ()) if tag]
             return update(tags_form(sent, None, refused.fields.get("tags")), status_code=422)
 
         case saved:
             return update(tags_form(saved.tags, saved))
 
 
-async def save_scopes(request: Request) -> Response:
-    """The scopes of the checkbox set: what ``bind_form`` read, or the form again as ``422``."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(Scoped, values):
+@action("/lab/scopes", limit=LIMIT)
+async def save_scopes(submitted: Submitted[Scoped]) -> Response:
+    """The scopes of the checkbox set: what was read, or the form again as ``422``."""
+    match submitted.result:
         case FormErrors() as refused:
             known = {option.value for option in SCOPES if not option.disabled}
-            sent = [value for value in values.get("scopes", ()) if value in known]
+            sent = [value for value in submitted.values.get("scopes", ()) if value in known]
             return update(scopes_form(sent, None, refused.fields.get("scopes")), status_code=422)
 
         case saved:
             return update(scopes_form(saved.scopes, saved))
 
 
-async def save_key(request: Request) -> Response:
+@action("/lab/key", limit=LIMIT)
+async def save_key(submitted: Submitted[DeployKey]) -> Response:
     """The settings of the deploy key: saved, the form stays as it is and a toast says so; refused,
     the form again with what was sent and the errors, as ``422``."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(DeployKey, values):
+    match submitted.result:
         case FormErrors() as refused:
-            return update(key_form(values, refused), status_code=422)
+            return update(key_form(submitted.values, refused), status_code=422)
 
         case _:
             return update(ui.toast("Key saved.", tone="success"))
 
 
-async def add_note(request: Request) -> Response:
+@action("/lab/notes", limit=LIMIT, strip=True)
+async def add_note(submitted: Submitted[Note]) -> Response:
     """Save a note: the list of notes, or the form again with the errors, as ``422``."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(Note, values, strip=True):
+    match submitted.result:
         case FormErrors() as refused:
-            return update(note_form(values, refused), status_code=422)
+            return update(note_form(submitted.values, refused), status_code=422)
 
         case saved:
             NOTES.append(saved)
             return update(notes_view(), note_form())
 
 
-async def edit_preferences(request: Request) -> Response:
+@fragment("/lab/preferences")
+async def edit_preferences(side: SheetSide) -> Response:
     """Open the sheet of the preferences at the side asked for."""
-    asked: str = request.query_params.get("side", "end")
-    sides: Mapping[str, SheetSide] = {each: each for each in SHEET_SIDES}
-    side: SheetSide = sides.get(asked, "end")
     return update(
         Open(
             dialog=ui.sheet(
@@ -1427,40 +1421,41 @@ async def edit_preferences(request: Request) -> Response:
     )
 
 
-async def save_preferences(request: Request) -> Response:
+class Preferences(State):
+    """What is read of the preferences: the signature they are not saved without."""
+
+    signature: str
+
+
+@action("/lab/preferences", limit=LIMIT)
+async def save_preferences(submitted: Submitted[Preferences]) -> Response:
     """Refuse without a signature, by a toast over the sheet, which stays; else close the sheet."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
+    match submitted.result:
+        case FormErrors():
+            return update(
+                ui.toast("Enter a signature to save the preferences.", tone="error"),
+                status_code=422,
+            )
 
-    if not "".join(values.get("signature", ())).strip():
-        return update(
-            ui.toast("Enter a signature to save the preferences.", tone="error"), status_code=422
-        )
-
-    return update(Close(target=PREFERENCES), ui.toast("Preferences saved.", tone="success"))
+        case Preferences():
+            return update(Close(target=PREFERENCES), ui.toast("Preferences saved.", tone="success"))
 
 
-async def edit_contact(request: Request) -> Response:
+@fragment("/lab/contact")
+async def edit_contact(contact: Contact) -> Response:
     """Open the dialog with the form of the contact."""
-    contact = Contact(
-        name=request.query_params.get("name", ""), phone=request.query_params.get("phone", "")
-    )
     return update(
         Open(dialog=ui.dialog(contact_form(contact), id=CONTACT_EDITOR, title="Edit the contact"))
     )
 
 
-async def save_contact(request: Request) -> Response:
+@action("/lab/contact", limit=LIMIT, strip=True)
+async def save_contact(submitted: Submitted[Contact]) -> Response:
     """Save the contact: its view, and the dialog closed; or the form again with the errors, as
     ``422``, in the dialog which stays open."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
-
-    match bind_form(Contact, values, strip=True):
+    match submitted.result:
         case FormErrors() as refused:
-            return update(contact_form(values, refused), status_code=422)
+            return update(contact_form(submitted.values, refused), status_code=422)
 
         case saved:
             return update(
@@ -1470,7 +1465,8 @@ async def save_contact(request: Request) -> Response:
             )
 
 
-async def ask_to_delete_contact(request: Request) -> Response:
+@fragment("/lab/contact/removal")
+async def ask_to_delete_contact() -> Response:
     """Open a second dialog above the one of the form, which asks first."""
     return update(
         Open(
@@ -1485,7 +1481,8 @@ async def ask_to_delete_contact(request: Request) -> Response:
     )
 
 
-async def delete_contact(request: Request) -> Response:
+@action("/lab/contact", method="delete")
+async def delete_contact() -> Response:
     """Take the contact out, and close the dialog of its form: the one which asked closed itself."""
     return update(
         Remove(target=contact_view.target()),
@@ -1494,23 +1491,28 @@ async def delete_contact(request: Request) -> Response:
     )
 
 
-async def check_reviewer(request: Request) -> Response:
-    """The live check of a reviewer: the whole field again, with what was sent."""
-    values = await read_form_values(request, limit=LIMIT)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
+class ReviewerForm(State):
+    """The one of the two fields which is checked: both are asked for by the same handler."""
 
+    reviewer: str = ""
+    approver: str = ""
+
+
+@action("/lab/reviewer", limit=LIMIT)
+async def check_reviewer(submitted: Submitted[ReviewerForm]) -> Response:
+    """The live check of a reviewer: the whole field again, with what was sent."""
     for name in ("reviewer", "approver"):
-        if name in values:
-            return fragment_response(reviewer_field(name, next(iter(values[name]), "")))
+        if sent := actions.sent(submitted, name):
+            return fragment_response(reviewer_field(name, sent))
+
     return refusal("Nobody was sent.", status_code=422)
 
 
-async def add_reviewer(request: Request) -> Response:
+@action("/lab/reviewers")
+async def add_reviewer(at: Literal["start", "end"]) -> Response:
     """One more reviewer, at the end or at the start of the list: only the new field is sent."""
-    at_start = request.query_params.get("at") == "start"
     field = ui.combobox(
-        f"Reviewer added at the {'start' if at_start else 'end'}",
+        f"Reviewer added at the {at}",
         name="reviewers",
         # a field of its own: an id no other answer gives
         id=f"lab-added-{uuid4().hex[:12]}",
@@ -1520,14 +1522,15 @@ async def add_reviewer(request: Request) -> Response:
     target = added_reviewers.target()
     return update(
         Prepend(target=target, content=[field])
-        if at_start
+        if at == "start"
         else Append(target=target, content=[field]),
         # longer than the default of the application (its `Motion`), which the other answers use
         transition=0.5,
     )
 
 
-async def figures(request: Request) -> Response:
+@fragment("/lab/figures")
+async def figures() -> Response:
     """What ``ui.lazy`` asks for: the answer takes the place of the placeholder."""
     return fragment_response(
         ui.stats(
@@ -1537,11 +1540,13 @@ async def figures(request: Request) -> Response:
     )
 
 
-async def notice(request: Request) -> Response:
+@action("/lab/notice")
+async def notice() -> Response:
     return fragment_response(ui.toast("Done.", tone="success"))
 
 
-async def notice_with_action(request: Request) -> Response:
+@action("/lab/notice/action")
+async def notice_with_action() -> Response:
     # a toast with an action stays until it is dismissed: a fading one refuses an action
     return fragment_response(
         ui.toast(
@@ -1553,7 +1558,8 @@ async def notice_with_action(request: Request) -> Response:
     )
 
 
-async def forget_tag(request: Request) -> Response:
+@action("/lab/tag", method="delete")
+async def forget_tag() -> Response:
     return update(Remove(target=removable_tag.target()))
 
 
@@ -1572,12 +1578,12 @@ if (document.readyState === "loading") {{
 """
 
 
-async def guarded(request: Request) -> Response:
+@screen("/guarded", parent=lab)
+async def guarded() -> Response:
     return views.shell(
         "A guarded page",
         ui.message("This page was rendered hidden and shown by its script.", tone="info"),
         ui.link("Back to the components", href=lab),
-        current=lab,
         guard=Guard(),
         script=htmx.inline_script(RELEASE_SCRIPT),
     )
@@ -1603,7 +1609,7 @@ def trace_spans() -> Sequence[WaterfallSpan]:
             tone="error" if record.failed else "info",
             # an event may lie outside its span (skew again): it is drawn at the nearer end
             marks=[WaterfallMark(label=event.name, at=event.at) for event in record.events],
-            detail=Action(endpoint=Endpoint(examine, key=record.span_id)),
+            detail=Action(endpoint=examine.at(record.span_id)),
             children=[build(child) for child in children.get(record.span_id, ())],
         )
 
@@ -1649,18 +1655,13 @@ def span_panel(selected: str | None = None) -> Node:
     )
 
 
-async def examine(request: Request) -> Response:
+@fragment("/lab/spans/{key}")
+async def examine(key: str) -> Response:
     """A span clicked: its details beside the trace, which marks the span as selected."""
-    key = request.path_params["key"]
     if not any(record.span_id == key for record in TRACE):
         return refusal("No such span.", status_code=404)
 
     return update(trace(key), span_panel(key))
-
-
-async def lab(request: Request) -> Response:
-    base = mount_base(request)
-    return views.shell("Components", sections(base), current=lab)
 
 
 type Chapter = Literal["colour", "spacing", "motion"]
@@ -1683,10 +1684,10 @@ def handbook_page(title: str, *content: Node) -> Response:
         label="Handbook",
         orientation="horizontal",
     )
-    return views.shell(title, ui.vstack(chapters, *content, gap="large"), current=lab)
+    return views.shell(title, ui.vstack(chapters, *content, gap="large"))
 
 
-@screen("/lab/handbook")
+@screen("/lab/handbook", parent=lab)
 async def handbook() -> Response:
     return handbook_page("Handbook", ui.text("How the components are made, in three chapters."))
 
@@ -1713,8 +1714,9 @@ async def words_page(chapter: Chapter) -> Response:
     )
 
 
-async def view(request: Request) -> Response:
-    if request.query_params.get("view", "list") == "grid":
+@fragment("/lab/view")
+async def view(view: Literal["list", "grid"] = "list") -> Response:
+    if view == "grid":
         return update(
             people_view(
                 ui.grid(*(ui.card(name) for name in ASSIGNEES), min="small", label="People")
@@ -1746,10 +1748,12 @@ def _chime() -> bytes:
 CHIME = _chime()
 
 
-async def chime(request: Request) -> Response:
+@fragment(f"/{CHIME_PATH}")
+async def chime() -> Response:
     return Response(CHIME, media_type="audio/wav")
 
 
-async def refuse(request: Request) -> Response:
+@action("/lab/refuse")
+async def refuse() -> Response:
     """An action which is always refused: the toast says so and the target stays as it is."""
     return refusal("This action is refused.", status_code=422)
