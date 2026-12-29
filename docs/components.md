@@ -984,7 +984,7 @@ Fields:
 | `value_list(label, *, name, values=(), type="text", ..., add_label=None, remove_label=None, item_text=None)` | A list of values, one input for each, which the user adds to and removes from                                                                                                                                                               |
 | `suggested(*options, empty=None)`                                                                            | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
 | `slider(label, *, name, min, max, step=None, value=None, ...)`                                               | A range input with its value shown beside the label                                                                                                                                                                                         |
-| `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A date input, with `date` values                                                                                                                                                                                                            |
+| `date_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`                | A date input, with `date` values                                                                                                                                                                                                            |
 | `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A time of day input, with `time` values                                                                                                                                                                                                     |
 | `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                             | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
 | `month_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                | A month input, with `date` values written as their month                                                                                                                                                                                    |
@@ -1918,6 +1918,86 @@ ui.week_field("Sprint", name="sprint", value=date(2026, 3, 9), step=2)
     `MarkupError`. A `time_field` takes a `min` after its `max`, a range over midnight (22:00 to
     06:00, a night shift). A `value` outside `min` and `max` is written as it is, and the browser
     shows it as invalid. As for any limit, the browser checks it: the server checks what it gets
+
+#### The calendar of a date field
+
+The picker of a date input is the browser's own and looks different in each. `picker="calendar"`
+puts a calendar drawn by paive in its place, with the look and in the language of the application:
+
+```python
+from datetime import date
+
+from paive import ui
+
+ui.date_field(
+    "Due date",
+    name="due",
+    min=date(2026, 1, 1),
+    max=date(2026, 12, 31),
+    picker="calendar",
+)
+```
+
+- The input stays a date input: what is typed, sent, limited by `min`, `max` and `step` and read by
+    `bind_form` is the same as without it. The button at its end opens the calendar, as do Space, F4
+    and Alt with the down arrow in the field, and a day chosen in it, other than the one the field
+    holds, fires `input` and `change`
+- The calendar needs the client script and a main pointer which is a mouse or a trackpad. On a touch
+    device, in a browser which cannot hide its own picker (Firefox) and without the script the
+    browser's picker stays, and there is only ever one of the two. Nor does a `readonly` or
+    `disabled` field open it
+- Keys: the arrows move by day and week, Home and End to the ends of the week, Page Up and Page Down
+    by month (with Shift by year), Enter or Space chooses, Escape closes the calendar and leaves a
+    dialog around it open. Days outside `min` and `max`, or between the steps of `step`, can be
+    reached and not chosen
+- It opens on the date of the field, or on today, brought into `min` and `max`. Today is the day of
+    the server in the `time_zone` of the `Formats`, not the one of the browser, and the first day of
+    the week is their `week_start`
+- Its words, with the names of the months and the weekdays, are the `calendar` field of `Texts`:
+
+```python
+from paive import Formats, Texts
+from paive.components import CalendarText
+
+GERMAN = Texts(
+    lang="de",
+    calendar=CalendarText(
+        open_label="{label} wählen",
+        previous_year_label="Voriges Jahr",
+        previous_month_label="Voriger Monat",
+        next_month_label="Nächster Monat",
+        next_year_label="Nächstes Jahr",
+        month_heading="{month} {year}",
+        months=(
+            "Januar",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember",
+        ),
+        weekdays=(
+            "Montag",
+            "Dienstag",
+            "Mittwoch",
+            "Donnerstag",
+            "Freitag",
+            "Samstag",
+            "Sonntag",
+        ),
+        weekdays_short=("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"),
+    ),
+)
+SUNDAY_FIRST = Formats(week_start="sunday")
+```
+
+`months` start with January, `weekdays` and `weekdays_short` with Monday, whatever the `week_start`.
 
 ### Files
 

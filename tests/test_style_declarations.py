@@ -14,6 +14,7 @@ from paive.markup import Style, Styles
 MODULES = (
     "paive.components._base",
     "paive.components._buttons",
+    "paive.components._calendar",
     "paive.components._charts",
     "paive.components._chat",
     "paive.components._combobox",

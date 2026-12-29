@@ -81,6 +81,8 @@ TARGETS: Sequence[str] = (
 
 # the moment a page was made at is not part of what it says
 MOMENT = re.compile(r"<time datetime=\"[^\"]*\">[^<]*</time>")
+# nor is the day it was made on, which a calendar marks as today
+TODAY = re.compile(r"(?<=data-calendar-today=\")[^\"]*")
 # the key of the refund step of the chat page, new on each page shown
 REFUND = re.compile(r"(?<=refund[-/]page-)[0-9a-f]{12}")
 
@@ -146,6 +148,9 @@ def choices() -> Mapping[str, str]:
             ui.checkbox_group("G", name="g", options=["a"], required=True)
         ),
         "password_field": render(ui.password_field("P", name="p")),
+        "date_field calendar": TODAY.sub(
+            "<today>", render(ui.date_field("F", name="f", picker="calendar"))
+        ),
         "value_list required": render(ui.value_list("V", name="v", values=["a"], required=True)),
         "model_form": render(ui.model_form(Named, endpoint="/m", labels={"name": "Name"})),
     }
@@ -366,6 +371,7 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
         for target in TARGETS:
             status, _, content = await call(app, "GET", target)
             shown = REFUND.sub("<key>", MOMENT.sub("<time>", content.decode()))
+            shown = TODAY.sub("<today>", shown)
             written[f"GET {target}"] = f"{status} {shown}"
 
         headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})

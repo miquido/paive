@@ -51,6 +51,12 @@
     Once all of it was sent they say so until the server answers, over the running stripe. New
     texts: `Texts.drop_zone_processing` (`Processing`) and `Texts.drop_zone_progress_label`
     (`Upload of {name}`), the name of the bar.
+- `ui.date_field(picker="calendar")`: a calendar drawn by paive in place of the browser's picker, with
+    the look and the language of the application. The input stays a date input, and the browser's
+    picker stays on touch, in Firefox and without the client script. New: `Texts.calendar` (a
+    `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
+    buttons) and `Formats.week_start` (`"monday"`).
+- `htmx.style` takes the pseudo-element `::-webkit-calendar-picker-indicator`.
 
 ### Changed
 

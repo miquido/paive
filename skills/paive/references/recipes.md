@@ -2018,7 +2018,8 @@ async def report(preference: str | None) -> str:
 
 A `formats=` given to one call wins over the context (`moment(at, formats=Formats())`). The
 `datetime` attribute of `time_of` stays UTC. A zone other than `UTC` is read from the time zone
-database - on Windows, install the `tzdata` package. Equal decimal and group marks and an unknown
+database - on Windows, install the `tzdata` package. `week_start` (`"sunday"`) is the first day of
+the week in the calendar of `ui.date_field(picker="calendar")`. Equal decimal and group marks and an unknown
 zone are refused when the `Formats` is made, so a bad preference fails where it is read, not in
 the middle of a page.
 
@@ -2028,8 +2029,9 @@ Every default text of the library is a field of `Texts` - `Nothing to show.`, `C
 the skip link of a page, the messages of `bind_form` - and is English. Put a `Texts` of the language
 in the context, per request, and every text you did not give to a component yourself follows it. A
 field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
-of the charts are the `chart` field (a `ChartText`) and those of the form binding the `binding`
-field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText` of
+of the charts are the `chart` field (a `ChartText`), those of the calendar of `ui.date_field`, with
+the names of the months and weekdays, the `calendar` field (a `CalendarText`), those of the form
+binding the `binding` field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText` of
 `ErrorWording`s). `lang` of `Texts` is the language of the texts: the default `lang` of a page and
 of an error page. Only the fields you give change; the others stay English.
 

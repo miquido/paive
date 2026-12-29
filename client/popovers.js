@@ -39,7 +39,8 @@ const invokersById = () => {
 
 const onBeforeToggle = (event) => {
   const panel = event.target;
-  if (!panel.matches?.(PANELS)) {
+  // an opening which another module refused (calendar.js) changes nothing
+  if (!panel.matches?.(PANELS) || event.defaultPrevented) {
     return;
   }
   const open = event.newState === "open";

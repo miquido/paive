@@ -1175,7 +1175,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 27
+    assert found == 28
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:

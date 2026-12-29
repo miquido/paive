@@ -37,6 +37,7 @@ from paive.binding import FieldMessage, FormErrors
 from paive.components import (
     _base,
     _buttons,
+    _calendar,
     _charts,
     _chat,
     _combobox,
@@ -164,7 +165,7 @@ from paive.components._timeline import TimelineEntry
 from paive.components._toasts import TOASTS
 from paive.components._waterfall import WaterfallMark, WaterfallRunning, WaterfallSpan
 from paive.markup import Styles
-from paive.texts import ChartText, DiffGutter
+from paive.texts import CalendarText, ChartText, DiffGutter
 
 __all__ = (
     "CHAT_COMPOSER",
@@ -218,6 +219,7 @@ __all__ = (
     "BadgeTone",
     "BulkAction",
     "ButtonSize",
+    "CalendarText",
     "ChartPending",
     "ChartText",
     "ChatApproval",
@@ -323,6 +325,8 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _menus.STYLES,
     _toasts.STYLES,
     _overlays.STYLES,
+    # after the anchored panel and the buttons, which it changes
+    _calendar.STYLES,
     _editing.STYLES,
     _charts.STYLES,
     _editors.STYLES,

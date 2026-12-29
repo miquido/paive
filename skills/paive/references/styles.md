@@ -52,11 +52,12 @@ when added or opened. Closing a dialog or popover animates in Chromium only (`al
     identifier, so `[data-x=1]` is refused), descendants whose key starts with a space (`" p"`,
     `" > li"`, `" + li"`, `" ~ p"`), `:not()`, `:is()`, `:where()` and `:has(> img)` one level deep,
     and a final pseudo-element (`::before`, `::backdrop`) with nothing after it; of the vendor
-    pseudo-elements only those of a range, a progress bar and a meter (`::-webkit-slider-thumb`,
+    pseudo-elements only those of a range, a progress bar, a meter and a date input (`::-webkit-slider-thumb`,
     `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`,
     `::-moz-range-progress`, `::-webkit-progress-bar`, `::-webkit-progress-value`,
     `::-moz-progress-bar`, `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`,
-    `::-webkit-meter-suboptimum-value`, `::-webkit-meter-even-less-good-value`). Classes and ids are refused. At most 200 characters.
+    `::-webkit-meter-suboptimum-value`, `::-webkit-meter-even-less-good-value`,
+    `::-webkit-calendar-picker-indicator`). Classes and ids are refused. At most 200 characters.
 - **`media` keys**: `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`; not empty, no
     braces, `;`, `@`, quotes or the functions above. At most 200 characters.
 - Limits: 128 declarations in a rule, 32 rules in a style.

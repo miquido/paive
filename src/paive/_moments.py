@@ -12,6 +12,7 @@ __all__ = (
     "local_moment",
     "moment_text",
     "shown_moment",
+    "today",
     "wall_clock",
     "wants_seconds",
     "whole_day",
@@ -48,6 +49,11 @@ def local_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime
     A datetime without a time zone is taken as UTC, as ``moment`` does.
     """
     return local_in(at, _time_zone(formats))
+
+
+def today(*, formats: Formats | None = None) -> date:
+    """The day it is now in the time zone of the formats, by the clock of the server."""
+    return local_moment(datetime.now(UTC), formats=formats).date()
 
 
 def shown_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime | None:

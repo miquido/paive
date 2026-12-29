@@ -1206,6 +1206,19 @@ def sections(base: str) -> Node:
             description="Asked for when needed, closed by the answer which saves",
         ),
         ui.section(
+            ui.date_field(
+                "Review day",
+                name="review",
+                value=date(2026, 3, 10),
+                min=date(2026, 1, 12),
+                max=date(2026, 12, 18),
+                hint="From 12 January to 18 December 2026",
+                picker="calendar",
+            ),
+            title="A calendar",
+            description="In place of the picker of the browser, where the pointer is a mouse",
+        ),
+        ui.section(
             ui.lazy(endpoint=figures),
             title="Loaded later",
             description="Asked for once, as soon as it is in the page",
