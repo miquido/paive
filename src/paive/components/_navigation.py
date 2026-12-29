@@ -8,9 +8,10 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._current_screen import Link, parent_screen, served_item
 from paive._events import SHOW
-from paive._hooks import LOAD_MORE, MIRRORED, TAB_LABEL, TABS
+from paive._hooks import LOAD_MORE, MIRRORED, SCROLL_CUE, TAB_LABEL, TABS
 from paive._routing import Address, address, address_for, checked_shown
 from paive.components._base import (
+    MARK_ACCENT,
     NEUTRAL_EDGE,
     STATE_MOTION,
     TEXT_STYLES,
@@ -44,14 +45,25 @@ PAGE_PARAM: Final = "page"
 # how many items breadcrumbs shows before the middle ones are folded into a menu
 _CRUMBS_SHOWN: Final = 4
 
+# one line of tabs, which scrolls sideways where they do not fit and fades at an edge with more of
+# them (``SCROLL_CUE``, whose 1.5rem the scroll padding keeps a tab brought into view out of): the
+# script brings the chosen one into view. What scrolls clips what stands out of it, so the baseline
+# is drawn within the list, under the indicators, and stays in place while the tabs move over it
 _TABS: Final = htmx.style(
     display="flex",
-    flex_wrap="wrap",
-    border_bottom="1px solid var(--pv-border)",
+    overflow_x="auto",
+    scroll_padding_inline="1.5rem",
+    scrollbar_width="thin",
+    background="linear-gradient(var(--pv-border) 0 0) 0 100% / 100% 1px no-repeat",
+    media={
+        "(forced-colors: active)": {
+            "background-image": "linear-gradient(CanvasText 0 0)",
+        }
+    },
 )
 _TAB_ACTIVE: Final = {
     "color": "var(--pv-text)",
-    "border-bottom-color": "var(--pv-accent-fg)",
+    "border-bottom-color": MARK_ACCENT,
     "font-weight": 500,
 }
 # the hidden copy of the label in the selected weight, written from ``data-label``
@@ -63,16 +75,18 @@ _TAB_COPY: Final = {
     "visibility": "hidden",
     "font-weight": 500,
 }
-# the indicator is the bottom border, one pixel over the baseline of the list, below the padding of
+# the indicator is the bottom border, over the baseline of the list, below the padding of
 # the label: 8px above and below it, so the tab is 34px high. The hidden copy of the label in the
 # selected weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
 # selected does not push its neighbours
 _TAB: Final = htmx.style(
     TEXT_STYLES["label-medium"],
     display="inline-flex",
+    flex="none",
     flex_direction="column",
     align_items="center",
     padding="0.5rem 0.75rem",
+    white_space="nowrap",
     font_family="inherit",
     font_weight=400,
     color="var(--pv-muted)",
@@ -81,7 +95,6 @@ _TAB: Final = htmx.style(
     border="none",
     border_bottom="2px solid transparent",
     border_radius="var(--pv-radius) var(--pv-radius) 0 0",
-    margin_bottom="-1px",
     transition=STATE_MOTION,
     when={
         "::after": _TAB_COPY,
@@ -118,10 +131,19 @@ _TAB_WITH_ICON: Final = htmx.style(
 )
 # a tab with a count is a row of the label and the badge (after the icon, if there is one). The
 # badge is not part of the hidden copy, which is of the label alone - on the element which holds
-# it, not on the tab. The badge is 4px higher than the line of the label and takes 2px of the
-# padding on each side, so the tab keeps its height
+# it, not on the tab. It is as high as the line of the label, and in the accent on the chosen tab
 _TAB_COUNTED_LABEL: Final = htmx.style(when={"::after": _TAB_COPY})
-_TAB_COUNTED_ROW: Final = htmx.style(when={" > :last-child": {"margin-block": "-0.125rem"}})
+_TAB_COUNT_CHOSEN: Final = {
+    "color": "var(--pv-accent-fg)",
+    "background": "var(--pv-accent-soft)",
+}
+_TAB_COUNTED_ROW: Final = htmx.style(
+    when={
+        " > :last-child": {"height": "1rem", "padding": "0 0.375rem", "font-weight": 500},
+        ':is([aria-current="true"] > *) > :last-child': _TAB_COUNT_CHOSEN,
+        ':is([aria-selected="true"] > *) > :last-child': _TAB_COUNT_CHOSEN,
+    }
+)
 _TAB_PANEL: Final = htmx.style(
     padding_top="1rem",
     when={":focus-visible": focus_ring(2)},
@@ -373,6 +395,7 @@ def nav_tabs(
             for index, tab in enumerate(items)
         ],
         aria_label=accessible_name(label, what="A tabs label"),
+        data={SCROLL_CUE: ""},
         css=_TABS,
     )
 
@@ -751,7 +774,7 @@ def tabs(
             ],
             role="tablist",
             aria_label=accessible_name(label, what="A tab list label"),
-            data={TABS: ""},
+            data={TABS: "", SCROLL_CUE: ""},
             css=_TABS,
         ),
         [

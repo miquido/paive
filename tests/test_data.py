@@ -451,7 +451,7 @@ def test_the_chevron_of_a_numeric_column_comes_before_its_label() -> None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_strings_of_json_are_readable_on_the_ground_of_a_block(scheme: int) -> None:
     colors = scheme_values(scheme)
-    found = re.search(r"color:(color-mix\([^;}]*)", _JSON_STRING.css.replace(": ", ":"))
+    found = re.search(r"color:(var\([^;}]*)", _JSON_STRING.css.replace(": ", ":"))
     assert found is not None
     surface = colors["--pv-bg"]
     assert contrast(resolved(found.group(1), colors, surface), surface) >= 4.5

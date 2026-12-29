@@ -43,6 +43,7 @@ from paive.components._fields import (
     FIELD_INPUT,
     FIELD_LABEL,
     FIELD_LABEL_WHAT,
+    SELECT_CHEVRON,
     Option,
     OptionGroup,
     chosen_value,
@@ -71,9 +72,15 @@ _BOX: Final = htmx.style(
     flex_wrap="wrap",
     align_items="center",
     gap="0.25rem",
+    position="relative",
     padding="calc(0.25rem - 1px)",
+    padding_inline_end="2.25rem",
     min_height="2rem",
     when={
+        # the chevron stands beside the first line of the chips
+        " > span": {"top": "0.5rem", "transform": "none"},
+        ':has(> [aria-expanded="true"]) > span': {"transform": "rotate(180deg)"},
+        ":has(> input:disabled) > span": {"color": "var(--pv-text-disabled)"},
         ':not(:focus-within):has(> input[aria-invalid="true"])': {"--bar-error": "100%"},
         ":focus-within": {
             "outline": "2px solid transparent",
@@ -86,6 +93,20 @@ _BOX: Final = htmx.style(
             "background-color": "var(--pv-bg)",
             "cursor": "not-allowed",
         },
+    },
+)
+# the box of a combobox holds its input and the chevron over the room its padding leaves, which
+# points up while the list is open. The input is a combobox only with the script: without it one
+# with ``custom`` is a text input which opens no list of ours, and shows no chevron
+_PICK: Final = htmx.style(
+    position="relative",
+    display="grid",
+    when={
+        " > span": {"display": "none"},
+        ":has(> [role=combobox]) > input": {"padding-inline-end": "2.25rem"},
+        ":has(> [role=combobox]) > span": {"display": "flex"},
+        ':has(> [aria-expanded="true"]) > span': {"transform": "translateY(-50%) rotate(180deg)"},
+        ":has(> input:disabled) > span": {"color": "var(--pv-text-disabled)"},
     },
 )
 # the text of a multi-select shares the line with its chips; the box shows the focus
@@ -106,24 +127,34 @@ _BARE_INPUT: Final = htmx.style(
     },
 )
 _CHIPS: Final = htmx.style(
-    display="flex", flex_wrap="wrap", gap="0.25rem", margin=0, padding=0, list_style="none"
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.25rem",
+    min_width=0,
+    margin=0,
+    padding=0,
+    list_style="none",
 )
+# a chip is as wide as the box at most and 1.5rem high: a longer text wraps, and the chip grows
 _CHIP: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     align_items="center",
     gap="0.25rem",
     box_sizing="border-box",
-    height="1.5rem",
+    min_height="1.5rem",
     max_width="100%",
-    padding="0 0.25rem 0 0.5rem",
+    padding="0.25rem 0.25rem 0.25rem 0.5rem",
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border_radius="var(--pv-radius-sm)",
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
+    when={
+        " > span": {"min-width": 0, "overflow-wrap": "anywhere"},
+    },
 )
 # the 24px hit area of the board, whose 0.75rem icon reaches the end of the chip: the margins take
-# the padding of the chip in
+# the padding of the chip in, on every side
 _CHIP_REMOVE: Final = htmx.style(
     display="inline-flex",
     align_items="center",
@@ -132,7 +163,7 @@ _CHIP_REMOVE: Final = htmx.style(
     min_width="24px",
     min_height="24px",
     padding=0,
-    margin="0 -0.25rem",
+    margin="-0.25rem",
     color="var(--pv-icon)",
     font="inherit",
     background="transparent",
@@ -197,6 +228,7 @@ _LISTBOX: Final = htmx.style(
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _BOX,
+    _PICK,
     _BARE_INPUT,
     _CHIPS,
     _CHIP,
@@ -356,6 +388,11 @@ def _listbox(control_id: str, kind: _Kind, /) -> Node:
     )
 
 
+def _chevron() -> Node:
+    # lets the pointer through to the box, which opens the list
+    return htmx.span(icon("chevron-down", size="small"), css=SELECT_CHEVRON)
+
+
 def _status() -> Node:
     # there from the start and empty: a live region added later is not announced reliably
     return htmx.div(role="status", data={COMBOBOX_PART: COMBOBOX_STATUS}, css=VISUALLY_HIDDEN)
@@ -403,10 +440,11 @@ def _widget(
                 css=_CHIPS,
             ),
             text,
+            _chevron(),
             css=[FIELD_INPUT, _BOX],
         )
         if multiple
-        else text,
+        else htmx.div(text, _chevron(), css=_PICK),
         _listbox(control_id, kind),
         _status(),
         chip,
@@ -563,21 +601,25 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
             error=error,
             validate_endpoint=validate_endpoint,
             children=(
-                htmx.input(
-                    id=control_id,
-                    name=name,
-                    type="text",
-                    value=None if chosen is None else chosen.value,
-                    autocomplete="off",
-                    placeholder=placeholder,
-                    disabled=disabled,
-                    list=f"{control_id}-options",
-                    aria_required=True if required else None,
-                    aria_describedby=described_by,
-                    aria_invalid=True if error else None,
-                    data={COMBOBOX_PART: COMBOBOX_INPUT, **label_data},
-                    css=FIELD_INPUT,
-                    **asking,
+                htmx.div(
+                    htmx.input(
+                        id=control_id,
+                        name=name,
+                        type="text",
+                        value=None if chosen is None else chosen.value,
+                        autocomplete="off",
+                        placeholder=placeholder,
+                        disabled=disabled,
+                        list=f"{control_id}-options",
+                        aria_required=True if required else None,
+                        aria_describedby=described_by,
+                        aria_invalid=True if error else None,
+                        data={COMBOBOX_PART: COMBOBOX_INPUT, **label_data},
+                        css=FIELD_INPUT,
+                        **asking,
+                    ),
+                    _chevron(),
+                    css=_PICK,
                 ),
                 htmx.datalist(
                     [htmx.option(option.label, value=option.value) for option in known],

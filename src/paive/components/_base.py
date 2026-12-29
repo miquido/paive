@@ -213,11 +213,9 @@ KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 NEUTRAL_EDGE: Final = "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)"
 
 
-def _readable_on(color: str, /) -> str:
-    # the tone colour drawn toward the page text: darker in light, lighter in dark - the text of the
-    # tinted looks (a badge, a message), 4.5:1 or more on the tint, the surface, the page and
-    # ``--pv-accent-soft`` in both schemes (the tests prove it)
-    return f"color-mix(in srgb, {color} 70%, var(--pv-text))"
+# the accent of a mark which is no text - a ticked box, a slider, the bar of a progress, the line
+# under a tab: the accent itself in the light scheme, the readable accent in the dark one
+MARK_ACCENT: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 
 
 class TonePaint(NamedTuple):
@@ -242,11 +240,14 @@ class ToneLook(NamedTuple):
 
 # the paint of each tone, whose ``text`` is the one readable text on a tint: the badge, the message,
 # the avatar pairs, the strings of JSON, the error summary and the subtle-danger button read it
-SUCCESS_PAINT: Final = TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", _readable_on("var(--pv-ok)"))
+SUCCESS_PAINT: Final = TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", "var(--pv-ok-soft-text)")
 WARNING_PAINT: Final = TonePaint(
-    "var(--pv-warn)", "var(--pv-warn-soft)", _readable_on("var(--pv-warn)")
+    "var(--pv-warn)",
+    "var(--pv-warn-soft)",
+    # drawn toward the page text: darker in light, lighter in dark
+    "color-mix(in srgb, var(--pv-warn) 70%, var(--pv-text))",
 )
-ERROR_PAINT: Final = TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", _readable_on("var(--pv-bad)"))
+ERROR_PAINT: Final = TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", "var(--pv-bad-soft-text)")
 TONES: Final[Mapping[Tone, ToneLook]] = {
     "info": ToneLook("status", None),
     "success": ToneLook("status", SUCCESS_PAINT),

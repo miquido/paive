@@ -475,7 +475,7 @@ class Element {
     this.attrs = { ...attrs };
     this.rect = { left: 0, right: 0, top: 0, bottom: 0, ...rect };
     [this.offsetWidth, this.offsetHeight] = size;
-    this.parent = parent;
+    this.parent = this.parentElement = parent;
     this.children = [];
     this.style = new Style();
     this.dataset = {};

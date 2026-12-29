@@ -380,7 +380,9 @@ def test_the_selects_of_filters_are_filter_buttons_applied_once_a_value_is_chose
     )
     assert "color:var(--pv-text-disabled)" in _rule(style, " select:disabled")
     for step in ("--filter-edge:", "--filter-edge-hover:", "--filter-on:", "--filter-on-hover:"):
-        assert f"{step}color-mix(in srgb, " in css, step
+        assert re.search(rf"{step}(?:light-dark\()?color-mix\(in srgb, ", css), step
+    # on the dark surface the edge of an applied filter is the readable accent itself, 3:1
+    assert "var(--pv-surface)), var(--pv-accent-fg));--filter-on-hover:" in css
 
 
 def test_an_error_summary_is_the_soft_ground_of_an_error_with_the_error_icon() -> None:
@@ -403,7 +405,7 @@ def test_the_text_of_an_error_summary_is_readable_on_its_ground(scheme: int) -> 
     colors = scheme_values(scheme)
     css = forms._ERROR_SUMMARY.css
     fill = re.search(r"background: ?(var\(--pv-bad-soft\))", css)
-    text = re.search(r"[{;]color: ?(color-mix\([^;}]*)", css)
+    text = re.search(r"[{;]color: ?(var\(--pv-bad-soft-text\))", css)
     assert fill is not None
     assert text is not None
     ground = resolved(fill.group(1), colors, colors["--pv-surface"])

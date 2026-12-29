@@ -53,7 +53,7 @@ def test_a_drop_zone_wraps_a_real_file_input() -> None:
     assert f'data-{DROP_ZONE}-not-sent="The files were not sent. Try again."' in html
     not_received = "The answer was not received. Check whether the files were saved."
     assert f'data-{DROP_ZONE}-not-received="{not_received}"' in html
-    assert "Drag files here or choose them" in html
+    assert "Drop files here or browse" in html
     # the prompt and the hint describe the input, and so does the error, which is always there
     assert 'aria-describedby="pv-docs-prompt pv-docs-hint pv-docs-error"' in html
     assert 'id="pv-docs-error"' in html
@@ -332,14 +332,14 @@ def test_the_zone_is_a_dashed_box_of_eight_rem_with_a_state_for_each_look() -> N
     assert ":focus-within" not in box.css
     # the root carries the drag, the box below it shows it
     dragging = _rule(zone._ROOT, f"[data-{DROP_ZONE_DRAGGING}] > div")
-    assert "border-color:var(--pv-accent-fg)" in dragging
+    assert "border-color:light-dark(var(--pv-accent), var(--pv-accent-fg))" in dragging
     # a light accent ground, a mix of the soft accent
     assert "background:color-mix(in srgb, var(--pv-accent-soft) 50%, var(--pv-surface))" in dragging
     disabled = _rule(box, ":has(input:disabled)")
     assert "border-color:var(--pv-border)" in disabled
     assert "color:var(--pv-text-disabled)" in disabled
     assert "background:var(--pv-surface)" in disabled
-    assert "color:var(--pv-text-disabled)" in _rule(box, ":has(input:disabled) label")
+    assert "color:var(--pv-text-disabled)" in _rule(zone._ROOT, ":has(input:disabled) > label")
 
 
 def test_a_zone_whose_files_are_sent_has_the_quiet_look_of_a_disabled_one() -> None:
@@ -350,7 +350,8 @@ def test_a_zone_whose_files_are_sent_has_the_quiet_look_of_a_disabled_one() -> N
     assert quiet in _rule(box, sending)
     # its prompt stays readable
     assert ";color:" not in f";{_rule(box, sending)}"
-    assert _rule(box, f"{sending} label") == _rule(box, ":has(input:disabled) label")
+    label = _rule(zone._ROOT, ":has(input:disabled) > label")
+    assert _rule(zone._ROOT, f"{sending} > label") == label
     # and so is its input, which is not disabled itself
     for part in ("", "::file-selector-button"):
         assert _rule(FILE_INPUT, f':is(:disabled, [aria-disabled="true"]){part}')
@@ -452,7 +453,7 @@ def test_the_bar_of_an_upload_is_filled_only_while_a_part_of_it_is_sent() -> Non
     fill = _rule(zone._BAR_FILL, "")
     assert f"width:calc(var({DROP_ZONE_SHARE}, 0) * 100%)" in fill
     # in the paint of the stripe, moved by a token, which less motion sets to 0s
-    assert "background:var(--pv-accent-fg)" in fill
+    assert "background:light-dark(var(--pv-accent), var(--pv-accent-fg))" in fill
     assert "transition:width var(--pv-duration) var(--pv-ease)" in fill
     forced = zone._BAR_FILL.css.replace(": ", ":").split("forced-colors")[1]
     assert "background:Highlight" in forced
@@ -468,7 +469,7 @@ def test_the_bar_of_an_upload_runs_a_stripe_which_runs_at_half_speed_for_less_mo
     # text: nothing forces the bar left to right
     assert "direction" not in bar
     stripe = zone._BAR_STRIPE.css.replace(": ", ":")
-    assert "background:var(--pv-accent-fg)" in stripe
+    assert "background:light-dark(var(--pv-accent), var(--pv-accent-fg))" in stripe
     assert "width:40%" in stripe.split("@media")[0]
     assert f"animation:{SLIDE} 1.2s" in stripe
     # it keeps moving for less motion, at half the speed: a stripe which stood still looks stuck

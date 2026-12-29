@@ -735,7 +735,7 @@ class Texts(State):
     pagination_status : str
         ``ui.pagination``: where the reader is - ``{number}`` and ``{count}``.
     drop_zone_prompt : str
-        ``ui.drop_zone``: the invitation above the input; not empty.
+        ``ui.drop_zone``: the invitation in the zone; not empty.
     drop_zone_remove_label : str
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
@@ -986,7 +986,7 @@ class Texts(State):
     pagination_status: Annotated[str, Verifier(_template("number", "count"))] = (
         "Page {number} of {count}"
     )
-    drop_zone_prompt: Annotated[str, Verifier(_filled)] = "Drag files here or choose them"
+    drop_zone_prompt: Annotated[str, Verifier(_filled)] = "Drop files here or browse"
     drop_zone_remove_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "Remove {name}"
     )

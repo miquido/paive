@@ -4,6 +4,7 @@ from collections.abc import Sequence
 import pytest
 from haiway import ValidationError, ctx
 
+from paive._hooks import SCROLL_CUE
 from paive.components import (
     LOAD_MORE,
     SHOW,
@@ -17,7 +18,7 @@ from paive.components import (
     Target,
     ui,
 )
-from paive.components._base import NEUTRAL_EDGE
+from paive.components._base import MARK_ACCENT, NEUTRAL_EDGE
 from paive.components._buttons import _BUTTON_BLOCK, _BUTTON_VARIANTS
 from paive.components._layout import button_group, scroll_area
 from paive.components._navigation import breadcrumbs, load_more, tabs
@@ -484,7 +485,7 @@ def test_a_tab_has_its_indicator_states_and_the_ring_inside() -> None:
     assert (f":hover{{color:var(--pv-text);border-bottom-color:{NEUTRAL_EDGE}}}") in sheet
     assert ":active{border-bottom-color:var(--pv-border-strong)}" in sheet
     assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
-    selected = "{color:var(--pv-text);border-bottom-color:var(--pv-accent-fg);font-weight:500}"
+    selected = f"{{color:var(--pv-text);border-bottom-color:{MARK_ACCENT};font-weight:500}}"
     assert f'[aria-selected="true"]{selected}' in sheet
     assert f'[aria-current="true"]{selected}' in sheet
     assert sheet.index(":active{") < sheet.index('[aria-selected="true"]')
@@ -746,3 +747,14 @@ def test_a_tab_has_the_style_of_its_size_and_size_is_a_keyword() -> None:
         ui.tabs(*_items(), "x", "sec", None, None, "small")  # pyright: ignore[reportCallIssue]
     with pytest.raises(MarkupError):
         tabs(*_items(), label="x", id="sec", size="large")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_list_of_tabs_stays_on_one_line_and_scrolls() -> None:
+    lists = (
+        ui.tabs(*_items(), label="Order", id="order"),
+        ui.nav_tabs(NavTab(label="One", endpoint="/one"), target=Target(id="panel"), label="Order"),
+    )
+    for written in lists:
+        assert f"data-{SCROLL_CUE}" in render(written)
+    css = STYLES.stylesheet()
+    assert re.search(r"\{[^}]*overflow-x:auto;[^}]*scroll-padding-inline:1\.5rem", css)

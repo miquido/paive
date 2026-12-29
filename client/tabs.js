@@ -6,10 +6,40 @@
 // focusable - then it is the one thing the keyboard can reach in it; with a focusable element in
 // it the panel gives the stop up (the pattern's advice), as the first Tab from the tab goes into
 // the content. Decided once the page is parsed and after a swap which brings content into a panel.
-import { FOCUSABLE, moved } from "./dom.js";
+// A list of tabs, of nav_tabs too, scrolls sideways where they do not fit: its chosen tab is brought
+// into view when the list appears and when another one is chosen - only then, so a list the reader
+// scrolled stays where it is.
+import { FOCUSABLE, moved, onContent } from "./dom.js";
 import { SHOW, TABS } from "./hooks.js";
 
 const LIST = `[data-${TABS}]`;
+const CHOSEN = "[role=tablist] > [aria-selected=true], nav > button[aria-current=true]";
+
+// the tab each list was last scrolled to
+const revealed = new WeakMap();
+
+// the list alone is scrolled: "scrollIntoView" would move the page to a list out of the screen
+const reveal = (tab) => {
+  const list = tab.parentElement;
+  if (revealed.get(list) === tab || list.clientWidth === 0) {
+    return;
+  }
+  revealed.set(list, tab);
+  const room = Number.parseFloat(getComputedStyle(list).scrollPaddingInlineStart);
+  const shown = list.getBoundingClientRect();
+  const { left, right } = tab.getBoundingClientRect();
+  if (left < shown.left + room) {
+    list.scrollLeft += left - shown.left - room;
+  } else if (right > shown.right - room) {
+    list.scrollLeft += right - shown.right + room;
+  }
+};
+
+const revealAll = () => {
+  for (const tab of document.querySelectorAll(CHOSEN)) {
+    reveal(tab);
+  }
+};
 
 const syncPanel = (panel) => {
   if (panel.querySelector(FOCUSABLE)) {
@@ -62,6 +92,7 @@ const selectTab = (tab, focus) => {
   if (focus) {
     tab.focus();
   }
+  reveal(tab);
   if (!wasSelected) {
     shown?.dispatchEvent(new CustomEvent(SHOW, { bubbles: true }));
   }
@@ -105,6 +136,7 @@ const install = () => {
   document.addEventListener("click", onClick);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("htmx:after:settle", onSettle);
+  onContent(revealAll);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", syncPanels);
   } else {
