@@ -789,7 +789,7 @@ def requested(action: Action, /) -> Requested:
     resolved: Resolved = resolve(action.endpoint)
     methods: Sequence[str] | None = resolved.methods
     if action.method is not None:
-        checked_method(resolved, action.method)
+        checked_method(action.endpoint, resolved, action.method)
         return Requested(address=resolved.address, method=action.method)
 
     if methods is None:

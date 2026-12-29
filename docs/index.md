@@ -43,15 +43,27 @@ example `pip install uvicorn`.
 
 ## A Page
 
-A page route and a fragment route, served as one application with the shared assets:
+A page and a fragment, served as one application with the shared assets:
 
 ```python
 from haiway.starlette import ServerContext
-from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import Route
 
-from paive import Action, Branding, Child, LightDark, Node, application, page, ui, update, view
+from paive import (
+    Action,
+    Branding,
+    Child,
+    LightDark,
+    Node,
+    application,
+    declared,
+    fragment,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
 
 
 @view
@@ -59,7 +71,8 @@ def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 
 
-async def home(request: Request) -> Response:
+@screen("/")
+async def home() -> Response:
     return page(
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
@@ -70,7 +83,8 @@ async def home(request: Request) -> Response:
     )
 
 
-async def greet(request: Request) -> Response:
+@fragment("/greet")
+async def greet() -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
@@ -86,7 +100,7 @@ BRANDING = Branding(
     }
 )
 
-app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))
+app = application(ServerContext(BRANDING), routes=declared(home, greet))
 ```
 
 Save it as `app.py` and run it with an ASGI server:
@@ -111,10 +125,12 @@ uvicorn app:app
     `/greet` returns replaces the `section` of the page, and the button, which asked, is left as it
     is. Application code writes no element id and no swap; see
     [Answering with `update`](frontend.md#answering-with-update)
-- `paive.application` also wires `routing()`, which lets a route handler stand for its address:
-    `Action(endpoint=greet)` resolves the address of `Route("/greet", greet)` from the request,
-    under any mount point, and infers the method when the route takes exactly one. It adds as well
-    the [cross-origin protection](frontend.md#cross-origin-protection) of requests which change
+- `@screen` declares a page and `@fragment` what a page asks for, each with its path; `@action`
+    declares a change, such as a form which is saved. `declared` makes their routes, and a handler
+    stands for its address: `Action(endpoint=greet)` asks for `/greet`, under any mount point. See
+    [Screens](screens.md); a plain Starlette `Route` works beside them
+- `paive.application` wires what this needs (`routing()`), and adds the
+    [cross-origin protection](frontend.md#cross-origin-protection) of requests which change
     something and the [error pages and toasts](frontend.md#error-pages-and-toasts); it is Haiway's
     application with these added, see [Application](frontend.md#application)
 - `page(title, *content)` answers with a whole page: the head, a `main` holding the content, then a
@@ -134,6 +150,7 @@ recorded in the [changelog](changelog.md).
     element tables are generated and how it is tested
 - [Components](components.md): the `ui` namespace by area, with what each component does for
     accessibility, what the application supplies and the endpoint contracts
+- [Screens](screens.md): declaring pages, fragments and actions with their typed addresses and forms
 - [Pages, Serving and Styling](frontend.md): `Branding` and design tokens, styles in code, the hooks
     of the client script, page helpers, serving, the [application](frontend.md#application) with its
     [cross-origin protection](frontend.md#cross-origin-protection) and

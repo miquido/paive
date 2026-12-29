@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import wraps
 from http import HTTPStatus
 from types import MappingProxyType, MethodType
-from typing import Any, Final, Self, final, override
+from typing import Any, ClassVar, Final, Self, final, override
 from urllib.parse import parse_qsl, quote, urlencode
 from weakref import WeakKeyDictionary
 
@@ -70,8 +70,14 @@ class DeclaredHandler[**P, **C = P]:
     does: a form too.
     """
 
+    # what the messages call it: a screen, a fragment or an action
+    _kind: ClassVar[str]
+
     # what the library reads of the function (internal), and the lowercase method it answers
     parameters: Parameters
+
+    def __repr__(self) -> str:
+        return f"<{self._kind} {self.parameters.name}>"
 
     @property
     def method(self) -> str:
@@ -134,6 +140,8 @@ class ScreenHandler[**P](DeclaredHandler[P, P]):
     An address wherever paive takes one: itself when every parameter has a default, else
     ``handler.at(...)``. Called, it calls its function.
     """
+
+    _kind: ClassVar[str] = "screen"
 
     # what the library reads of the declaration (internal)
     parent: ParentScreen | None
@@ -707,14 +715,23 @@ def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /)
         segments[name] = quote(text, safe="/" if isinstance(convertor, PathConvertor) else "")
 
     # a declared handler is refused by ``resolve``, which says how its address is written
-    if not isinstance(handler, DeclaredHandler) and leads_elsewhere(
-        _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
-    ):
-        raise MarkupError(
-            f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) of the route "
-            f"{route.path!r}: a browser reads a host after a leading '//' and resolves the "
-            "segments '.' and '..', so the address would lead elsewhere"
-        )
+    if not isinstance(handler, DeclaredHandler):
+        path: str = _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
+        refused: str | None = None
+        if leads_elsewhere(path):
+            refused = (
+                "a browser reads a host after a leading '//' and resolves the segments '.' and "
+                "'..', so the address would lead elsewhere"
+            )
+
+        elif (read := route.path_regex.match(path)) is None or read.groupdict() != texts:
+            refused = "the route reads other values from the address, as it cannot tell them apart"
+
+        if refused is not None:
+            raise MarkupError(
+                f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) of the "
+                f"route {route.path!r}: {refused}"
+            )
 
     return _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format)
 
@@ -1000,14 +1017,33 @@ def parent_screen() -> Endpoint:
         raise HTTPException(status_code=404) from exc
 
 
-def checked_method(resolved: Resolved, method: str, /) -> None:
-    """Refuse a ``method`` which the route of ``resolved`` is known not to take (internal)."""
+def checked_method(target: Handler | Endpoint, resolved: Resolved, method: str, /) -> None:
+    """Refuse a ``method`` which the route ``target`` resolved to does not take (internal)."""
     methods: Sequence[str] | None = resolved.methods
-    if methods is not None and method not in methods:
-        raise MarkupError(
-            f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
-            f"not {method!r}"
-        )
+    if methods is None or method in methods:
+        return
+
+    refused: str = (
+        f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, not {method!r}"
+    )
+    match _handler_of(target):
+        case DeclaredHandler(method="get") as handler:
+            raise MarkupError(
+                f"{refused}: {handler!r} only shows something, a change is declared with @action"
+            )
+
+        case DeclaredHandler() as handler:
+            raise MarkupError(
+                f"{refused}: {handler!r} is a change, sent by a button or a form with the method "
+                "it declares, Action(endpoint=...)"
+            )
+
+        case _:
+            raise MarkupError(refused)
+
+
+def _handler_of(target: Handler | Endpoint, /) -> Handler:
+    return target.handler if isinstance(target, Endpoint) else target
 
 
 def address_for(target: Address, method: str, /) -> str:
@@ -1026,7 +1062,7 @@ def address_for(target: Address, method: str, /) -> str:
         return target
 
     resolved: Resolved = resolve(target)
-    checked_method(resolved, method)
+    checked_method(target, resolved, method)
     return resolved.address
 
 
@@ -1049,19 +1085,33 @@ def page_address(target: Handler | Endpoint, /) -> str:
     """The address of the page of ``target``, which the browser goes to with a ``GET`` (internal).
 
     The address of ``update(navigate=handler)``: as ``address``, and a route known to take no
-    ``GET`` is refused, naming the handler - the browser would be answered ``405``.
+    ``GET`` is refused, naming the handler - the browser would be answered ``405`` -, and so is a
+    declared fragment or action, whatever its route takes.
 
     Raises
     ------
     MarkupError
-        As ``address`` does, or when the route takes no ``GET``.
+        As ``address`` does, when the route takes no ``GET``, or for a declared handler which is no
+        screen.
     """
+    handler: Handler = _handler_of(target)
+    if isinstance(handler, DeclaredHandler) and not isinstance(handler, ScreenHandler):
+        raise MarkupError(
+            f"{handler!r} is no page to navigate to: give the screen which "
+            + (
+                "shows it, place its content with update(view(...)), or save the file it sends "
+                "with navigate=Download(endpoint=...)"
+                if handler.method == "get"
+                else "shows what changed; the action itself is sent by a button or a form, "
+                "Action(endpoint=...)"
+            )
+        )
+
     resolved: Resolved = resolve(target)
     try:
-        checked_method(resolved, "get")
+        checked_method(target, resolved, "get")
 
     except MarkupError as exc:
-        handler: Handler = target.handler if isinstance(target, Endpoint) else target
         raise MarkupError(f"{_name_of(handler)} is no page to navigate to: {exc}") from exc
 
     return resolved.address

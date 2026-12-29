@@ -572,15 +572,15 @@ async def overview(request: Request) -> Response:
     required
 - `update(navigate=handler)` and `update(navigate=Endpoint(...))` take the browser to the page of
     that route, resolved when `update` is called; a route known to take no `GET` is a `MarkupError`
-    naming the handler
+    naming the handler, and so is a declared `fragment` or `action`, which is no page
 - `address(target)` returns the address as text, for the places which stay text: `Redirect`,
     `Location`, `PushUrl`, `ReplaceUrl` and the raw attributes of `htmx.*` elements, see
     [the lower level](#lower-level-markup-and-answers-placed-by-hand). It returns a text as it is
 - The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared as text with the
     `href`s after both are resolved, so a handler matches the same handler or the root-absolute
     address it resolves to (with mount and root path) - never a relative text address, which the
-    error says when it may be the cause. On a page of a [declared screen](#declared-handlers) the
-    current item is found without it
+    error says when it may be the cause. On a page of a
+    [declared screen](screens.md#the-screen-above) the current item is found without it
 - A link (`href`), `ui.filters`, `ui.pagination`, `NavTab` and `LazyTab` request with `GET`: a
     handler whose route is known not to take it is refused when rendered. A handler is resolved
     while a request is served, so the `ui` functions are called inside the handler
@@ -589,13 +589,13 @@ async def overview(request: Request) -> Response:
     `f"{mount_base(request)}logo.svg"`, as in [Icon and logo](#icon-and-logo)
 
 Some routes are not addresses, and `address` and the components raise a `MarkupError` which names
-why: a handler without a route; a handler wrapped when it was routed
-(`Route("/x", guard(handler))`); `static_route`, which is a text address; a route below a `Mount`
-with path parameters (`Mount("/{tenant}")`) or a `Host`; a handler with several matching routes. A
-path parameter named `query`, `handler` or `params` cannot be given to an `Endpoint`: rename it.
-Without `routing()` in the application, or outside a request, a handler as an address raises a
-`MarkupError` which says so. A handler routed as a bound method (`Route("/x", obj.handle)`) is found
-as well.
+why: a handler without a route; values the route would read otherwise (`kind="tar.gz"` of
+`/{name}.{kind}`); a handler wrapped when it was routed (`Route("/x", guard(handler))`);
+`static_route`, which is a text address; a route below a `Mount` with path parameters
+(`Mount("/{tenant}")`) or a `Host`; a handler with several matching routes. A path parameter named
+`query`, `handler` or `params` cannot be given to an `Endpoint`: rename it. Without `routing()` in
+the application, or outside a request, a handler as an address raises a `MarkupError` which says so.
+A handler routed as a bound method (`Route("/x", obj.handle)`) is found as well.
 
 An address as text still works, and then the rules of the URL apply. A relative address
 (`hx_get="items"`, `href="items"`) resolves against the URL of the page, so it points at the same
@@ -614,202 +614,10 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
 
 ### Declared handlers
 
-A handler can declare its own address instead of being listed in a `Route`. `@screen` is a page,
-`@fragment` anything else a page asks for with `GET` - a part of it, a live stream, a file - and
-`@action` a change, sent with `POST` or the `method` given (`"put"`, `"patch"`, `"delete"`). The
-parameters of the function are the address, and `handler.at(...)` writes it, checked by the type
-checker:
-
-```python
-from collections.abc import Sequence
-from typing import Annotated, Literal
-
-from haiway import State
-from haiway.starlette import ServerContext
-from starlette.responses import Response
-
-from paive import Action, Bounds, action, application, declared, page, screen, ui, update
-
-
-class Query(State):
-    q: str = ""
-    page: Annotated[int, Bounds(min=1)] = 1
-    tags: Sequence[str] = ()
-
-
-@screen("/")
-async def tasks(query: Query) -> Response:  # /?q=release&page=2
-    return page("Tasks", ui.link("History", href=task_page.at(task_id=7, tab="history")))
-
-
-@screen("/tasks/{task_id}")
-async def task_page(task_id: int, *, tab: Literal["details", "history"] = "details") -> Response:
-    return page("Task", ui.button("Delete", Action(endpoint=delete_task.at(task_id=task_id))))
-
-
-@action("/tasks/{task_id}", method="delete")
-async def delete_task(task_id: int) -> Response:
-    return update(navigate=tasks)
-
-
-app = application(ServerContext(), routes=declared(tasks, task_page, delete_task))
-```
-
-- `declared` takes modules too: `declared(pages, actions)` serves every handler defined in them, not
-    one they import, nor one made by a factory of another module: give that one by its name. It
-    returns routes, for `routes=` or a `Mount`, and plain `Route`s can stand beside them. The
-    narrower of two paths which match is tried first (`/tasks/new` before `/tasks/{task_id}`); two
-    handlers of one method at one path are refused, and so is a declared handler given to a `Route`
-- A parameter which the path names is written `{name}`, its type being the annotation (`{name:path}`
-    for a `str` with `/`: what the client sent, `..` included, not a safe path of a file), and has
-    no default. Any other is read from the query: without a default it is required, and `X | None`
-    needs `= None`. The types and the rules are those of `bind_form`: a blank text is absent, a
-    sequence is a repeated key, `Length` and `Bounds` apply, and a `bool` is `True` when it is in
-    the query and `False` when not, whatever its default. A parameter which is a `State` is the
-    query read as a form, for a filter form or a list with many settings. A `Sensitive` one is
-    refused
-- A value which does not fit is answered `404`, as a page or a toast; other keys of the query are
-    ignored
-- `handler.at(...)` is an `Endpoint`, which leaves out what equals its default. Its address is read
-    back as the values given, or is refused with a `MarkupError`: an address holds no blank text, no
-    empty list where the default has items, no `datetime` without a time zone (one with a zone is
-    written in UTC), so validate the text of a user first. An `Endpoint` of a declared handler
-    written by hand is refused when the handler would not read it. The handler itself is an address
-    when nothing has to be given
-- The function is given no request: `current_request()` is the one being served. In a test call the
-    handler as the function it is, `await task_page(task_id=7)`
-
-A screen can name the screen it is below, `parent=`. From it the navigation of the application marks
-the right item, and a link leads back:
-
-```python
-from haiway.starlette import ServerContext
-from starlette.responses import Response
-
-from paive import Node, application, declared, page, screen, ui
-from paive.components import NavItem
-
-
-def shell(title: str, *content: Node, leading: Node = None) -> Response:
-    main = ui.nav_list(  # no current=: the screen being served tells it
-        NavItem(label="Projects", href=projects),
-        NavItem(label="Reports", href=reports),
-        label="Main",
-    )
-    return page(title, main, ui.header_bar(title, leading=leading), *content)
-
-
-@screen("/")
-async def projects() -> Response:
-    return shell("Projects", ui.link("Project 7", href=project.at(project_id=7)))
-
-
-@screen("/reports")
-async def reports() -> Response:
-    return shell("Reports")
-
-
-@screen("/projects/{project_id}", parent=projects)
-async def project(project_id: int) -> Response:  # "Projects" is marked
-    return shell("Project", leading=ui.back_link())
-
-
-@screen("/projects/{project_id}/tasks/{task_id}", parent=project)
-async def project_task(project_id: int, task_id: int) -> Response:  # back to the project
-    return shell("Task", leading=ui.back_link("Project"))
-
-
-app = application(
-    ServerContext(), routes=declared(projects, reports, project, project_task)
-)
-```
-
-- `ui.nav_list` and `ui.nav_tabs` without `current=` mark the item whose path is that of the screen
-    being served, with its path parameters; else the item of its nearest ancestor. Of more items
-    with that path the one with the same query is marked, or none. A `current=` which is given wins.
-    Nothing is marked by itself while a fragment, an action or a handler of a `Route` answers
-- A parameter the address of the parent cannot do without is a parameter of the child too: of the
-    same name and type, with the same limits, and in the path of the child when it is in the path of
-    the parent. Else the declaration is a `TypeError`. The other parameters of the parent have their
-    defaults
-- A request made by hand may have a value which no address of the parent holds, such as `..` in the
-    path: `ui.back_link()` answers it `404`
-- `ui.back_link()` without a parent to lead to is a `MarkupError`; `ui.back_link(href=...)` leads
-    anywhere, from any handler
-
-An action which is sent a form takes it as its first parameter, a `Submitted` of the `State` it is
-read as, and says with `limit` how many bytes it reads:
-
-```python
-from collections.abc import Mapping, Sequence
-
-from haiway import State
-from haiway.starlette import ServerContext
-from starlette.responses import Response
-
-from paive import (
-    FormErrors,
-    Node,
-    Submitted,
-    action,
-    application,
-    declared,
-    page,
-    screen,
-    ui,
-    update,
-    view,
-)
-
-
-class TaskForm(State):
-    title: str
-
-
-@view
-def task_form(task_id: int, values: Mapping[str, Sequence[str]], error: str | None) -> Node:
-    return ui.form(
-        ui.field("Title", name="title", value=" ".join(values.get("title", ())), error=error),
-        ui.button("Save"),
-        endpoint=save_task.at(task_id=task_id),
-        method="put",
-    )
-
-
-@screen("/")
-async def first_task() -> Response:
-    return page("Task", task_form(1, {}, None))
-
-
-@action("/tasks/{task_id}", method="put", limit=65_536, messages={"title": "Enter a title"})
-async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
-    match submitted.result:
-        case FormErrors() as errors:
-            form = task_form(task_id, submitted.values, errors.fields.get("title"))
-            return update(form, status_code=422)
-
-        case task:
-            return update(ui.toast(f"{task.title} saved", tone="success"))
-
-
-app = application(ServerContext(), routes=declared(first_task, save_task))
-```
-
-- `submitted.result` is what `bind_form` made of the form: the `State`, or the `FormErrors` which
-    the handler answers itself, with `422`. `submitted.values` are the texts as sent, to write the
-    form again, and `submitted.files` the files of a `multipart/form-data` form by the name of their
-    field. `strip` and `messages` of `bind_form` are given to `action`; `messages` may be a function
-    without arguments, called for each form, for messages in the language of the request:
-    `messages=lambda: {"title": ctx.state(AppTexts).title_missing}`
-- `limit` is required with a `Submitted` and refused without one. A body above it is answered `413`
-    and one which is no form `400`, as a page or a toast, before the handler is called; a bad
-    address is a `404` before the body is read
-- `save_task.at(...)` leaves the form out, and a call takes it first:
-    `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`
-- The body is read once: `current_request()` still has the headers, but no body. An action without a
-    `Submitted` reads none, and may read it itself with the readers of `paive.serving`
-- An action with the method `"delete"` takes no `Submitted`: htmx sends the fields of a `DELETE` in
-    the query, so read them as parameters, or as one which is a `State`
+A handler can declare its own address instead of being listed in a `Route`: `@screen` makes it a
+page, `@fragment` anything else a page asks for, `@action` a change. Its typed parameters are the
+address, `handler.at(...)` writes it, and `declared(...)` makes the routes, which stand beside plain
+ones. This is how to write the handlers of an application, see [Screens](screens.md).
 
 ## Pages
 

@@ -586,6 +586,13 @@ async def _unreadable(submitted: Submitted[Unreadable]) -> Response:
     return Response()
 
 
+type _Form[F: State] = Submitted[F]
+
+
+async def _aliased(submitted: _Form[Order]) -> Response:
+    return Response()
+
+
 async def _optional(submitted: Submitted[Order] | None) -> Response:
     return Response()
 
@@ -598,6 +605,7 @@ LIMITED: Mapping[str, Any] = {"limit": LIMIT}
     [
         ("/x", _none, LIMITED, "_none takes no Submitted, the form which limit= is for"),
         ("/x", _optional, LIMITED, "_optional takes no Submitted"),
+        ("/x", _aliased, LIMITED, r"_aliased takes no Submitted.* an alias which has no param"),
         ("/x", _one, {}, r"_one\.submitted is a Submitted.*limit="),
         ("/x", _second, LIMITED, "_second takes a Submitted otherwise than once"),
         ("/x", _twice, LIMITED, "_twice takes a Submitted otherwise than once"),

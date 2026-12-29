@@ -773,6 +773,31 @@ async def test_an_address_a_browser_takes_elsewhere_is_refused(
 
 
 @pytest.mark.asyncio
+async def test_values_the_route_splits_otherwise_are_refused(serve: Serve) -> None:
+    async def written(request: Request) -> Response:
+        name, kind = request.query_params["name"], request.query_params["kind"]
+        try:
+            return PlainTextResponse(address(Endpoint(echoed, name=name, kind=kind)))
+
+        except MarkupError as exc:
+            return PlainTextResponse(f"refused {exc}")
+
+    async def echoed(request: Request) -> Response:
+        return PlainTextResponse("{name} {kind}".format_map(request.path_params))
+
+    app = await serve((Route("/written", written), Route("/files/{name}.{kind}", echoed)))
+    for name, kind in (("a", "txt"), ("a.b", "txt")):
+        text = (await call(app, "GET", f"/written?name={name}&kind={kind}"))[2].decode()
+        assert text == f"/files/{name}.{kind}"
+        assert (await call(app, "GET", text))[2].decode() == f"{name} {kind}"
+
+    # read as ``a.tar`` and ``gz``
+    text = (await call(app, "GET", "/written?name=a&kind=tar.gz"))[2].decode()
+    assert text.startswith("refused")
+    assert "the route reads other values" in text
+
+
+@pytest.mark.asyncio
 async def test_an_address_below_a_mount_is_refused_as_well(serve: Serve) -> None:
     async def written(request: Request) -> Response:
         return PlainTextResponse(address(Endpoint(files, rest="../../admin")))

@@ -28,7 +28,10 @@
     form (for the language of the request). `limit`, the most bytes of the body, is required with
     it; a larger body is a `413`, one which is no form a `400`. It is refused with
     `method="delete"`, whose fields htmx sends in the query.
-- `Handler`, and so `Address`, includes the declared handlers.
+- The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
+    handlers. The quick start is written with them.
+- `Handler`, and so `Address`, includes the declared handlers. `update(navigate=)` takes a declared
+    screen, and refuses a fragment or an action.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
@@ -94,6 +97,8 @@
 - An `Endpoint` whose path parameters make a path which a browser takes elsewhere is refused: one
     which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to another
     site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
+- So is one whose values the route splits otherwise (`kind="tar.gz"` of `/{name}.{kind}`), which led
+    to another page of the application or to none.
 - A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.
