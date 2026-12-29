@@ -4,15 +4,18 @@ import { HTTP, scan, TASK_PAGE, TITLE, uniqueTitle } from "./fixtures.mjs";
 import {
   advance,
   atLeast,
+  atRest,
   cancelOf,
   contrastOf,
   drawnOf,
+  drop,
   holdFiles,
   measureOf,
   NOTHING,
   STAGE,
   test,
   traceOf,
+  upload,
   watch,
   ZONE,
 } from "./uploads.mjs";
@@ -66,20 +69,6 @@ const holdTheForm = async (page) => {
   });
   return { release: () => held.resolve(), sent: sent.promise };
 };
-
-// a drop of files made in the page, as a browser makes it when they come from the desktop
-const drop = (zone, files) =>
-  zone.evaluate((element, given) => {
-    const transfer = new DataTransfer();
-    for (const { name, text, type } of given) {
-      transfer.items.add(new File([text], name, { type }));
-    }
-    for (const kind of ["dragenter", "dragover", "drop"]) {
-      element.dispatchEvent(
-        new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }),
-      );
-    }
-  }, files);
 
 const names = (input) =>
   input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
@@ -715,25 +704,6 @@ const FULL = 100;
 const NEAR = 1; // px: a rounded place on the page
 const READABLE = 3; // the least contrast of a mark
 const REFUSED_STATUS = 999; // a Response takes 200 to 599
-
-// the page of a new task with files held, large ones unless a size is given, and sent; the upload of
-// large ones stands still at its start
-const upload = async (page, uploads, { names: given = ["large.txt"], prepare, size } = {}) => {
-  await page.goto(`${uploads.origin}/tasks/new`);
-  const zone = page.locator(ZONE);
-  await holdFiles(zone, given, size);
-  await prepare?.(zone);
-  await watch(zone);
-  await page.getByRole("button", { name: "Save" }).click();
-  return { list: page.locator("#pv-attachments-files"), sent: await uploads.next(), zone };
-};
-
-const atRest = async (zone, name = "large.txt") => {
-  await expect(zone).not.toHaveAttribute(STAGE);
-  await expect(zone.getByRole("progressbar")).toHaveCount(0);
-  await expect(zone.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
-  await expect(zone.getByRole("button", { name: `Cancel upload ${name}` })).toBeHidden();
-};
 
 test("the bars of the files show how much of the request was sent, then that it is processed", async ({
   page,

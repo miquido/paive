@@ -133,18 +133,57 @@ const contrastOf = async (zone) => {
 
 const cancelOf = (zone) => zone.locator(`[data-${DROP_ZONE_PART}="cancel"]`).first();
 
+/**
+ * The page of a new task with files held, large ones unless a size is given, and sent; the upload of
+ * large ones stands still at its start.
+ */
+const upload = async (page, uploads, { names: given = ["large.txt"], prepare, size } = {}) => {
+  await page.goto(`${uploads.origin}/tasks/new`);
+  const zone = page.locator(ZONE);
+  await holdFiles(zone, given, size);
+  await prepare?.(zone);
+  await watch(zone);
+  await page.getByRole("button", { name: "Save" }).click();
+  return { list: page.locator("#pv-attachments-files"), sent: await uploads.next(), zone };
+};
+
+/** Expects the files of a zone listed as before their upload. */
+const atRest = async (zone, name = "large.txt") => {
+  await expect(zone).not.toHaveAttribute(STAGE);
+  await expect(zone.getByRole("progressbar")).toHaveCount(0);
+  await expect(zone.getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  await expect(zone.getByRole("button", { name: `Cancel upload ${name}` })).toBeHidden();
+};
+
+/** A drop of files made in the page, as a browser makes it when they come from the desktop. */
+const drop = (zone, files) =>
+  zone.evaluate((element, given) => {
+    const transfer = new DataTransfer();
+    for (const { name, text, type } of given) {
+      transfer.items.add(new File([text], name, { type }));
+    }
+    for (const kind of ["dragenter", "dragover", "drop"]) {
+      element.dispatchEvent(
+        new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }),
+      );
+    }
+  }, files);
+
 export {
   advance,
   atLeast,
+  atRest,
   cancelOf,
   contrastOf,
   drawnOf,
+  drop,
   holdFiles,
   measureOf,
   NOTHING,
   STAGE,
   test,
   traceOf,
+  upload,
   watch,
   ZONE,
 };

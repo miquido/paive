@@ -754,6 +754,12 @@ class Texts(State):
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
         number and a unit, in the language of the page) and beyond the number of files it takes
         (``{limit}``).
+    drop_zone_busy : str
+        ``ui.drop_zone``: its error after an attempt to add a file while the form is sent with the
+        files it holds, until that ends; not empty.
+    drop_zone_not_sent : str
+        ``ui.drop_zone``: its error after a request with its files which got no answer at all; not
+        empty.
     graph_links_label : str
         ``ui.graph``: the name of the list of links which leave a node; not empty.
     graph_link_text, graph_link_labelled_text : str
@@ -992,6 +998,10 @@ class Texts(State):
     drop_zone_too_many: Annotated[str, Verifier(_filled_client_template("limit"))] = (
         "Too many files - the limit is {limit}."
     )
+    drop_zone_busy: Annotated[str, Verifier(_filled)] = (
+        "Files can be added once the upload has ended."
+    )
+    drop_zone_not_sent: Annotated[str, Verifier(_filled)] = "The files were not sent. Try again."
     graph_links_label: Annotated[str, Verifier(_filled)] = "Links"
     graph_link_text: Annotated[str, Verifier(_filled_template("end", required={"end"}))] = (
         "Leads to {end}"

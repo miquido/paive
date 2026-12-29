@@ -2045,6 +2045,22 @@ ui.form(
     `progressbar`, whose value moves in steps of ten percent and is not read out by itself. When the
     request ends with the form in place - cancelled, or answered without replacing it - the files
     are listed as before, still held
+- Meanwhile the zone takes no other file, by the dialog or by a drop, and removes none: it has the
+    look of a disabled zone, and an attempt is told in the error
+    (`Files can be added once the upload has ended.`) until the upload ends. The input is
+    `aria-disabled`, not `disabled`: it keeps the focus and its files, which another request of the
+    form still carries
+- A request with the files which ends without an answer - the connection failed, its time ran out,
+    the browser stopped it - is told in the error (`The files were not sent. Try again.`) until the
+    files are sent again or changed. One which was cancelled, replaced by a newer one (`hx-sync`) or
+    answered with any status is not
+- The limit of time of htmx (`timeout` of `hx_config`, else `defaultTimeout`, 60 seconds) starts
+    again whenever more of such a request was sent, and a last time once all of it was: a large file
+    gets through however long it takes, while a connection which stands still and a server which
+    does not answer end it. `0` is no limit. Files sent again after a redirect (`307`, `308`) may
+    have only the limit which began once they were all sent the first time: a browser may not tell
+    of the second. A request which stays with `fetch` (below) has the one limit, from its start to
+    its answer: raise `timeout` where it carries large files
 - Such a request is sent by an `XMLHttpRequest`, as `fetch` does not tell how much was sent: a
     `window.fetch` which the application replaced does not see it. A request to which a listener
     gave a `fetch` of its own (`ctx.fetch`), or with an option in `hx_config` which only `fetch` has
@@ -2063,8 +2079,10 @@ ui.form(
     being sent is `drop_zone_uploading`, once all was sent `drop_zone_processing`, and its bar is
     named by `drop_zone_progress_label` (`Upload of {name}`), likewise. The messages of a refused
     file are `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
-    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. `None` is the
-    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. A file added
+    during an upload is told by `drop_zone_busy`, an upload without an answer by
+    `drop_zone_not_sent`. `None` is the field of `Texts`, a given text wins. The wrapper has the
+    hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and
@@ -2737,9 +2755,10 @@ async def send(request: Request) -> Response:
     `drop_zone_processing` (`Processing`) until the answer comes, as the files of a
     [`drop_zone`](#forms-and-validation), and the composer takes no other file meanwhile. The button
     of such a chip (`drop_zone_cancel_label`, `Cancel upload {name}`) cancels the whole message: the
-    request is aborted and its text and files are back in the composer. The chips go when the answer
-    comes (`2xx`, or the stream opens) and are files held again when the send fails (an answer which
-    is not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a
+    request is aborted and its text and files are back in the composer. The limit of time of such a
+    message starts again as it is sent, as that of a `drop_zone`. The chips go when the answer comes
+    (`2xx`, or the stream opens) and are files held again when the send fails (an answer which is
+    not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a
     composer which holds none meanwhile
 - A file the script refuses is a chip with a red edge, its name and one word of its cause
     (`chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many` of `Texts`:
