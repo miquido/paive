@@ -3,13 +3,14 @@ from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import Enum, IntEnum, StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import pytest
 from haiway import Sensitive, State, Verifier, ctx
 
 from paive import FieldError, FieldMessage, Formats, FormErrors, bind_form, form_values, ui
+from paive.binding import field_shapes
 from paive.components import FieldText
 from paive.markup import htmx, render
 from tests._browser import sent_by
@@ -701,6 +702,80 @@ def test_choices_which_a_form_sends_as_one_text_are_refused() -> None:
 
     with pytest.raises(TypeError, match="mixed"):
         bind_form(Twice, {"mixed": "1"})
+
+
+type Shown = Mood | Literal["all"]
+
+
+class Filters(State):
+    first: Mood | Literal["all"]
+    last: Literal["all", 0] | Level
+    named: Shown = "all"
+    maybe: Mood | Literal["all"] | None = None
+    several: Sequence[Mood | Literal["all"]] = ()
+    some: AbstractSet[Literal["x"] | Literal["y"]] = frozenset()
+
+
+def test_a_union_of_choices_has_the_choices_of_each_in_their_order() -> None:
+    assert {shape.name: tuple(shape.choices) for shape in field_shapes(Filters)} == {
+        "first": ("glad", "sad", "all"),
+        "last": ("all", "0", "1", "2"),
+        "named": ("glad", "sad", "all"),
+        "maybe": ("glad", "sad", "all"),
+        "several": ("glad", "sad", "all"),
+        "some": ("x", "y"),
+    }
+
+
+def test_a_union_of_choices_is_read_and_written() -> None:
+    sent = {
+        "first": ("sad",),
+        "last": ("0",),
+        "named": ("glad",),
+        "maybe": ("all",),
+        "several": ("glad", "all"),
+        "some": ("x", "y"),
+    }
+    filters = Filters(
+        first=Mood.SAD,
+        last=0,
+        named=Mood.GLAD,
+        maybe="all",
+        several=("all", Mood.GLAD),
+        some={"y", "x"},
+    )
+    bound = bind_form(Filters, sent)
+    assert isinstance(bound, Filters)
+    # the members of the enumerations, not their texts
+    assert (bound.first, bound.last, bound.named) == (Mood.SAD, 0, Mood.GLAD)
+    assert (bound.maybe, bound.several, bound.some) == ("all", (Mood.GLAD, "all"), {"x", "y"})
+    written = form_values(filters)
+    assert {key: written[key] for key in sent} == sent
+    assert bind_form(Filters, {"first": "all", "last": "2"}) == Filters(
+        first="all", last=Level.HIGH
+    )
+    assert bind_form(Filters, {"first": "GLAD", "last": "3"}) == FormErrors(
+        fields={"first": "Choose one of the options", "last": "Choose one of the options"}
+    )
+
+
+@pytest.mark.parametrize(
+    ("annotation", "match"),
+    [
+        (Mood | Literal["all", "sad"], "same text"),
+        (Literal["1"] | Level, "same text"),
+        (Mood | Literal[" "], "as a blank"),
+        (Mood | str, "cannot read"),
+        (Mood | Literal["all"] | int, "cannot read"),
+        (Mood | Literal[True], "cannot read"),
+        (Sequence[Mood] | Literal["all"], "cannot read"),
+        (Sequence[Mood | Literal["all"] | None], "cannot read"),
+    ],
+)
+def test_a_union_which_is_not_of_choices_told_apart_is_refused(annotation: Any, match: str) -> None:
+    kind = type("Kind", (State,), {"__annotations__": {"x": annotation}, "__module__": __name__})
+    with pytest.raises(TypeError, match=rf"Kind\.x .*{match}"):
+        bind_form(kind, {"x": "all"})
 
 
 class Account(State):

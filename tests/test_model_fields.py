@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import UTC, date, datetime, time
@@ -194,6 +195,22 @@ def test_an_option_of_a_choice_is_the_text_of_its_value() -> None:
     assert '<option value="3">3</option>' in html["planet"]
     assert '<option value="4">4</option>' in html["planet"]
     assert '<option value="blue">blue</option>' in html["colour"]
+
+
+def test_a_union_of_choices_is_one_control_with_the_choices_of_each() -> None:
+    class Filters(State):
+        colour: Colour | Literal["all"] = "all"
+        planets: Sequence[Literal["none"] | Planet] = (Planet.MARS,)
+
+    html = html_of(Filters)
+
+    assert re.findall(r'<option value="(\w+)"', html["colour"]) == ["red", "blue", "all"]
+    assert '<option value="all" selected>' in html["colour"]
+    assert re.findall(r'type="checkbox"[^>]*? value="(\w+)"( checked)?', html["planets"]) == [
+        ("none", ""),
+        ("3", ""),
+        ("4", " checked"),
+    ]
 
 
 def test_an_optional_choice_has_its_empty_option_and_a_required_one_is_chosen() -> None:

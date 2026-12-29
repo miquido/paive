@@ -1329,15 +1329,16 @@ async def signup(request):
     which are no field - buttons, tokens - are ignored
 - Supported field types are `str`, `int`, `float`, `bool`, `date`, `datetime`, `time`, `UUID`,
     enumerations and `Literal` of `str` or `int`, each also optional (but `bool`), and a `Sequence`
-    or `Set` of them (not of `bool`). Any other type, an optional `bool`, and a key of `messages`
-    which is no field, raise `TypeError`. An `int` is ASCII digits with an optional sign, a `float`
-    ASCII decimal or exponent notation and finite; `1_000`, `٣`, `nan`, `1e400` are refused. A
-    `datetime` sent without an offset (what a `datetime-local` input, so `datetime_field`, sends) is
-    read as the wall clock of the `time_zone` of the `Formats` of the context, and the field is
-    bound to an aware `datetime` in that zone; a text with an offset is kept as it was sent. A text
-    without an offset which the clocks of that zone show twice (they go back) or never (they go
-    forward) is a field error, with the `BindingText` messages `ambiguous_datetime` and
-    `nonexistent_datetime`
+    or `Set` of them (not of `bool`). A union of enumerations and `Literal`s alone, as
+    `Status | Literal["all"]`, has the choices of each in their order. Any other type, an optional
+    `bool`, and a key of `messages` which is no field, raise `TypeError`. An `int` is ASCII digits
+    with an optional sign, a `float` ASCII decimal or exponent notation and finite; `1_000`, `٣`,
+    `nan`, `1e400` are refused. A `datetime` sent without an offset (what a `datetime-local` input,
+    so `datetime_field`, sends) is read as the wall clock of the `time_zone` of the `Formats` of the
+    context, and the field is bound to an aware `datetime` in that zone; a text with an offset is
+    kept as it was sent. A text without an offset which the clocks of that zone show twice (they go
+    back) or never (they go forward) is a field error, with the `BindingText` messages
+    `ambiguous_datetime` and `nonexistent_datetime`
 - A blank value (empty or whitespace only) is absent: a required field then fails and an optional
     one keeps its default. A scalar sent several times takes the last value which is not blank, a
     sequence takes them all. A `bool` is `True` when it is present, as a checkbox is, `False` when
@@ -1520,25 +1521,25 @@ async def settings(request):
     any step, `bool` a checkbox (never required), `date`, `time` and `datetime` their inputs (a
     `datetime` as the wall clock of the `time_zone` of the `Formats`, as `datetime_field`; the
     fractions of a second are lost, and a time with seconds sets `step=1`), `Literal` of `str` or
-    `int` and every enumeration a `select` and a `Sequence` or `Set` of them a group of checkboxes.
-    The value of an option is the text of the value (`str(member.value)` for an enumeration). A
-    `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given `options` a group
-    of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`, `time` or
-    `datetime` given no `options` is a `ui.value_list`: one input of the kind a single such field
-    has for each value, in order with repeats kept (a `Set` in the order of its texts), which can be
-    added to and removed from. An optional field (`X | None`) is its base. A `str` is a single line
-    \- the browser drops the line breaks of what is typed in a text input - unless it is marked
-    `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
+    `int`, every enumeration and a union of these a `select` and a `Sequence` or `Set` of them a
+    group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
+    enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
+    `options` a group of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
+    `time` or `datetime` given no `options` is a `ui.value_list`: one input of the kind a single
+    such field has for each value, in order with repeats kept (a `Set` in the order of its texts),
+    which can be added to and removed from. An optional field (`X | None`) is its base. A `str` is a
+    single line - the browser drops the line breaks of what is typed in a text input - unless it is
+    marked `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
     `TypeError` on anything but a single `str` which is not `Sensitive` and has no `options`;
     `autocomplete` reaches an input, a text area, a select - one made by `options` or of a single
-    `Literal` or enumeration too - and the inputs of a value list, and is a `TypeError` on a
-    checkbox or a group of checkboxes). `autofocus` names the one field, by its field name or form
-    key as `labels`, whose control takes the focus: an input, a password, a text area or a select,
-    never a checkbox, a group of checkboxes or a value list; a name which matches no field, or such
-    a field, is a `TypeError`; a `ui.error_summary` with errors of fields, placed before the
-    controls (`ui.model_form` places it there), takes the focus instead, and a refusal of the form
-    alone has no summary. A `Length` gives a text input, a text area or a password `minlength` and
-    no `maxlength` - the browser would cut a longer text as it is typed or pasted, where `bind_form`
+    `Literal` or enumeration too - and the inputs of a value list, and is a `TypeError` on a checkbox
+    or a group of checkboxes). `autofocus` names the one field, by its field name or form key as
+    `labels`, whose control takes the focus: an input, a password, a text area or a select, never a
+    checkbox, a group of checkboxes or a value list; a name which matches no field, or such a field,
+    is a `TypeError`; a `ui.error_summary` with errors of fields, placed before the controls
+    (`ui.model_form` places it there), takes the focus instead, and a refusal of the form alone has
+    no summary. A `Length` gives a text input, a text area or a password `minlength` and no
+    `maxlength` - the browser would cut a longer text as it is typed or pasted, where `bind_form`
     refuses it with `too_long` and the user sees why; the default hint is how the user learns the
     maximum before that. A `Bounds` gives a number, date, time or datetime input `min` and `max` (a
     `datetime` as the wall clock of the `time_zone` of the `Formats`; seconds in a bound set
@@ -1553,19 +1554,19 @@ async def settings(request):
     group is dropped, a scalar sent twice shows the last one, a list sent empty is empty). A secret
     is shown from none of them
 - `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
-    (a nested `State` which a form cannot hold, a mapping, a union, a choice a form sends as a blank
-    or as the text of another) and for a marker which does not fit (a `Length` on anything but a
-    single `str`, `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or
-    of another kind than the field, a marker given twice or as its class); `fields_of` also for a
-    `Control` which the control of its field cannot take, for a sequence of anything but texts and
-    choices given `options`, `Sensitive` on anything but a single text, `options` which are not
-    exactly the choices of a `Literal` or an enumeration (they only word them), and a `labels` or
-    `errors` which names no field, or one twice (by its name and by its key). It raises
-    `MarkupError` for words which ask a control for what it has no place for (a placeholder on a
-    checkbox, a date, a list of dates or a group of checkboxes, `options` on a float or a password),
-    for a value outside the `options` of its select, and for two controls which would write the same
-    id - checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field
-    `tags-0`, a key `error-summary`)
+    (a nested `State` which a form cannot hold, a mapping, a union of anything but choices, a choice
+    a form sends as a blank or as the text of another) and for a marker which does not fit (a
+    `Length` on anything but a single `str`, `Bounds` on anything but a single `int`, `float`,
+    `date`, `time` or `datetime` or of another kind than the field, a marker given twice or as its
+    class); `fields_of` also for a `Control` which the control of its field cannot take, for a
+    sequence of anything but texts and choices given `options`, `Sensitive` on anything but a single
+    text, `options` which are not exactly the choices of a `Literal` or an enumeration (they only
+    word them), and a `labels` or `errors` which names no field, or one twice (by its name and by
+    its key). It raises `MarkupError` for words which ask a control for what it has no place for (a
+    placeholder on a checkbox, a date, a list of dates or a group of checkboxes, `options` on a
+    float or a password), for a value outside the `options` of its select, and for two controls
+    which would write the same id - checked whatever `errors` holds (`name` with `name-hint`, a
+    group `tags` with a field `tags-0`, a key `error-summary`)
 - `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
     second, the time zone of a `time` (read back without one), a `datetime` without a time zone
     (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone

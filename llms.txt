@@ -1210,7 +1210,8 @@ async def create(request: Request) -> Response:
 - `bind_form(State, values, *, messages=None, strip=False)` reads the values of `read_form`,
     `read_form_values` or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message, `messages`: the same as `FieldMessage`s,
     `form`: a failure of the whole). Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`,
-    `time`, `UUID`, enumerations, `Literal` of `str`/`int`, optional (not `bool`) or as a
+    `time`, `UUID`, enumerations, `Literal` of `str`/`int` (and a union of these two alone, `Status | Literal["all"]`:
+    the choices of each in their order), optional (not `bool`) or as a
     `Sequence`/`Set` (not of `bool`), else `TypeError`. A `datetime` sent without an offset (what
     `datetime-local` and `ui.datetime_field` send) is the wall clock of the `time_zone` of the
     `Formats` of the context and is bound aware, in that zone (a time the clocks of the zone show
