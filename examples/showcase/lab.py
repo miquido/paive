@@ -33,7 +33,6 @@ from paive import (
     ServerEvent,
     Target,
     bind_form,
-    current_request,
     event_stream_response,
     fragment_response,
     mount_base,
@@ -1505,7 +1504,6 @@ if (document.readyState === "loading") {{
 
 async def guarded(request: Request) -> Response:
     return views.shell(
-        request,
         "A guarded page",
         ui.message("This page was rendered hidden and shown by its script.", tone="info"),
         ui.link("Back to the components", href=lab),
@@ -1592,7 +1590,7 @@ async def examine(request: Request) -> Response:
 
 async def lab(request: Request) -> Response:
     base = mount_base(request)
-    return views.shell(request, "Components", sections(base), current=lab)
+    return views.shell("Components", sections(base), current=lab)
 
 
 type Chapter = Literal["colour", "spacing", "motion"]
@@ -1615,9 +1613,7 @@ def handbook_page(title: str, *content: Node) -> Response:
         label="Handbook",
         orientation="horizontal",
     )
-    return views.shell(
-        current_request(), title, ui.vstack(chapters, *content, gap="large"), current=lab
-    )
+    return views.shell(title, ui.vstack(chapters, *content, gap="large"), current=lab)
 
 
 @screen("/lab/handbook")

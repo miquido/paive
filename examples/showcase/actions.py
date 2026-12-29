@@ -247,7 +247,7 @@ async def selected_tasks(request: Request) -> Sequence[Task] | None:
 async def bulk_answer(request: Request, notice: str) -> Response:
     """The list again, as the bar of the bulk actions left it - no row is selected any more."""
     try:
-        # not ``query_of``: the page the bar was on may be gone with the tasks deleted from it
+        # not ``found_of``: the page the bar was on may be gone with the tasks deleted from it
         query = pages.parsed_query(request)
 
     except HTTPException:

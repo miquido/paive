@@ -173,6 +173,7 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/activity/more?after=10",
         "/activity/more?after=30",
         "/chat",
+        "/chat/earlier?page=x",
         "/authorization",
         "/authorization?lang=pl",
         "/authorization/new",

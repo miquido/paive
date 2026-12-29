@@ -50,6 +50,7 @@ from paive import (
     SideCollapse,
     Target,
     Theme,
+    current_request,
     language_address,
     mount_base,
     page,
@@ -218,10 +219,9 @@ def theme_of(request: Request, /) -> Theme:
 
 
 def shell(
-    request: Request,
     title: str,
     *content: Node,
-    current: Address,
+    current: Address | None = None,
     crumbs: Sequence[Crumb] = (),
     actions: Node = None,
     status_code: int = 200,
@@ -231,11 +231,12 @@ def shell(
 ) -> Response:
     """A page of the application: the navigation beside a header and the content.
 
-    ``current`` is the handler of the page the navigation marks. Every address is made from the
-    routes of the application (``routing()``), so the page may be at any depth, and the application
-    mounted anywhere; only the static files below the mount base are written from it.
+    The navigation marks the item of the declared screen being served, or of the one above it; the
+    page of a plain route gives the handler of its item as ``current``. Every address is made from
+    the routes of the application (``routing()``), so the page may be at any depth, and the
+    application mounted anywhere; only the static files below the mount base are written from it.
     """
-    base = mount_base(request)
+    base = mount_base(current_request())
     # The favicon and the logo are the Branding's: their addresses hold the mount base, known only
     # per request, so the Branding of the application (its colours) gets them here, once
     with ctx.updating(
@@ -250,7 +251,6 @@ def shell(
         )
     ):
         return _page(
-            request,
             title,
             content,
             current,
@@ -264,10 +264,9 @@ def shell(
 
 
 def _page(
-    request: Request,
     title: str,
     content: Sequence[Node],
-    current: Address,
+    current: Address | None,
     crumbs: Sequence[Crumb],
     actions: Node,
     status_code: int,
@@ -276,6 +275,7 @@ def _page(
     description: str | None,
     /,
 ) -> Response:
+    request = current_request()
     here = request.url.path
     words = ctx.state(ShowcaseTexts)
     # the name of each language is written in it: its own content
@@ -423,7 +423,7 @@ def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
         name=name,
         sort=ColumnSort(
             action=Action(
-                endpoint=Endpoint(pages.tasks_list, query=query.params(sort=key, order=next_order)),
+                endpoint=pages.tasks_list.at(query.updating(sort=key, order=next_order, page=1)),
                 busy=tasks_panel.target(),
             ),
             order=query.order if ordered else "none",
@@ -442,9 +442,7 @@ def task_row(task: Task, /) -> Row:
         key=str(task.id),
         id=row_target(task.id),
         cells=[
-            htmx.span(
-                ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)), css=TITLE_LINK
-            ),
+            htmx.span(ui.link(task.title, href=pages.task_page.at(task.id)), css=TITLE_LINK),
             htmx.div(
                 ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
                 css=ROW_PERSON,
@@ -461,12 +459,12 @@ def task_row(task: Task, /) -> Row:
                     ),
                     MenuLink(
                         label=words.open,
-                        href=Endpoint(pages.task_page, task_id=task.id),
+                        href=pages.task_page.at(task.id),
                         icon="arrow-right",
                     ),
                     MenuLink(
                         label=words.edit,
-                        href=Endpoint(pages.edit_task, task_id=task.id),
+                        href=pages.edit_task.at(task.id),
                         icon="edit",
                     ),
                     MenuAction(
@@ -531,13 +529,13 @@ def tasks_panel(
                 *[
                     NavTab(
                         label=words.statuses[status],
-                        endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                        endpoint=pages.tasks_list.at(query.updating(status=status, page=1)),
                         # the tab is in the address: a reload and Back show it
-                        push_url=Endpoint(pages.tasks, query=query.params(status=status)),
+                        push_url=pages.tasks.at(query.updating(status=status, page=1)),
                     )
                     for status in ("all", *STATUSES)
                 ],
-                current=Endpoint(pages.tasks, query=query.params()),
+                current=pages.tasks.at(query.updating(page=1)),
                 target=tasks_panel.target(),
                 label=words.status,
             ),
@@ -568,7 +566,7 @@ def tasks_panel(
                 BulkAction(
                     label=words.bulk_done,
                     action=Action(
-                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
+                        endpoint=Endpoint(actions.bulk_done, query=query.params()),
                         busy=tasks_panel.target(),
                     ),
                 ),
@@ -580,7 +578,7 @@ def tasks_panel(
                 BulkAction(
                     label=words.delete,
                     action=Action(
-                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
+                        endpoint=Endpoint(actions.bulk_delete, query=query.params()),
                         busy=tasks_panel.target(),
                         confirm=words.delete_selected,
                     ),
@@ -608,16 +606,14 @@ def tasks_panel(
             ),
             ui.pagination(
                 paging,
-                endpoint=Endpoint(pages.tasks_list, query=query.params()),
+                endpoint=pages.tasks_list.at(query.updating(page=1)),
                 target=tasks_panel.target(),
             ),
         ),
         id=tasks_panel.target(),
         live="off",
         # the list asks for itself again whenever an answer announces that the tasks changed
-        refresh=Refresh(
-            endpoint=Endpoint(pages.tasks_list, query=query.params(page=query.page)), on="tasks"
-        ),
+        refresh=Refresh(endpoint=pages.tasks_list.at(query), on="tasks"),
     )
 
 
@@ -824,7 +820,7 @@ def title_view(task: Task, /) -> Node:
     return ui.editable(
         ui.text(task.title, weight="bold", inline=True),
         id=title_target(task),
-        endpoint=Endpoint(pages.task_title_edit, task_id=task.id),
+        endpoint=pages.task_title_edit.at(task.id),
     )
 
 
@@ -838,7 +834,7 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
         ui.field("Title", name="title", value=title, error=error, required=True),
         id=title_target(task),
         endpoint=Endpoint(actions.rename, task_id=task.id),
-        cancel_endpoint=Endpoint(pages.task_title, task_id=task.id),
+        cancel_endpoint=pages.task_title.at(task.id),
     )
 
 

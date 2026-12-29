@@ -61,7 +61,10 @@ once and the main features of the library:
     saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`,
     and a contact edited in a dialog an answer opens (`Open`), which the answer of a saved form closes
     (`Close`), with a `confirm_dialog` opened above it
-- `/lab/handbook`: three declared screens (`@screen(path, parent=...)`, served by `declared(lab)`): a
+- the pages and what they ask for (`pages.py`) are declared: `@screen` with its `parent=`, from which
+    the side navigation marks its item, and `@fragment`, their parameters typed (the query of the
+    list is the `State` `data.Query`) and their addresses written with `.at(...)`
+- `/lab/handbook`: three declared screens too: a
     `nav_list` which marks the item of the screen, or of its parent, without `current=`, and a
     `back_link` in a `header_bar`
 - `/authorization` (`authorization.py`, its in-memory data `roles.py`): `nav_tabs` of whole pages (Roles,
@@ -102,8 +105,9 @@ then open <http://127.0.0.1:8000> (`uvicorn` is a development dependency of the 
 paive installed from PyPI, copy the `showcase` directory and run `pip install paive uvicorn` and
 `uvicorn showcase.app:app --reload`.
 
-The modules are short on purpose: `app.py` holds the routes, `pages.py` and `actions.py` the
-handlers (what is read, what changes), `views.py` what several pages share, `data.py` the tasks and
+The modules are short on purpose: `app.py` holds the application and its routes (`declared(pages, lab)`
+and the handlers which are listed as a `Route`), `pages.py` and `actions.py` the handlers (what is
+read, what changes), `views.py` what several pages share, `data.py` the tasks and
 `roles.py` the roles (the handlers and views of that page are `authorization.py`), and `lab.py` the
 rest of the components.
 
