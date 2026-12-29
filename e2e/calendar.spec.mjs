@@ -799,6 +799,74 @@ for (const swap of ["outerMorph", "outerHTML"]) {
   });
 }
 
+for (const swap of ["outerMorph", "outerHTML"]) {
+  test(`${swap} of the field beside another one which fades out finds the calendar`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await visit(page);
+    await wrap(page);
+    const content = await page.evaluate((selector) => {
+      const wrapper = document.querySelector(selector);
+      const leaving = document.createElement("div");
+      leaving.id = "leaving";
+      leaving.innerHTML = wrapper.outerHTML.replaceAll("pv-review", "pv-leaving");
+      leaving.firstElementChild.removeAttribute("data-review-wrapper");
+      wrapper.before(leaving);
+      return wrapper.outerHTML;
+    }, WRAPPER);
+    await page.route("**/answer", (route) =>
+      route.fulfill({
+        body: `<hx-partial hx-target="#leaving" hx-swap="delete pvFade:2s"></hx-partial>
+          <hx-partial hx-target="${WRAPPER}" hx-swap="${swap}">${content}</hx-partial>`,
+        contentType: "text/html",
+      }),
+    );
+    await button(page).click();
+    await press(page, "ArrowRight");
+    await start(page, { swap: "none" }, "/answer");
+    // while the other one fades
+    await expect(day(page, "2026-03-11")).toBeFocused();
+    await expect(button(page)).toBeVisible();
+    await ajax(page, { ...elsewhere(), source: KEY_FORM });
+    await ended(page);
+    await expect(page.locator("#leaving")).toHaveCount(0);
+    await press(page, "ArrowRight");
+    await expect(day(page, "2026-03-12")).toBeFocused();
+  });
+}
+
+test("a swap which waits over a navigation opens nothing in the new page", async ({ page }) => {
+  // the stream of the lab breaks as its element is replaced
+  page.tolerateNetworkFailure();
+  await holdTransitions(page);
+  await open(page);
+  await start(page, { ...elsewhere(" transition:true"), source: KEY_FORM });
+  await asked(page);
+  await ajax(page, { source: "main", swap: "innerHTML", target: "body" });
+  await expect(panel(page)).toBeHidden();
+  await transitionTo(page, "run");
+  await transitionTo(page, "end");
+  await ended(page);
+  await expect(button(page)).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator("body")).toBeFocused();
+});
+
+test("a swap gives no focus back to a button the reader left", async ({ page }) => {
+  await holdTransitions(page);
+  await visit(page);
+  await button(page).focus();
+  await start(page, elsewhere(" transition:true"));
+  await asked(page);
+  await page.getByRole("heading", { exact: true, name: "A calendar" }).click();
+  await expect(button(page)).not.toBeFocused();
+  await transitionTo(page, "run");
+  await transitionTo(page, "end");
+  await ended(page);
+  await expect(button(page)).not.toBeFocused();
+});
+
 for (const swap of ["innerHTML", "outerHTML", "outerMorph"]) {
   test(`a navigation by ${swap} brings the page with the calendar closed`, async ({ page }) => {
     // the stream of the lab breaks as its element is replaced

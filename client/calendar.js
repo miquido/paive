@@ -17,7 +17,7 @@
 // its content, before anything else can run: a calendar which was open then is open, on the same day
 // and with the focus where it was, unless the swap was a navigation. One which was closed before - by
 // the reader, a day picked, a dialog of the answer - stays closed.
-import { invokerOf } from "./anchor.js";
+import { invokerOf, invokersOf } from "./anchor.js";
 import { filled } from "./dom.js";
 import {
   CALENDAR,
@@ -369,27 +369,34 @@ const onToggle = (event) => {
   }
 };
 
+// the calendars of the page. One which fades out as it leaves (transitions.js) has lost its ids, so no
+// button names it: it is none of them any more
+const panelsNow = () =>
+  [...document.querySelectorAll(PANEL)].filter((panel) => panel.id && invokerOf(panel));
+
 // the buttons are shown where the calendars are active, and hidden, with an open calendar closed,
 // where they are not any more; the focus of a hidden one goes to its field
 const sync = () => {
   const shown = active();
-  for (const panel of document.querySelectorAll(PANEL)) {
-    const button = invokerOf(panel);
+  for (const panel of panelsNow()) {
+    const buttons = [...invokersOf(panel)];
     if (!shown && isOpen(panel)) {
       panel.hidePopover();
     }
-    if (!shown && document.activeElement === button) {
+    if (!shown && buttons.includes(document.activeElement)) {
       fieldOf(panel)?.focus();
     }
-    button.hidden = !shown;
+    for (const button of buttons) {
+      button.hidden = !shown;
+    }
   }
 };
 
 // what a swap may take away: the open calendar - its day, whether the field opened it, and the stop
 // which has the focus - or the focus of the button of a closed one
 const heldNow = () => {
-  const panels = [...document.querySelectorAll(PANEL)];
-  const panel = panels.find(isOpen);
+  const panels = panelsNow();
+  const panel = panels.find((other) => isOpen(other) && currentOf(other));
   if (panel) {
     const open = {
       day: dayOf(currentOf(panel)),
@@ -416,6 +423,19 @@ const onBeforeSwap = (event) => {
       swap.held = heldNow();
     }
   };
+  // the button of a closed calendar loses its focus to what the reader goes on to
+  const moveOn = ({ target: element }) => {
+    const { held } = swap;
+    if (held?.open === null && element.closest?.("button") !== invokerOf(held.panel)) {
+      swap.held = null;
+    }
+  };
+  // a navigation of any swap, this one or another, leaves the page the calendar was in
+  const forget = ({ detail }) => {
+    if (detail.task.target === document.body) {
+      swap.held = null;
+    }
+  };
   const release = ({ newState, target: element }) => {
     const closes =
       newState === "closed" ? element === swap.held?.panel : element instanceof HTMLDialogElement;
@@ -426,6 +446,9 @@ const onBeforeSwap = (event) => {
   // after the listeners of install(), which change the day
   document.addEventListener("click", update, { signal });
   document.addEventListener("focusin", update, { signal });
+  document.addEventListener("focusin", moveOn, { signal });
+  document.addEventListener("mousedown", moveOn, { signal });
+  document.addEventListener("htmx:after:settle", forget, { signal });
   document.addEventListener("toggle", update, { capture: true, signal });
   document.addEventListener("beforetoggle", release, { capture: true, signal });
   ctx.pvCalendar = swap;
