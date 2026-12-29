@@ -86,6 +86,9 @@ TODAY = re.compile(r"(?<=data-calendar-today=\")[^\"]*")
 # the key of the refund step of the chat page, new on each page shown
 REFUND = re.compile(r"(?<=refund[-/]page-)[0-9a-f]{12}")
 
+# nor is the version in the address of the stylesheet and the script, new with any change of theirs
+ASSET = re.compile(r"(?:(?<=/assets/paive\.css\?v=)|(?<=/assets/paive\.js\?v=))[0-9a-f]{12}")
+
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 
 
@@ -396,7 +399,7 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
         ):
             status, _, content = await call(app, "POST", path, headers=FORM, body=body)
             written[f"POST {path} {name} outside the limits"] = f"{status} {content.decode()}"
-    return written
+    return {name: ASSET.sub("<version>", text) for name, text in written.items()}
 
 
 async def samples(app: Starlette) -> Mapping[str, str]:

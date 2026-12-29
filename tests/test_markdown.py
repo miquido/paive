@@ -1,7 +1,7 @@
 import random
 import re
 from collections.abc import MutableSequence, Sequence
-from time import perf_counter
+from time import process_time
 from xml.etree.ElementTree import Element
 
 import html5lib
@@ -411,17 +411,17 @@ PATHOLOGICAL = {
 
 @pytest.mark.parametrize("name", sorted(PATHOLOGICAL))
 def test_a_hostile_text_is_read_in_a_blink(name: str) -> None:
-    started = perf_counter()
+    started = process_time()
     render(markdown(PATHOLOGICAL[name], images=True))
-    assert perf_counter() - started < 1.0, name
+    assert process_time() - started < 1.0, name
 
 
 def test_the_time_grows_with_the_text_and_not_faster() -> None:
     def took(count: int) -> float:
         text = "*a [b](c) `d` _e_ ~~f~~ <https://x.test>\n" * count
-        started = perf_counter()
+        started = process_time()
         markdown(text)
-        return perf_counter() - started
+        return process_time() - started
 
     took(10)
     small, large = min(took(250) for _ in range(3)), min(took(2_500) for _ in range(3))

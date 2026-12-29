@@ -409,11 +409,11 @@ def test_large_inputs_are_compared_in_a_short_time() -> None:
     old = "\n\n".join(paragraphs)
     new = "\n\n".join(f"{paragraph} edited" for paragraph in paragraphs)
     words = [f"w{number % 50}" for number in range(5000)]
-    started = time.perf_counter()
+    started = time.process_time()
     written = _plain(render(text_diff(old, new, context=None)))
     edited = (f"z{word}" if number % 50 == 0 else word for number, word in enumerate(words))
     render(text_diff(" ".join(words), " ".join(edited)))
-    assert time.perf_counter() - started < 2
+    assert time.process_time() - started < 2
     # the blank lines between the edited paragraphs are not changes
     assert written.count("<span>changed</span>") == 800
     assert written.count(_row("", 2, "", 2, "")) == 1

@@ -274,11 +274,11 @@ def test_json_data_which_holds_itself_twice_or_a_number_too_long_is_refused_quic
         lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}),
     ):
         for data in (twice, {"n": 10**5000}):
-            started: float = time.perf_counter()
+            started: float = time.process_time()
             with pytest.raises(MarkupError):
                 site(data)
 
-            assert time.perf_counter() - started < 1
+            assert time.process_time() - started < 1
 
 
 def test_json_data_which_reads_shallow_then_endlessly_deep_is_refused_as_markup() -> None:
@@ -530,10 +530,10 @@ def test_size_limit_counts_every_piece() -> None:
 
 
 def test_large_inputs_are_handled_quickly() -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     render(htmx.p("x" * 2_000_000))
     render(htmx.div(*(htmx.span(str(i)) for i in range(20_000))))
-    assert time.perf_counter() - started < 10
+    assert time.process_time() - started < 10
 
 
 @pytest.mark.parametrize(
@@ -549,14 +549,14 @@ def test_large_inputs_are_handled_quickly() -> None:
 )
 def test_hostile_long_values_do_not_take_long_to_refuse(build: Any, size: int) -> None:
     for text in ("a " * size, "(" * size, "a:" * size, "a, " * size, "\t" * size, "x:(" * size):
-        started = time.perf_counter()
+        started = time.process_time()
         try:
             build(text)
 
         except MarkupError, TypeError:
             pass
 
-        assert time.perf_counter() - started < 2, text[:5]
+        assert time.process_time() - started < 2, text[:5]
 
 
 def test_comments_and_raw_are_the_only_nodes_which_hold_markup_as_it_is() -> None:

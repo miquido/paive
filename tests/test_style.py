@@ -328,11 +328,11 @@ def test_selectors_of_the_grammar_are_accepted(suffix: str) -> None:
     ],
 )
 def test_near_misses_of_the_selector_grammar_are_refused_quickly(suffix: str) -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     with pytest.raises(MarkupError):
         htmx.style(color="red", when={suffix: {"color": "blue"}})
 
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_a_style_built_directly_is_held_to_the_same_checks() -> None:

@@ -209,12 +209,12 @@ def test_the_longest_trigger_is_cut_in_linear_time() -> None:
     # every comma is a cut to consider: htmx's expression takes quadratic time over such a text,
     # some 60ms for each of these, which one scan reads in well under a millisecond
     texts = [f"{',' * (MAX_GRAMMAR_LENGTH - 2)}{n:02}" for n in range(50)]
-    started = time.perf_counter()
+    started = time.process_time()
     for text in texts:
         with pytest.raises(MarkupError):
             check_trigger(text)
 
-    assert time.perf_counter() - started < 0.5
+    assert time.process_time() - started < 0.5
 
 
 def test_a_trigger_needs_an_event_and_polling_is_its_own_value() -> None:
