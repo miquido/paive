@@ -3,7 +3,7 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from haiway import State, Verifier, ctx
 
@@ -15,10 +15,11 @@ Status = Literal["open", "in progress", "done"]
 Priority = Literal["low", "medium", "high"]
 SortKey = Literal["title", "assignee", "priority", "status"]
 Order = Literal["ascending", "descending"]
+Assignee = Literal["Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton"]
 
 STATUSES: Sequence[Status] = ("open", "in progress", "done")
 PRIORITIES: Sequence[Priority] = ("low", "medium", "high")
-ASSIGNEES: Sequence[str] = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
+ASSIGNEES: Sequence[Assignee] = get_args(Assignee)
 LABELS: Sequence[str] = ("bug", "feature", "docs", "chore")
 TEAMS: Sequence[str] = ("Platform", "Design", "Support", "Docs")
 PER_PAGE = 8
@@ -46,17 +47,9 @@ class Task(State):
     attachments: Sequence[str] = ()
 
 
-def title_error(value: str, /) -> str | None:
-    """What is wrong with a title, if anything: the live check and the form say the same."""
-    if not value.strip():
-        return "Enter a title"
-
-    return f"Use at most {TITLE_MAX} characters" if len(value) > TITLE_MAX else None
-
-
 def _title(value: str) -> str:
-    if (error := title_error(value)) is not None:
-        raise FieldError(error)
+    if len(value) > TITLE_MAX:
+        raise FieldError(f"Use at most {TITLE_MAX} characters")
 
     return value
 
@@ -83,14 +76,10 @@ def _assignee(value: str) -> str:
     return value
 
 
-def team_error(value: str, /) -> str | None:
-    """What is wrong with a team, if anything: none is fine, any other must be one of the teams."""
-    return "Choose one of the teams" if value and value not in TEAMS else None
-
-
 def _team(value: str) -> str:
-    if (error := team_error(value)) is not None:
-        raise FieldError(error)
+    # none is fine, any other is one of the teams
+    if value and value not in TEAMS:
+        raise FieldError("Choose one of the teams")
 
     return value
 
@@ -117,8 +106,20 @@ def _metadata(value: str) -> str:
     return value
 
 
+class TitleForm(State):
+    """The title alone: its live check and its own form say the same as the form of the task."""
+
+    title: Annotated[str, Verifier(_title)]
+
+
+class TeamForm(State):
+    """The team alone, for its live check."""
+
+    team: Annotated[str, Verifier(_team)] = ""
+
+
 class TaskForm(State):
-    """What the form of a task sends; ``bind_form`` reads it and says what is wrong."""
+    """What the form of a task sends."""
 
     title: Annotated[str, Verifier(_title)]
     assignee: Annotated[str, Verifier(_assignee)]
@@ -316,17 +317,12 @@ class Query(State):
     """What the list of tasks shows: filters, sorting and the page, all kept in the address."""
 
     q: str = ""
-    status: str = "all"
-    assignee: str = ""
-    priority: str = ""
+    status: Literal["all", Status] = "all"
+    assignee: Assignee | None = None
+    priority: Priority | None = None
     sort: SortKey = "title"
     order: Order = "ascending"
-    page: int = 1
-
-    def params(self) -> Mapping[str, str | int]:
-        """The query of the address of an action on this list: only what is set."""
-        defaults = Query().to_mapping()
-        return {name: value for name, value in self.to_mapping().items() if value != defaults[name]}
+    page: Annotated[int, Bounds(min=1)] = 1
 
 
 def find(query: Query, /) -> Sequence[Task]:
@@ -335,8 +331,8 @@ def find(query: Query, /) -> Sequence[Task]:
         for task in TASKS.values()
         if query.q.lower() in task.title.lower()
         and query.status in ("all", task.status)
-        and query.assignee in ("", task.assignee)
-        and query.priority in ("", task.priority)
+        and query.assignee in (None, task.assignee)
+        and query.priority in (None, task.priority)
     ]
     rank = {name: index for index, name in enumerate(PRIORITIES)}
     return sorted(
@@ -346,6 +342,15 @@ def find(query: Query, /) -> Sequence[Task]:
         ),
         reverse=query.order == "descending",
     )
+
+
+def tasks_of(keys: Sequence[str], /) -> Sequence[Task]:
+    """The tasks of the keys of selected rows, each once.
+
+    Keys of tasks which are gone are skipped: a row may have been deleted since it was selected.
+    """
+    known = {str(number): task for number, task in TASKS.items()}
+    return [known[key] for key in dict.fromkeys(keys) if key in known]
 
 
 def suggest_people(text: str, /) -> Sequence[str]:

@@ -9,7 +9,6 @@ from uuid import uuid4
 
 from haiway import ValidationError, ctx
 from starlette.exceptions import HTTPException
-from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import actions, data, views
@@ -18,13 +17,10 @@ from examples.showcase.data import ACTIVITY, ASSIGNEES, LATEST, STATUSES, Query,
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
     Action,
-    Endpoint,
-    FormErrors,
     Node,
     Paging,
     ServerEvent,
     Target,
-    bind_form,
     download_response,
     event_stream_response,
     formatting,
@@ -57,16 +53,6 @@ CHAT_LOG = Target(id="chat-log")
 TASK_DETAILS = Target(id="task-details")  # the dialog which task_details fills
 
 
-def parsed_query(request: Request, /) -> Query:
-    """The query of the list as the address of an action says it; one not understood is a 404."""
-    match bind_form(Query, request.query_params):
-        case FormErrors():
-            raise HTTPException(404)
-
-        case query:
-            return query
-
-
 def found_of(query: Query, /) -> Sequence[Task] | None:
     """The tasks of the list, ``None`` when it has no such page: one beyond the last."""
     found = data.find(query)
@@ -76,11 +62,6 @@ def found_of(query: Query, /) -> Sequence[Task] | None:
 
     except ValueError, ValidationError:
         return None
-
-
-def task_of(request: Request, /) -> Task | None:
-    """The task of the address of an action."""
-    return data.TASKS.get(int(request.path_params["task_id"]))
 
 
 def missing() -> Response:
@@ -423,7 +404,7 @@ async def task_page(task_id: int) -> Response:
             id=removal,
             title="Delete the task?",
             message=f"{task.title} is removed for good.",
-            action=Action(endpoint=Endpoint(actions.delete_and_leave, task_id=task.id)),
+            action=Action(endpoint=actions.delete_and_leave.at(task_id=task.id)),
             confirm_label="Delete",
             confirm_icon="trash",
         ),
@@ -555,15 +536,13 @@ async def activity() -> Response:
             ui.button(
                 "Export from the file server, answered",
                 Action(
-                    endpoint=Endpoint(actions.export_elsewhere, query={"origin": FILES_ORIGIN}),
+                    endpoint=actions.export_elsewhere.at(origin=FILES_ORIGIN),
                 ),
             ),
             ui.button(
                 "Export from another origin",
                 Action(
-                    endpoint=Endpoint(
-                        actions.export_elsewhere, query={"origin": "https://unlisted.example"}
-                    ),
+                    endpoint=actions.export_elsewhere.at(origin="https://unlisted.example"),
                 ),
             ),
             wrap=True,
@@ -597,10 +576,7 @@ def tasks_csv(tasks: Sequence[Task], /) -> str:
 @fragment("/tasks/export")
 async def tasks_download(selected: Sequence[str] = ()) -> Response:
     """The tasks of the ``?selected=`` keys as a file; keys of tasks which are gone are skipped."""
-    found = (data.TASKS.get(int(key)) for key in selected if key.isdigit())
-    return download_response(
-        tasks_csv([task for task in found if task is not None]), filename="tasks.csv"
-    )
+    return download_response(tasks_csv(data.tasks_of(selected)), filename="tasks.csv")
 
 
 @fragment("/activity/more")
