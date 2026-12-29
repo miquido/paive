@@ -237,14 +237,14 @@ globalThis.htmx = {
 globalThis.matchMedia = () => ({ matches: false, addEventListener: () => {} });
 // the events of the window ("pageshow") never come
 globalThis.addEventListener = () => {};
+// the parser (the side module) and the dialogs (the toasts) are watched
+globalThis.MutationObserver = class { observe() {} disconnect() {} };
 """
 
 # the client script run against a minimal document, in whichever order its events come
 _HARNESS = (
     _HTMX_STUB
     + """
-// the side module watches the parser while the page loads
-globalThis.MutationObserver = class { observe() {} disconnect() {} };
 const run = (steps) => {
   const listeners = {};
   const readied = [];

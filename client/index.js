@@ -33,6 +33,7 @@ import { install as installSide } from "./side.js";
 import { install as installSlider } from "./slider.js";
 import { install as installTabs } from "./tabs.js";
 import { install as installTimeline } from "./timeline.js";
+import { install as installToastLayer } from "./toast_layer.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
 import { install as installTransitions } from "./transitions.js";
@@ -55,6 +56,7 @@ installCalendar();
 // an element which leaves is made inert by this one
 installTransitions();
 installToasts();
+installToastLayer();
 installTabs();
 installMenus();
 installLoadMore();
