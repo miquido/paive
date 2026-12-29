@@ -445,6 +445,7 @@ test("a composer whose upload failed shows its own message only", async ({ page,
 // lets pass. The upload itself is a real one
 const LIMIT = 60_000; // ms: the one of htmx, which no form of the showcase changes
 const MOST = 50_000; // ms: less than the limit, twice it is more
+const REST = 20_000; // ms: what is left of the limit after most of it
 const AHEAD = 5000; // ms: more than it takes to stop the clock
 
 // the events of the uploads and the context of the request, for the page to be asked of
@@ -639,9 +640,11 @@ test("an upload sent by fetch has the one limit from its start", async ({ page, 
     prepare: configured('{"cache": "no-store"}'),
   });
   await stopClock(page);
+  // most of it passes before the body is read: one started again by the last byte would not end yet
+  await page.clock.runFor(LIMIT - REST);
   await sent.read(1);
   await expect(zone).toHaveAttribute(STAGE, "");
-  await page.clock.runFor(LIMIT);
+  await page.clock.runFor(REST);
   await expect(partsOf(page).error).toHaveText(NOT_SENT);
 });
 

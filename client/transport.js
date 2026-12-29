@@ -65,8 +65,9 @@ const bodyOf = (xhr) => {
 
 // The timer by which htmx aborts a request (ctx.requestTimeout, which htmx and hx-sse clear) is
 // started again, by the same limit, whenever more of the request was sent - or less, one sent again
-// from its start after a redirect - and once all of it was. Not where htmx set none, nor once the
-// answer is known or the request ended: progress may be told after an early answer
+// from its start after a redirect, where the browser tells of it (Chromium does not) - and once all
+// of it was. Not where htmx set none, nor once the answer is known or the request ended: progress
+// may be told after an early answer
 const renewTimeout = (ctx, xhr) => {
   const { request } = ctx;
   const { htmx } = globalThis;

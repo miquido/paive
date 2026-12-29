@@ -2057,8 +2057,10 @@ ui.form(
 - The limit of time of htmx (`timeout` of `hx_config`, else `defaultTimeout`, 60 seconds) starts
     again whenever more of such a request was sent, and a last time once all of it was: a large file
     gets through however long it takes, while a connection which stands still and a server which
-    does not answer end it. `0` is no limit. A request which stays with `fetch` (below) has the one
-    limit, from its start to its answer: raise `timeout` where it carries large files
+    does not answer end it. `0` is no limit. Files sent again after a redirect (`307`, `308`) may
+    have only the limit which began once they were all sent the first time: a browser may not tell
+    of the second. A request which stays with `fetch` (below) has the one limit, from its start to
+    its answer: raise `timeout` where it carries large files
 - Such a request is sent by an `XMLHttpRequest`, as `fetch` does not tell how much was sent: a
     `window.fetch` which the application replaced does not see it. A request to which a listener
     gave a `fetch` of its own (`ctx.fetch`), or with an option in `hx_config` which only `fetch` has
