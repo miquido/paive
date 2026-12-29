@@ -16,6 +16,7 @@ export const CHAT_APPROVAL = "chat-approval";
 export const CHAT_RETRY = "chat-retry";
 export const CHAT_FILLED = "chat-filled";
 export const CHAT_NOT_SENT = "chat-not-sent";
+export const CHAT_NOT_RECEIVED = "chat-not-received";
 export const CHAT_EARLIER = "chat-earlier";
 export const CHAT_EARLIER_FAILED = "failed";
 export const CHAT_NEW = "chat-new";

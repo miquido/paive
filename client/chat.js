@@ -2,8 +2,8 @@
 // which arrive while the reader is scrolled up and loads its earlier messages in place; the
 // composer turns Send primary while it holds a message, sends nothing blank, is cleared once its
 // request is built and sends on Enter, keeps the files it sends as uploading chips, says when a
-// send got no answer, and an answer streamed to it can be stopped; its items left pending say how
-// it ended.
+// send got no answer or lost it, and an answer streamed to it can be stopped; its items left pending
+// say how it ended.
 
 // a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
@@ -27,6 +27,7 @@ import {
   CHAT_LOG,
   CHAT_NEW,
   CHAT_NEW_COUNT,
+  CHAT_NOT_RECEIVED,
   CHAT_NOT_SENT,
   CHAT_PENDING,
   CHAT_PENDING_LINE,
@@ -39,6 +40,7 @@ import {
   ERROR_SUFFIX,
   SHOW,
 } from "./hooks.js";
+import { lossOf } from "./transport.js";
 
 const LOG = `[data-${CHAT_LOG}]`;
 const COMPOSER = `[data-${CHAT_COMPOSER}]`;
@@ -366,9 +368,9 @@ const onNewClick = (event) => {
 // a request, after the swap. An answer which is not 2xx (4xx, 5xx) was put into the error element
 // of the area (hx-status of the form, "<area id>-error", which the area is described by): the
 // area is marked invalid - unless nothing was put there (an answer which swaps nothing and shows a
-// toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
-// failed (no response at all), the sent text is put back - only into an area which is still
-// empty; what was typed meanwhile is left alone - with the caret at its end.
+// toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, or the
+// request failed (no response at all, or one which broke off), the sent text is put back - only into
+// an area which is still empty; what was typed meanwhile is left alone - with the caret at its end.
 const composerForm = (source) =>
   source instanceof Element && source.matches("form") && source.closest(COMPOSER) ? source : null;
 
@@ -509,12 +511,11 @@ const onBeforeResponse = (event) => {
   }
 };
 
-// a send which got no answer at all (the connection failed, or the request timed out): htmx
-// reports it as an error with no response, while a request which was aborted is not reported
-const onError = (event) => {
-  const { ctx } = event.detail;
-  if (ctx && composerForm(ctx.sourceElement) && !ctx.response) {
-    ctx.pvNotSent = true;
+// a send which got no answer at all, or one which broke off: the text of the form which says so is
+// kept until the end of the request
+const onError = ({ detail: { ctx } }) => {
+  if (ctx && composerForm(ctx.sourceElement)) {
+    ctx.pvLoss = lossOf(ctx, CHAT_NOT_SENT, CHAT_NOT_RECEIVED);
   }
 };
 
@@ -540,11 +541,11 @@ const showAnswer = (area, status) => {
   }
 };
 
-// the error of a composer whose send got no answer: what CHAT_NOT_SENT of the form says
-const notSent = (form, area) => {
+// the error of a composer whose send was lost: what the text of the form named by the loss says
+const sayLoss = (form, area, loss) => {
   const slot = document.getElementById(`${area.id}${ERROR_SUFFIX}`);
   if (slot) {
-    slot.textContent = form.getAttribute(`data-${CHAT_NOT_SENT}`) ?? "";
+    slot.textContent = form.getAttribute(`data-${loss}`) ?? "";
     area.setAttribute("aria-invalid", "true");
   }
 };
@@ -555,11 +556,11 @@ const onFinallyRequest = (event) => {
   const area = composerArea(ctx.sourceElement);
   const text = ctx.pvComposerText;
   const sent = ctx.pvComposerFiles ?? [];
-  const unanswered = ctx.pvNotSent;
+  const loss = ctx.pvLoss;
   const [from, id, address] = ctx.pvComposerFrom ?? [];
   ctx.pvComposerText = null;
   ctx.pvComposerFiles = null;
-  ctx.pvNotSent = null;
+  ctx.pvLoss = null;
   ctx.pvComposerFrom = null;
   if (!area) {
     return;
@@ -575,19 +576,20 @@ const onFinallyRequest = (event) => {
     return;
   }
   showAnswer(area, ctx.response?.raw?.status ?? 0);
-  if (unanswered) {
-    notSent(form, area);
+  if (loss) {
+    sayLoss(form, area, loss);
   }
   // a stream which placed no item (it failed or was stopped first) sent nothing of the message:
   // its text is put back as for a refusal. Read before the end of the stream is handled below
   const streamedNothing =
     controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM) && !ctx.pvChatPlaced?.size;
-  const failed = !ctx.response?.raw?.ok || streamedNothing;
+  const failed = loss || !ctx.response?.raw?.ok || streamedNothing;
   if (text && failed && area.value === "") {
     area.value = text;
     area.setSelectionRange(text.length, text.length);
   }
-  // the files likewise, only into a composer which holds none: those chosen meanwhile stay
+  // the files likewise, also those which left it as the answer began, only into a composer which holds
+  // none: those chosen meanwhile stay
   const files = filesOf(ctx.sourceElement);
   if (files && sent.length > 0 && failed && heldFiles(files).length === 0) {
     holdFiles(files, sent);

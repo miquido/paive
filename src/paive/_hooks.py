@@ -49,6 +49,8 @@ CHAT_FILLED: Final = "chat-filled"
 # the attribute of the form of a composer whose value is what its error says of a send which got
 # no answer at all (the connection failed)
 CHAT_NOT_SENT: Final = "chat-not-sent"
+# likewise, of a send whose answer began and broke off, so the server may have taken the message
+CHAT_NOT_RECEIVED: Final = "chat-not-received"
 # the first item of a log, which loads the earlier messages once it is scrolled into view: the log
 # is marked busy meanwhile, and the reader keeps their place in it
 CHAT_EARLIER: Final = "chat-earlier"

@@ -17,6 +17,8 @@ const FETCH_ONLY = [
   "referrerPolicy",
 ];
 const SAME_ORIGIN = "same-origin";
+// the reason htmx aborts a request by whose time ran out
+const TIMED_OUT = "timeout";
 // the statuses of an answer without a body, which a Response is refused with one
 const BODILESS = new Set([204, 205, 304]);
 // the statuses the constructor of a Response takes, the first of them for any other
@@ -84,7 +86,7 @@ const renewTimeout = (ctx, xhr) => {
     sent = loaded;
     if (moved && limit && ctx.requestTimeout && xhr.readyState === XMLHttpRequest.OPENED) {
       clearTimeout(ctx.requestTimeout);
-      ctx.requestTimeout = setTimeout(() => request.abort("timeout"), limit);
+      ctx.requestTimeout = setTimeout(() => request.abort(TIMED_OUT), limit);
     }
   };
 };
@@ -152,6 +154,19 @@ export const tellProgress = (ctx, onProgress) => {
   ) {
     ctx.fetch = (action, options) => send(ctx, action, options, onProgress);
   }
+};
+
+// how a request which failed (htmx:error) was lost: "notSent" when it got no answer at all,
+// "notReceived" when the body of its answer broke off, so nothing of it was placed - the connection
+// failed, its time ran out or the browser stopped it. null when it was cancelled or replaced, which its signal
+// says: Chromium gives the body of an XMLHttpRequest which was aborted the error of a failed network;
+// and when the answer was read whole (its text is known) and something else failed
+export const lossOf = ({ request, response, text }, notSent, notReceived) => {
+  const { aborted, reason } = request.signal;
+  if (text !== undefined || (aborted && reason !== TIMED_OUT)) {
+    return null;
+  }
+  return response ? notReceived : notSent;
 };
 
 // Gives it after every listener of the event, however late it was added: one added while the event

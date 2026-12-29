@@ -71,6 +71,10 @@
     broke off is told by a text of its own, as the server may have taken the files:
     `Texts.drop_zone_not_received` (`The answer was not received. Check whether the files were
     saved.`).
+- A message of a `ui.chat_composer` whose answer began and broke off, or whose time ran out while it
+    was read, is given back with its files, and the composer says so, as the server may have taken
+    it. It was gone without a word. New text: `Texts.chat_composer_not_received_text` (`The answer was
+    not received. Check whether the message was sent.`).
 - `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
     says of an attempt to add a file while its files are sent.
 

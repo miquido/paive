@@ -684,7 +684,8 @@ def editing(value: str, error: str | None = None) -> Node:
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
     the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
     fails (4xx, 5xx, no answer), only while the area is still empty; no answer at all also shows
-    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`). Enter sends,
+    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`), and an answer which broke off
+    puts them back with `Texts.chat_composer_not_received_text` (hook `CHAT_NOT_RECEIVED`), as the server may have the message. Enter sends,
     Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
     nothing. While the area holds a text the keys are told under it in place of `hint`
     (`Texts.chat_composer_keys_text`): do not write them in `hint`. The server refuses a message (an empty one) with a 4xx and the error text as the

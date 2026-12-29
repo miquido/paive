@@ -26,6 +26,7 @@ from paive._hooks import (
     CHAT_INTERRUPTED,
     CHAT_LOG,
     CHAT_NEW,
+    CHAT_NOT_RECEIVED,
     CHAT_NOT_SENT,
     CHAT_PENDING,
     CHAT_PENDING_LINE,
@@ -1583,12 +1584,15 @@ def chat_composer(
     empties the element and removes the mark; the focus stays in the area. A send which got no
     answer at all (the connection failed, or the request timed out) says so there:
     ``Texts.chat_composer_not_sent_text`` ("Not sent. Check the connection and try again."), with
-    the mark. A failed send (any answer but a ``2xx``, or none) puts the sent text back, only into
-    an area which is still empty - what was typed meanwhile is left alone - with the caret at its
-    end. An out-of-band element of a refusal is processed as in any answer, so a ``toast`` can come
-    with it, as ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out
-    of the body, the error is what is left. So is the answer of ``server_error`` to a failure of
-    the server: it is a toast alone, which is shown, and the error is left empty.
+    the mark. One whose answer began and broke off, which the server may have taken, says
+    ``Texts.chat_composer_not_received_text`` ("The answer was not received. Check whether the
+    message was sent."). A failed send (any answer but a ``2xx``, one which broke off, or none)
+    puts the sent text back, only into an area which is still empty - what was typed meanwhile is
+    left alone - with the caret at its end. An out-of-band element of a refusal is processed as in
+    any answer, so a ``toast`` can come with it, as ``htmx.fragment("Write a message first.",
+    ui.toast(...))`` - the toast is taken out of the body, the error is what is left. So is the
+    answer of ``server_error`` to a failure of the server: it is a toast alone, which is shown, and
+    the error is left empty.
 
     An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
     request of the form. While it streams, the client script shows a Stop button
@@ -1696,7 +1700,11 @@ def chat_composer(
         endpoint=endpoint,
         target=target_selector(target),
         swap="beforeend",
-        data={CHAT_COMPOSER: "", CHAT_NOT_SENT: texts.chat_composer_not_sent_text},
+        data={
+            CHAT_COMPOSER: "",
+            CHAT_NOT_SENT: texts.chat_composer_not_sent_text,
+            CHAT_NOT_RECEIVED: texts.chat_composer_not_received_text,
+        },
         statuses={"4xx": refusal, "5xx": refusal},
         multipart=attachments is not None,
     )

@@ -2633,7 +2633,11 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
 - A request which gets no answer at all (the connection failed, not a stop) shows
     `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the
     hook `CHAT_NOT_SENT`) in the error element of the area and marks it `aria-invalid`; the text and
-    the files are put back as after a refusal
+    the files are put back as after a refusal. One whose answer began and broke off, or whose time
+    ran out while it was read, may have been taken, so it shows `chat_composer_not_received_text`
+    (`The answer was not received. Check whether the message was sent.`, the hook
+    `CHAT_NOT_RECEIVED`), with the text and the files put back too. An answer which is an event
+    stream is not told of so
 - A refusal is answered with a `4xx` status and the text of the error as the body. The body of any
     answer of a `4xx` or `5xx` status is put into the error element of the text area
     (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into `target` -
