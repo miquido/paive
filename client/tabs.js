@@ -137,6 +137,9 @@ const install = () => {
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("htmx:after:settle", onSettle);
   onContent(revealAll);
+  // a list which was hidden has no size to scroll by: it is shown with its panel or its dialog
+  document.addEventListener(SHOW, revealAll);
+  document.addEventListener("toggle", revealAll, true);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", syncPanels);
   } else {

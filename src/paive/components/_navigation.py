@@ -61,6 +61,9 @@ _TABS: Final = htmx.style(
         }
     },
 )
+# as narrow as its place, for the list to scroll: a cell of a grid (a form) is as wide as what is
+# in it
+_TABS_ROOT: Final = htmx.style(min_width=0)
 _TAB_ACTIVE: Final = {
     "color": "var(--pv-text)",
     "border-bottom-color": MARK_ACCENT,
@@ -213,6 +216,7 @@ _PAGINATION_STATUS: Final = htmx.style(
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _TABS,
+    _TABS_ROOT,
     _TAB,
     (style for style in _TAB_SIZES.values() if style is not None),
     _TAB_ROW,
@@ -798,6 +802,7 @@ def tabs(
             )
             for item in items
         ],
+        css=_TABS_ROOT,
     )
 
 

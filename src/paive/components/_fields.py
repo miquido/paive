@@ -179,6 +179,7 @@ FIELD_INPUT: Final = htmx.style(
             "opacity": 1,
             "pointer-events": "auto",
         },
+        ":is(:disabled, [readonly])::-webkit-search-cancel-button": {"display": "none"},
         # the states below come later than the pointer, of the same weight, so they win over it
         ":hover": {"background-color": "var(--pv-fill-hover)"},
         "[readonly]": {"background-color": "var(--pv-fill-subtle)"},
@@ -628,9 +629,9 @@ SELECT_CHEVRON: Final = htmx.style(
 # the button a browser draws in a date input, which opens its own picker
 _NATIVE_PICKER: Final = "::-webkit-calendar-picker-indicator"
 # the icon of an input of a date or a time, at its end edge. Chromium draws a button of its own
-# there: it stays under the icon, which lets the pointer through to it, unseen. WebKit draws none;
-# Firefox one which cannot be taken away, so the icon is not drawn there (the media feature is one
-# only Firefox knows)
+# there: it stays under the icon, which lets the pointer through to it, without its picture. It is a
+# stop of the keyboard, whose focus ring is seen. WebKit draws none; Firefox one which cannot be
+# taken away, so the icon is not drawn there (the media feature is one only Firefox knows)
 _PICKER_ICONS: Final[Mapping[InputType, IconName]] = {
     "date": "calendar",
     "datetime-local": "calendar",
@@ -642,7 +643,7 @@ _PICKER_BOX: Final = htmx.style(
     position="relative",
     display="grid",
     when={
-        f" > input{_NATIVE_PICKER}": {"opacity": 0},
+        f" > input{_NATIVE_PICKER}": {"background-image": "none"},
         ":has(> input:disabled) > span": {"color": "var(--pv-text-disabled)"},
     },
 )

@@ -113,9 +113,9 @@
 - `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
     at once that the stream is open.
 - The marks of the accent - a ticked checkbox, radio and switch, a slider, the bar of a progress and
-    of an upload, the line under the selected tab, the bar of the current row - are `--pv-accent` in
+    of an upload, the line under the selected tab, the bar of the current row of a list - are `--pv-accent` in
     the light theme, the purple of the primary button, and `--pv-accent-hover` under the pointer. An
-    application which overrides only `--pv-accent-fg` has to override these two for them. The dark theme is
+    application which overrides only `--pv-accent-fg` has to override these two for them, with a `--pv-accent` of 3:1 or more on the light surfaces. The dark theme is
     unchanged.
 - The texts of a success and of an error (a badge, a message, the error of a field) are
     `--pv-ok-soft-text` and `--pv-bad-soft-text`, no longer mixed from `--pv-ok` and `--pv-bad`: an

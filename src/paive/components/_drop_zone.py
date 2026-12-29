@@ -104,6 +104,7 @@ _ZONE: Final = htmx.style(
     position="relative",
     display="grid",
     align_content="center",
+    grid_template_columns="minmax(0, 1fr)",
     justify_items="center",
     gap="0.5rem",
     box_sizing="border-box",
@@ -124,6 +125,7 @@ _ZONE: Final = htmx.style(
         ':has(input[aria-disabled="true"])': _QUIET,
         " > svg": {"color": "var(--pv-icon)"},
         ":has(input:disabled) > svg": {"color": "var(--pv-text-disabled)"},
+        " > span": {"max-width": "100%", "overflow-wrap": "anywhere"},
         " > span:empty": {"position": "absolute"},
     },
 )
@@ -190,7 +192,9 @@ _ROW_REFUSED: Final = htmx.style(
 _ROW_TEXT: Final = htmx.style(display="grid", flex="1", min_width=0)
 _ROW_NAME: Final = htmx.style(TEXT_STYLES["label-medium"], overflow_wrap="anywhere")
 _ROW_REASON: Final = htmx.style(
-    {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, color=ERROR_PAINT.text
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+    color=ERROR_PAINT.text,
+    overflow_wrap="anywhere",
 )
 # the size of a file, in a list or a chip, and the muted line under the name of a file uploaded
 FILE_SIZE: Final = htmx.style(

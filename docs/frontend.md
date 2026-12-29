@@ -850,9 +850,10 @@ overridden together: `--pv-accent` is a fill (the primary button, the skip link,
 `--pv-accent-soft` the tint of a selected or current item and of a date range band. The ring of the
 keyboard focus is `--pv-focus`, a token of its own: override it with the accent, or the ring stays
 in the default purple. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
-under the selected tab, the bar of the current row) are `--pv-accent` in the light scheme and
-`--pv-accent-fg` in the dark one. Overriding `--pv-accent` alone changes only the primary button,
-the other fills above and the light marks, and leaves the links and the ring in the default accent.
+under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme
+and `--pv-accent-fg` in the dark one. Overriding `--pv-accent` alone changes only the primary
+button, the other fills above and the light marks, and leaves the links and the ring in the default
+accent.
 
 Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
 renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
@@ -1067,13 +1068,14 @@ and `--pv-fill-pressed`; `--pv-ok-soft-text` and `--pv-bad-soft-text` on `--pv-b
 too, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`; `--pv-ok`, `--pv-warn` and `--pv-bad`
 each on `--pv-surface`, `--pv-bg` and its own soft token (`--pv-ok-soft`...). At 3:1 or more, for
 what is not text: `--pv-border-strong`, the boundary of form controls, and `--pv-icon`, `--pv-focus`
-and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. A translucent colour, as
-the dark `--pv-accent-soft`, is checked over the page and the surface it sits on. Other pairs are
-not promised: the colour of a tone on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a
-field, `--pv-surface-2` without a border, is 1.08:1 to 1.32:1 against the page and the card: a gap
-the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-focus-danger`
-bar of an invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about
-1.2:1), are decoration and promised nothing.
+and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`, and so `--pv-accent` in
+the light scheme, where it is the marks. A translucent colour, as the dark `--pv-accent-soft`, is
+checked over the page and the surface it sits on. Other pairs are not promised: the colour of a tone
+on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a field, `--pv-surface-2` without a
+border, is 1.08:1 to 1.32:1 against the page and the card: a gap the design accepts, which the 2px
+`--pv-focus` bar of a focused field and the `--pv-focus-danger` bar of an invalid one make up for in
+state, not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are decoration and promised
+nothing.
 
 The chart colours are the categorical palette of the charts, in a fixed order: a series keeps its
 colour when others are hidden, and red is left for errors. In the dark scheme each is at least 3:1

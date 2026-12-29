@@ -187,7 +187,7 @@ css = BRANDING.stylesheet()
     the accent, or the ring stays purple. Override the accent tokens together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
     alone changes only the primary button, the other fills above and the light marks, and leaves the
     links in the default accent. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
-    under the selected tab, the bar of the current row) are `--pv-accent` in the light scheme and
+    under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme and
     `--pv-accent-fg` in the dark one.
 - Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
     `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
@@ -215,7 +215,8 @@ css = BRANDING.stylesheet()
     `--pv-surface`, `--pv-bg` and their own soft token; `--pv-ok-soft-text` (the text of a success) and
     `--pv-bad-soft-text` (of an error) on the same grounds as `--pv-text` and their own soft token, the second on
     `--pv-bad-soft-hover` too, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
-    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
+    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`, and for
+    `--pv-accent` in the light scheme (the marks). Nothing else is promised (a tone colour on `--pv-surface-2` may be below
     4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
     card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
     `LightDark`.

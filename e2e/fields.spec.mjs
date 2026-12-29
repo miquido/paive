@@ -248,3 +248,94 @@ test("the tabs which do not fit stay on one line and scroll to the chosen one", 
   await expect(tabs.first()).toHaveAttribute("aria-current", "true");
   await expect.poll(() => inView(tabs.first())).toBe(true);
 });
+
+test("every stop of the keyboard in a date and a time is seen", async ({ browserName, page }) => {
+  test.skip(browserName !== "chromium", "only Chromium has a button in the input");
+  await page.goto("/lab");
+  for (const label of ["Stand-up", "Release", "Billing month", "Sprint"]) {
+    const input = page.getByLabel(label, { exact: true });
+    // the end of the box, where the button is
+    const shot = async () => (await input.screenshot()).toString("base64");
+    const focused = () => input.evaluate((element) => element === document.activeElement);
+    await page.mouse.move(0, 0);
+    // the end of the loop before left the focus in this one
+    await page.evaluate(() => document.activeElement.blur());
+    const rest = await shot();
+    await input.focus();
+    let stops = 0;
+    while (await focused()) {
+      // each part highlights itself, and the button has the ring
+      expect(await shot(), `${label}, stop ${stops}`).not.toBe(rest);
+      await page.keyboard.press("Tab");
+      stops += 1;
+    }
+    expect(stops).toBeGreaterThan(1);
+  }
+});
+
+const LONG_TAB = "A label which is long";
+
+test("tabs in a form scroll, and leave the page as wide as it is", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await page.goto("/lab");
+  const list = page.getByRole("tablist", { name: "Sections" });
+  await list.evaluate((element, text) => {
+    for (const tab of element.children) {
+      tab.append(` ${text} ${text}`);
+    }
+    const forms = [...document.querySelectorAll("main form")];
+    forms.find((form) => getComputedStyle(form).display === "grid").append(element.parentElement);
+  }, LONG_TAB);
+  expect(await list.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(NARROW.width);
+});
+
+test("a tab chosen in a hidden panel is in view once the panel is shown", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await page.goto("/lab");
+  await Promise.all([
+    page.waitForEvent("requestfinished"),
+    page.getByRole("tab", { name: "Figures" }).click(),
+  ]);
+  await expect(page.getByRole("tabpanel", { name: "Figures" })).not.toHaveAttribute("aria-busy");
+  // at once: the page has a stream, whose swaps look at the tabs again
+  const scrolled = await page.evaluate((text) => {
+    const list = document.querySelector('[role="tablist"][aria-label="Measures"]');
+    for (const tab of list.children) {
+      tab.append(` ${text} ${text}`);
+    }
+    const outer = document.querySelector('[role="tablist"][aria-label="Sections"]');
+    outer.parentElement.querySelector('[role="tabpanel"]').append(list.parentElement);
+    list.lastElementChild.click();
+    outer.firstElementChild.click();
+    return list.scrollLeft;
+  }, LONG_TAB);
+  expect(scrolled).toBeGreaterThan(0);
+});
+
+test("a search which cannot be changed has no button to clear it", async ({
+  browserName,
+  page,
+}) => {
+  test.skip(browserName !== "chromium", "a screenshot in WebKit breaks the policy of the page");
+  await page.goto("/authorization");
+  const search = page.getByRole("searchbox", { name: "Filter roles" });
+  await search.fill("admin");
+  await search.evaluate((input) => {
+    input.readOnly = true;
+  });
+  expect(await drawsCross(page, search)).toBe(false);
+});
+
+const UNBROKEN = "x".repeat(70);
+
+test("a long name in the error of a drop zone wraps in it", async ({ page }) => {
+  await page.setViewportSize(NARROW);
+  await page.goto("/tasks/new");
+  const input = page.getByLabel("Attachments");
+  await input.setInputFiles([
+    { buffer: Buffer.from("x"), mimeType: "application/x-msdownload", name: `${UNBROKEN}.exe` },
+  ]);
+  await expect(page.locator("#pv-attachments-error")).toContainText(UNBROKEN);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(NARROW.width);
+});
