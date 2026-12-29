@@ -372,7 +372,6 @@ async def test_a_refusal_which_htmx_would_swap_in_says_so_and_swaps_nothing(
     big = b"selected=1&" * 7_000
     for method, target, body in (
         ("POST", "/tasks/bulk/done", big),
-        ("DELETE", "/tasks/bulk", big),
         ("POST", "/tasks/validate-title", big),
         ("POST", "/tasks/validate-team", big),
         ("POST", "/tasks/preview", big),
@@ -405,9 +404,7 @@ async def test_a_bulk_action_which_empties_the_last_page_answers_the_page_before
     status, _, answer = await request(
         showcase,
         "DELETE",
-        "/tasks/bulk?page=4",
-        headers=FORM,
-        body=form_of(selected=["25", "26"]),
+        "/tasks/bulk?page=4&selected=25&selected=26",
     )
     assert status == 200
     assert "Deleted: 2." in answer
@@ -422,7 +419,9 @@ async def test_a_bulk_action_with_an_address_of_no_list_changes_nothing(
     before = dict(data.TASKS)
     body = form_of(selected=["1", "2"])
     for method, target in (("POST", "/tasks/bulk/done"), ("DELETE", "/tasks/bulk")):
-        status, _, _ = await request(showcase, method, f"{target}?{query}", headers=FORM, body=body)
+        status, _, _ = await request(
+            showcase, method, f"{target}?{query}&{body.decode()}", headers=FORM, body=body
+        )
         assert (status, dict(data.TASKS)) == (404, before), method
 
 
@@ -1502,6 +1501,19 @@ async def test_a_role_which_is_refused_is_the_editor_again_with_the_error(
     assert "<form" in answer
     assert "nothing:at-all" not in answer
     assert list(roles.ROLES) == ["admin", "editor", "reviewer", "viewer", "auditor"]
+
+
+@pytest.mark.parametrize(
+    "target", ["", "/new", "/bindings", "/effective", "/roles/editor", "/roles/nothing"]
+)
+@pytest.mark.asyncio
+async def test_every_page_of_the_authorization_marks_its_item_of_the_navigation(
+    showcase: Starlette, target: str
+) -> None:
+    _, _, answer = await request(showcase, "GET", f"/authorization{target}")
+    item = re.search(r'<a href="/authorization"[^>]*>', answer)
+    assert item is not None
+    assert 'aria-current="page"' in item[0]
 
 
 @pytest.mark.asyncio

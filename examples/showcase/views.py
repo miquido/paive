@@ -35,7 +35,6 @@ from examples.showcase.data import (
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
     Action,
-    Address,
     Branding,
     FieldMessage,
     FormErrors,
@@ -220,7 +219,6 @@ def theme_of(request: Request, /) -> Theme:
 def shell(
     title: str,
     *content: Node,
-    current: Address | None = None,
     crumbs: Sequence[Crumb] = (),
     actions: Node = None,
     status_code: int = 200,
@@ -230,10 +228,10 @@ def shell(
 ) -> Response:
     """A page of the application: the navigation beside a header and the content.
 
-    The navigation marks the item of the declared screen being served, or of the one above it; the
-    page of a plain route gives the handler of its item as ``current``. Every address is made from
-    the routes of the application (``routing()``), so the page may be at any depth, and the
-    application mounted anywhere; only the static files below the mount base are written from it.
+    The navigation marks the item of the screen being served, or of the one above it. Every address
+    is made from the routes of the application (``routing()``), so the page may be at any depth, and
+    the application mounted anywhere; only the static files below the mount base are written from
+    it.
     """
     base = mount_base(current_request())
     # The favicon and the logo are the Branding's: their addresses hold the mount base, known only
@@ -252,7 +250,6 @@ def shell(
         return _page(
             title,
             content,
-            current,
             crumbs,
             actions,
             status_code,
@@ -265,7 +262,6 @@ def shell(
 def _page(
     title: str,
     content: Sequence[Node],
-    current: Address | None,
     crumbs: Sequence[Crumb],
     actions: Node,
     status_code: int,
@@ -382,7 +378,6 @@ def _page(
                         ),
                         label=words.main,
                         id="main-nav",
-                        current=current,
                     ),
                     gap="small",
                 ),

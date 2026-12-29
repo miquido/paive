@@ -62,13 +62,15 @@ once and the main features of the library:
     and a contact edited in a dialog an answer opens (`Open`), which the answer of a saved form closes
     (`Close`), with a `confirm_dialog` opened above it, and a `sheet` at each side whose refused form
     answers with a toast
-- the pages and what they ask for (`pages.py`) are declared: `@screen` with its `parent=`, from which
-    the side navigation marks its item, and `@fragment`, their parameters typed (the query of the
-    list is the `State` `data.Query`) and their addresses written with `.at(...)`
-- what changes something (`actions.py`) is an `@action`, its form a `Submitted` with a `limit=`: the
-    page and the live check of a field share one `State`. Two read their body by hand: the message of
-    the chat, whose composer shows why it was refused, and the bulk deletion, a `DELETE`
-- `/lab/handbook`: three declared screens too: a
+- the handlers are declared: a page is a `@screen` with its `parent=`, from which the side navigation
+    marks its item, and what a page asks for is a `@fragment`, their parameters typed (the query of
+    the list of tasks is the `State` `data.Query`) and their addresses written with `.at(...)`
+- what changes something is an `@action`, its form a `Submitted` with a `limit=`: the page and the
+    live check of a field share one `State`. The message of the chat is read by hand, as its composer
+    shows why it was refused
+- one handler is not declared, `lab.chosen`, which answers a `GET` and a `DELETE`: `app.py` lists it
+    as a plain `Route`, the fallback for what a declaration does not say
+- `/lab/handbook`: three screens, a
     `nav_list` which marks the item of the screen, or of its parent, without `current=`, and a
     `back_link` in a `header_bar`
 - `/authorization` (`authorization.py`, its in-memory data `roles.py`): `nav_tabs` of whole pages (Roles,
@@ -76,7 +78,7 @@ once and the main features of the library:
     with a live `search` filter and the open role current, and an editor which is a `form` of one
     `checkbox_set` for each group of permissions (`DescribedOption`, a head box and a count), a
     sticky `form_actions` with a `confirm_dialog` to delete, an `unsaved_status` and a Discard button,
-    saved with `bind_form` and answered with `update(...)` of the list and the editor
+    saved as a `Submitted` and answered with `update(...)` of the list and the editor
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)
@@ -109,11 +111,11 @@ then open <http://127.0.0.1:8000> (`uvicorn` is a development dependency of the 
 paive installed from PyPI, copy the `showcase` directory and run `pip install paive uvicorn` and
 `uvicorn showcase.app:app --reload`.
 
-The modules are short on purpose: `app.py` holds the application and its routes (`declared(pages, actions, lab)`
-and the handlers which are listed as a `Route`), `pages.py` and `actions.py` the handlers (what is
-read, what changes), `views.py` what several pages share, `data.py` the tasks and
-`roles.py` the roles (the handlers and views of that page are `authorization.py`), and `lab.py` the
-rest of the components.
+The modules are short on purpose: `app.py` holds the application and its routes
+(`declared(pages, actions, authorization, lab)`, one plain `Route` and the static files), `pages.py`
+and `actions.py` the handlers (what is read, what changes), `views.py` what several pages share,
+`data.py` the tasks and `roles.py` the roles (the handlers and views of that page are
+`authorization.py`), and `lab.py` the rest of the components.
 
 ## Browser tests
 
