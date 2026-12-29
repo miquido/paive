@@ -47,8 +47,10 @@ from paive._hooks import (
     HINT_SUFFIX,
     TYPING_WAVE,
 )
+from paive._moments import local_moment, today
 from paive._routing import Address, address_for
 from paive._streams import close_source
+from paive._zones import utc_of
 from paive.components._base import (
     CHEVRON_DOWN,
     CHEVRON_END,
@@ -112,9 +114,9 @@ from paive.components._fields import (
     verified_accept,
 )
 from paive.components._forms import form_actions, form_answering
-from paive.components._icons import IconName, icon
+from paive.components._icons import IconName, drawn, icon
 from paive.components._layout import VISUALLY_HIDDEN
-from paive.formatting import time_of
+from paive.formatting import day, time_of_day
 from paive.markup import (
     Child,
     Element,
@@ -125,6 +127,7 @@ from paive.markup import (
     Styles,
     check_identifier,
     htmx,
+    svg,
 )
 from paive.texts import Texts, client_template
 
@@ -146,9 +149,11 @@ _LOG: Final = htmx.style(
     border_radius="var(--pv-radius-lg)",
     when={":focus-visible": focus_ring(2)},
 )
-# a message is as wide as its text, up to a share of the log, and its words wrap where they must
+# a message is as wide as its text, up to a share of the log, and its words wrap where they must;
+# its column is never wider than the message, so the name of a long file is cut short
 _MESSAGE: Final = htmx.style(
     display="grid",
+    grid_template_columns="minmax(0, 1fr)",
     gap="0.25rem",
     min_width=0,
     max_width="min(520px, 85%)",
@@ -249,7 +254,7 @@ _TONED: Final[Mapping[Tone, Style | None]] = {
 _STATUS: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     color="var(--pv-muted)",
-    when={" > svg": {"margin-inline-end": "0.25rem"}},
+    when={" > svg": {"width": "0.875rem", "height": "0.875rem", "margin-inline-end": "0.25rem"}},
 )
 # the status of a message with its Retry button
 _STATUS_ROW: Final = htmx.style(
@@ -258,9 +263,12 @@ _STATUS_ROW: Final = htmx.style(
     align_items="center",
     gap="0.25rem 0.5rem",
 )
+# the accent of a mark on the log: the lighter one in the dark scheme, where the fill of the accent
+# is too dim to be seen
+_ACCENT_MARK: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 # a step which waits for the reader: the accent rail and status, and the panel of the question
 _WAITING: Final = htmx.style(color="var(--pv-accent-fg)", font_weight=500)
-_STEP_APPROVAL: Final = htmx.style(border_inline_start_color="var(--pv-accent)")
+_STEP_APPROVAL: Final = htmx.style(border_inline_start_color=_ACCENT_MARK)
 # the page fill under the question in the light scheme, the second surface in the dark one, where
 # the page is darker than the log (``color-scheme`` is the one of the tokens of ``Branding``)
 _APPROVAL_PANEL: Final = htmx.style(
@@ -302,9 +310,11 @@ _TYPING_DOT: Final = htmx.style(
     },
 )
 # a step of the work behind a reply is a compact, muted row with a rail at its start - no bubble,
-# no fill; the rail is a border, which forced colors keep, and the row stands 2px from it
+# no fill; the rail is a border, which forced colors keep, and the row stands 2px from it. A full
+# log does not squeeze it: its least height would let it, and the lines of its words fall out of it
 _STEP: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
+    flex="none",
     min_width=0,
     padding_inline_start="2px",
     color="var(--pv-muted)",
@@ -351,12 +361,21 @@ _STEP_SUMMARY: Final = htmx.style(
     },
 )
 _STEP_DETAILS: Final = htmx.style(when={"[open] > summary::before": {"transform": CHEVRON_DOWN}})
+# what a step was given and returned: code in it is small, in the full colour of a text
 _STEP_BODY: Final = htmx.style(
     display="grid",
     gap="0.4rem",
     min_width=0,
     padding="0.25rem 0 0.25rem 1.75rem",
-    when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
+    when={
+        " > :first-child": {"margin-top": 0},
+        " > :last-child": {"margin-bottom": 0},
+        " pre": {
+            **TEXT_STYLES["code-small"],
+            "line-height": "calc(18 / 12)",
+            "color": "var(--pv-text)",
+        },
+    },
 )
 _NOTICE_RULE: Final = {
     "content": '""',
@@ -369,7 +388,7 @@ _NOTICE: Final = htmx.style(
     display="flex",
     align_items="center",
     justify_content="center",
-    gap="0.5rem",
+    gap="0.75rem",
     margin=0,
     text_align="center",
     overflow_wrap="anywhere",
@@ -385,6 +404,7 @@ _NOTICE_TEXT: Final = htmx.style(
     justify_content="center",
     gap="0.25rem",
     min_width=0,
+    when={" > svg": {"width": "0.875rem", "height": "0.875rem"}},
 )
 _NOTICE_TIME: Final = htmx.style(
     display="inline-flex",
@@ -414,7 +434,7 @@ _GLINT: Final = htmx.style(
     place_items="center",
     width="1.5rem",
     height="1.5rem",
-    color="var(--pv-accent)",
+    color=_ACCENT_MARK,
     when={" > svg": {"animation": f"{GLINT_STAR} {_GLINT_TIME} ease-out"}},
 )
 # a spark is a star of four points cut out of a square of the light accent; it is shown only while
@@ -513,10 +533,12 @@ _CLOSED: Final = htmx.style(
 # writes on the form); the hints are not shown while an error is, which is written before them for
 # that. An error while empty is out of the flow, so it takes no row and no gap (and stays in the
 # tree of accessibility). A composer which takes files is the root of a drop zone, which shows the
-# files dragged over it. The keys are "<area id>-keys", as the hint is "<area id>-hint"
+# files dragged over it. Its column is never wider than the composer, so the name of a long file is
+# cut short. The keys are "<area id>-keys", as the hint is "<area id>-hint"
 _KEYS_SUFFIX: Final = "-keys"
 _COMPOSER: Final = htmx.style(
     display="grid",
+    grid_template_columns="minmax(0, 1fr)",
     gap="0.25rem",
     max_width="45rem",
     border_radius="var(--pv-radius)",
@@ -697,11 +719,19 @@ class ChatEmpty(State):
     ] = None
 
 
+# the star of four points of an empty log and the square of Stop: smaller than the icons of
+# ``ui.icon``, drawn for the chat alone
+_STAR_MARK: Final = drawn(
+    svg.path(d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"), size="large"
+)
+_STOP_MARK: Final = drawn(svg.rect(x=7, y=7, width=10, height=10, rx=1.5), size="small")
+
+
 def _empty(empty: ChatEmpty, /) -> Node:
     # the spark is decoration: the title says who the conversation is with
     return htmx.div(
         htmx.span(
-            icon("sparkles", size="large"),
+            _STAR_MARK,
             htmx.span(css=[_SPARK, _SPARK_EARLY]),
             htmx.span(css=[_SPARK, _SPARK_LATE]),
             aria_hidden=True,
@@ -1052,6 +1082,17 @@ def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
     return htmx.ul(*chips, css=CHIPS)
 
 
+def _time(at: datetime, /) -> Node:
+    # the time of day of an item of today, on the clock of the ``Formats``, after its date else; the
+    # moment in full, in UTC, is its ``datetime``, as ``time_of`` writes it
+    local: datetime = local_moment(at)
+    clock: str = time_of_day(local.time())
+    return htmx.time(
+        clock if local.date() == today() else f"{day(local)} {clock}",
+        datetime=utc_of(at).isoformat(timespec="seconds"),
+    )
+
+
 @adopts_id
 def chat_message(
     content: Child,
@@ -1078,7 +1119,13 @@ def chat_message(
     sent one by the text alone; write the outcome in words as well - the colour is no more than a
     hint. With a ``ChatPending`` the message is ``aria-busy``, a pending line stands where the
     status text would and a caret ends the text of the bubble - the message which is still being
-    written; send it again when it is done.
+    written; send it again when it is done. One without content yet has no bubble, only the line.
+
+    The time of an item of today is its time of day (``14:01``), of any other day its date and time
+    (``2026-12-12 14:01``), by the time zone and the conventions of the ``Formats``; the zone is
+    not written, and the moment in full is in the ``datetime`` of the ``time``. What today is is
+    decided as the item is written: one still shown on the next day keeps its text until the page
+    is loaded again.
 
     ``attachments`` are the files the message carries (``ChatAttachment``), a row of chips under
     the bubble: the name, the size and, when the file can be saved, a button which saves it. A
@@ -1102,12 +1149,12 @@ def chat_message(
         )
 
     message_id: str | None = own_id(id, what="Chat message id")
-    bubbled: bool = not (attachments and is_empty(content))
+    bubbled: bool = not ((attachments or pending) and is_empty(content))
     progress: Node | None = _progress(status, texts.typing_text)
     root: Element = htmx.article(
         htmx.div(
             htmx.strong(author),
-            time_of(at) if at is not None else None,
+            _time(at) if at is not None else None,
             css=_MESSAGE_META,
         ),
         (
@@ -1245,7 +1292,7 @@ def chat_step(
     For a lookup, a search, a computation, a piece of reasoning - what happened before the answer,
     compact and muted, so it is told from a ``chat_message`` at a glance. It shows the ``title``,
     the ``description`` - muted, a summary of what the step was given, wrapped where it does not
-    fit - the ``status`` and, when ``at`` is given, the time. The ``status`` is
+    fit - the ``status`` and, when ``at`` is given, the time, as of a message. The ``status`` is
     a ``ChatStatus``, as of a message (a failed step is told by its text, its ``tone`` - heavier,
     coloured - and the icon of the tone), a ``ChatPending``: the step is still going,
     ``aria-busy``, with the pending line (``Texts.chat_step_pending_text`` by default), or a
@@ -1275,7 +1322,7 @@ def chat_step(
             else None
         ),
         _progress(status, texts.chat_step_pending_text),
-        time_of(at) if at is not None else None,
+        _time(at) if at is not None else None,
     ]
     marks: Mapping[str, str] | None = (
         {CHAT_PENDING: ""} if pending else {CHAT_APPROVAL: ""} if approval is not None else None
@@ -1367,16 +1414,16 @@ def chat_notice(
     shortened, someone joined.
 
     It is never a bubble. ``text`` is not empty; ``at`` is shown as a ``time`` after it and a dot,
-    in the plain muted look. A ``tone`` other than ``info`` colours the line, makes it heavier and
-    puts the icon of the tone before it, as the status of a message is, so say what happened in
-    words - the colour is no more than a hint.
+    as of a message, in the plain muted look. A ``tone`` other than ``info`` colours the line, makes
+    it heavier and puts the icon of the tone before it, as the status of a message is, so say what
+    happened in words - the colour is no more than a hint.
     """
     return htmx.p(
         htmx.span(
             None if tone == "info" else icon(tone, size="small"),
             accessible_name(text, what="A chat notice text"),
             (
-                htmx.span(htmx.span("·", aria_hidden=True), time_of(at), css=_NOTICE_TIME)
+                htmx.span(htmx.span("·", aria_hidden=True), _time(at), css=_NOTICE_TIME)
                 if at is not None
                 else None
             ),
@@ -1682,7 +1729,13 @@ def chat_composer(
     )
     buttons: Node = htmx.div(
         button(send_label, "submit", variant="secondary", icon="send"),
-        button(stop_label, variant="secondary", icon="square", data={CHAT_STOP: ""}),
+        htmx.button(
+            _STOP_MARK,
+            stop_label,
+            type="button",
+            css=button_styles("secondary", "medium", False),
+            data={CHAT_STOP: ""},
+        ),
         css=_COMPOSER_BUTTONS,
     )
     # the errors before the hints, which they hide while they say something

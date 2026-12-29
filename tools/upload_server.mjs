@@ -9,7 +9,10 @@ import http from "node:http";
 
 const forward = (target, request, response) => {
   const { headers, method, url } = request;
-  const onward = http.request(new URL(url, target), { headers, method }, (answer) => {
+  // a connection of its own: the server closes one which was idle for some seconds, and a request
+  // sent on it as it does gets no answer
+  const options = { agent: false, headers, method };
+  const onward = http.request(new URL(url, target), options, (answer) => {
     response.writeHead(answer.statusCode, { ...answer.headers, connection: "close" });
     answer.pipe(response);
   });

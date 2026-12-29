@@ -1,8 +1,10 @@
 import asyncio
 import inspect
+import re
 from collections.abc import AsyncIterable, AsyncIterator, MutableSequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
+from typing import Self
 
 import pytest
 from haiway import ObservabilityLevel, ValidationError, ctx
@@ -11,7 +13,14 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 import paive
-from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response, view
+from paive import (
+    STREAM_END,
+    DownloadSources,
+    Endpoint,
+    _moments,
+    event_stream_response,
+    view,
+)
 from paive._hooks import (
     CHAT_APPROVAL,
     CHAT_EARLIER,
@@ -92,7 +101,7 @@ from paive.components._chat import (
 from paive.components._drop_zone import CHIP
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
-from paive.formatting import Formats, time_of
+from paive.formatting import Formats
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
@@ -132,13 +141,67 @@ def test_chat_message_names_its_author_and_wraps_the_content_in_a_bubble() -> No
     assert "<time" not in html
 
 
+# the time of an item of a day which is not today
+_TIME = '<time datetime="2026-03-04T12:30:00+00:00">2026-03-04 12:30</time>'
+
+
 def test_chat_message_shows_the_time_and_the_status() -> None:
     moment = datetime(2026, 3, 4, 12, 30, tzinfo=UTC)
     html = render(chat_message("Hi", author="Ann", at=moment, status=ChatStatus(text="Sent")))
-    assert render(time_of(moment)) in html
+    assert _TIME in html
     assert ">Sent</span>" in html
     # the status follows the message
     assert html.index("Hi") < html.index("Sent")
+
+
+@pytest.mark.asyncio
+async def test_an_item_of_today_shows_its_time_alone_and_an_older_one_its_date(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            # half an hour into 5 March in Warsaw
+            return cls(2026, 3, 4, 23, 30, tzinfo=UTC).astimezone(tz)
+
+    monkeypatch.setattr(_moments, "datetime", Clock)
+    early = datetime(2026, 3, 4, 8, 5, tzinfo=UTC)
+    late = datetime(2026, 3, 4, 23, 5)
+    after = datetime(2026, 3, 5, 0, 1, tzinfo=UTC)
+
+    def written(at: datetime) -> str:
+        shown = {
+            re.findall(r"<time .*?</time>", item)[0]
+            for item in (
+                render(chat_message("Hi", author="Ann", at=at)),
+                render(chat_step("Looked up", at=at)),
+                render(chat_notice("Archived", at=at)),
+            )
+        }
+        assert len(shown) == 1
+        return shown.pop()
+
+    # the day of UTC, the default
+    assert written(early) == '<time datetime="2026-03-04T08:05:00+00:00">08:05</time>'
+    assert written(late) == '<time datetime="2026-03-04T23:05:00+00:00">23:05</time>'
+    assert written(after).endswith(">2026-03-05 00:01</time>")
+    # the day, the clock and the order of the ``Formats`` of the application
+    formats = Formats(time_zone="Europe/Warsaw", clock="12h", date_order="dmy", date_mark=".")
+    async with ctx.scope("test", formats):
+        assert written(early) == (
+            '<time datetime="2026-03-04T08:05:00+00:00">04.03.2026 9:05 AM</time>'
+        )
+        assert written(late) == '<time datetime="2026-03-04T23:05:00+00:00">12:05 AM</time>'
+        assert written(after).endswith(">1:01 AM</time>")
+
+
+def test_a_pending_message_without_a_text_has_no_bubble() -> None:
+    empty = render(chat_message("", author="Ann", status=ChatPending()))
+    assert empty == render(chat_message(None, author="Ann", status=ChatPending()))
+    # who writes, then the pending line, with nothing between them
+    assert re.search(r"<strong>Ann</strong></div><span data-chat-pending-line", empty)
+    begun = render(chat_message("Hel", author="Ann", status=ChatPending()))
+    assert ">Hel</div>" in begun
 
 
 def test_the_two_sides_differ_in_style_and_both_are_valid() -> None:
@@ -211,7 +274,7 @@ def test_send_is_secondary_and_takes_the_primary_look_while_the_composer_holds_a
     assert render(icon("send", size="small")) in send
     assert "disabled" not in send
     stop = html[html.index(f"data-{CHAT_STOP}") :].split("</button>", 1)[0]
-    assert render(icon("square", size="small")) in stop
+    assert '<rect x="7" y="7" width="10" height="10"' in stop
     buttons = _COMPOSER_BUTTONS.css.replace(" ", "")
     filled = f":is([data-{CHAT_FILLED}]*)>[type=submit]"
     assert f"{filled}{{color:var(--pv-accent-text);background:var(--pv-accent)}}" in buttons
@@ -548,7 +611,7 @@ def test_a_step_shows_its_description_its_status_and_its_time() -> None:
         )
     )
     assert html.index("Looked up") < html.index("order 12") < html.index("Done")
-    assert render(time_of(moment)) in html
+    assert _TIME in html
     bare = render(chat_step("Looked up"))
     assert "<time" not in bare
     assert "order 12" not in bare
@@ -624,7 +687,7 @@ def test_a_notice_is_one_muted_line_which_is_no_bubble() -> None:
     html = render(chat_notice("Earlier messages were archived.", at=moment))
     assert html.startswith("<p")
     assert "Earlier messages were archived." in html
-    assert render(time_of(moment)) in html
+    assert _TIME in html
     assert "<article" not in html
     assert "<time" not in render(chat_notice("x"))
 
@@ -1499,7 +1562,7 @@ def test_a_notice_of_a_tone_has_its_icon_and_its_time_after_a_hidden_dot() -> No
     html = render(chat_notice("Shortened", tone="warning", at=moment))
     drawn = render(icon("warning", size="small"))
     assert html.index(drawn) < html.index("Shortened")
-    assert '<span aria-hidden="true">·</span>' + render(time_of(moment)) in html
+    assert '<span aria-hidden="true">·</span>' + _TIME in html
     plain = render(chat_notice("Archived", at=moment))
     assert "<svg" not in plain
     assert "·" not in render(chat_notice("Archived"))

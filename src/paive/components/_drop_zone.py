@@ -640,7 +640,8 @@ def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
 
 
 def chip_item() -> Node:
-    """A file held as a chip - its name, its size and the button which removes it (internal).
+    """A file held as a chip - its icon, its name, its size and the button which removes it
+    (internal).
 
     The item of ``held_files`` for the composer of a chat, the button named by
     ``drop_zone_remove_label`` of ``Texts``. While the form sends the files, the chip shows the
@@ -650,6 +651,7 @@ def chip_item() -> Node:
     remove: str = _remove_label(None)
     cancel: str = _cancel_label(None)
     return htmx.li(
+        icon("file", size="small"),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_NAME),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
         _upload_words(),

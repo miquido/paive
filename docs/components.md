@@ -2575,7 +2575,14 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     still being written: it is `aria-busy` (and has the hook `CHAT_PENDING`, `data-chat-pending`),
     shows the pulsing dots with the text, `typing_text` of `Texts` (`Writing…`) by default, and a
     2px caret ends the text of its bubble (after the last paragraph, list item, heading or block of
-    code of markdown); send the message again with a `ChatStatus`, or none, when it is done
+    code of markdown); a message without content yet has no bubble. Send the message again with a
+    `ChatStatus`, or none, when it is done
+- The time `at` of a message, a step or a notice is the time of day for an entry of today (`14:01`)
+    and the date and the time for any other (`2026-12-12 14:01`), in the time zone and the
+    conventions of the `Formats` of the context (see [Formatting](frontend.md#formatting)), without
+    the zone; the `datetime` of the `time` element is the whole moment in UTC. Today is the day on
+    which the entry is written: one still shown on the next day keeps its text until the page is
+    loaded again
 - `retry` of `chat_message` is an `Action`: a small Retry button (`chat_message_retry_label` of
     `Texts`) after the status, whose handler answers with `update` of the message by its id. The
     button is named by its text and the start of the message (its first words, about 40 characters,

@@ -650,11 +650,13 @@ def editing(value: str, error: str | None = None) -> Node:
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
       attachments=(), retry=None)`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
-    `ui.markdown(...)`; `at` is a `datetime`; `status` is `ChatStatus(text=, tone="info")` (exported
+    `ui.markdown(...)`; `at` is a `datetime`, shown as `14:01` when it is of today and as
+    `2026-12-12 14:01` else (of a step and a notice too; by the `Formats`, without the zone, decided
+    as the item is written); `status` is `ChatStatus(text=, tone="info")` (exported
     by `paive.components`), whose `tone` colours it and puts the icon of the tone before it: write
     the outcome in words too, or `ChatPending(text=None)`: still being written, `aria-busy` with the
     hook `CHAT_PENDING`, shown as the pulsing dots with the text (`Texts.typing_text`, "Writing…")
-    and a caret at the end of the bubble; send the message again when done. `retry` is an `Action`:
+    and a caret at the end of the bubble, which a message without content does not have; send the message again when done. `retry` is an `Action`:
     a small Retry button after the status (`Texts.chat_message_retry_label`), named with the
     start of the message, whose handler answers with `update` of the message; it needs an `id`,
     and a pending message takes none. `side` is

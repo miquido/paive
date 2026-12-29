@@ -659,3 +659,62 @@ test("the page passes axe while the files of a message are sent and processed", 
   await expect(zone).toHaveAttribute(STAGE, "processing");
   expect(await scan(page)).toEqual([]);
 });
+
+// names as cameras and exports make them, with nothing to break them at
+const LONG = `${"quarterly-report-of-all-open-refunds-".repeat(4)}final.txt`;
+const LONG_REFUSED = LONG.replace(".txt", ".exe");
+const PHONE_HEIGHT = 700; // px
+
+// how far the content of an element goes past its width
+const overflowOf = (element) => element.scrollWidth - element.clientWidth;
+
+for (const width of [390, 320]) {
+  test(`long file names stay in a page ${width} wide, held, sent and refused`, async ({ page }) => {
+    await page.setViewportSize({ height: PHONE_HEIGHT, width });
+    const { area, chips, input, log } = await open(page);
+    const pageOverflow = () => page.locator("html").evaluate(overflowOf);
+    const refused = page.locator("#pv-message-attachments-refused").getByRole("listitem");
+    await input.setInputFiles([
+      { buffer: Buffer.from("x"), mimeType: "application/x-msdownload", name: LONG_REFUSED },
+    ]);
+    await expect(refused).toHaveCount(1);
+    expect(await pageOverflow()).toBe(0);
+
+    await input.setInputFiles([file(LONG)]);
+    await expect(chips.getByRole("listitem")).toHaveCount(1);
+    expect(await pageOverflow()).toBe(0);
+    await expect(page.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+    // the name gives way, not the size nor the button after it
+    await expect(chips.getByRole("button", { name: `Remove ${LONG}` })).toBeInViewport({
+      ratio: 1,
+    });
+
+    // held back, so the chip shows the upload
+    let release = () => undefined;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/chat/send", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await area.press("Enter");
+    await expect(chips.getByText("Uploading")).toBeVisible();
+    expect(await pageOverflow()).toBe(0);
+    release();
+
+    await expect(sentWith(log, LONG)).toHaveCount(1);
+    await expect(log.locator(REPLY)).toContainText(ENDED);
+    expect(await log.evaluate(overflowOf)).toBe(0);
+    expect(await pageOverflow()).toBe(0);
+  });
+}
+
+test("a file held has the icon of a file, as one a message carries", async ({ page }) => {
+  const { chips, input, log } = await open(page);
+  await input.setInputFiles([file("held.txt")]);
+  const drawn = (chip) => chip.evaluate((element) => element.firstElementChild.outerHTML);
+  expect(await drawn(chips.getByRole("listitem"))).toBe(
+    await drawn(log.getByRole("listitem").filter({ hasText: "activity.csv" })),
+  );
+});
