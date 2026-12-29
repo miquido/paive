@@ -16,7 +16,7 @@ from starlette.applications import Starlette
 from starlette.endpoints import HTTPEndpoint
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
-from starlette.routing import BaseRoute, Host, Mount, Route, WebSocketRoute
+from starlette.routing import BaseRoute, Host, Mount, Route, Router, WebSocketRoute
 from starlette.types import ASGIApp, Message
 from starlette.websockets import WebSocket
 
@@ -794,7 +794,48 @@ async def test_values_the_route_splits_otherwise_are_refused(serve: Serve) -> No
     # read as ``a.tar`` and ``gz``
     text = (await call(app, "GET", "/written?name=a&kind=tar.gz"))[2].decode()
     assert text.startswith("refused")
-    assert "the route reads other values" in text
+    assert "of the route '/files/{name}.{kind}'" in text
+    assert "reads the address as other values, name='a.tar', kind='gz'" in text
+
+
+@pytest.mark.asyncio
+async def test_a_value_the_route_does_not_match_is_refused(serve: Serve) -> None:
+    async def written(request: Request) -> Response:
+        return PlainTextResponse(address(Endpoint(files, rest="a\nb")))
+
+    app = await serve((Route("/written", written), Route("/files/{rest:path}", files)))
+    with pytest.raises(MarkupError, match="the route does not match the address"):
+        await call(app, "GET", "/written")
+
+
+@pytest.mark.asyncio
+async def test_only_the_route_which_is_chosen_refuses_the_values(serve: Serve) -> None:
+    async def written(request: Request) -> Response:
+        target = Endpoint(echoed, name="a", kind=request.query_params["k"])
+        return PlainTextResponse(address(target))
+
+    async def echoed(request: Request) -> Response:
+        return PlainTextResponse("{name} {kind}".format_map(request.path_params))
+
+    def under(path: str) -> Sequence[BaseRoute]:
+        return [Route("/written", written), Route(path, echoed)]
+
+    # the first misreads the values, or leads elsewhere with them
+    for misreading, kind in (("/{name}.{kind}", "tar.gz"), ("/{name}/{kind:path}", "..")):
+        chosen = under("/f/{name}/x{kind}")
+        for routes, base in (
+            ([Mount("/a", routes=under(misreading)), Mount("/b", routes=chosen)], "/b"),
+            ([Host("other.test", app=Router(under(misreading))), *chosen], ""),
+            ([Mount("/t/{x}", routes=under(misreading)), *chosen], ""),
+        ):
+            app = await serve(routes)
+            text = (await call(app, "GET", f"{base}/written?k={kind}"))[2].decode()
+            assert text == f"{base}/f/a/x{kind}"
+            assert (await call(app, "GET", text))[2].decode() == f"a {kind}"
+
+        app = await serve([Mount("/a", routes=under(misreading)), Mount("/b", routes=chosen)])
+        with pytest.raises(MarkupError, match="cannot take the path parameters"):
+            await call(app, "GET", f"/a/written?k={kind}")
 
 
 @pytest.mark.asyncio

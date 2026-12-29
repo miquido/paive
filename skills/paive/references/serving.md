@@ -336,7 +336,7 @@ app = application(ServerContext(), routes=declared(home, task_page))
     does not fit is a `404`, unknown keys are ignored. `Sensitive`, `*args`, `**kwargs`,
     positional-only and unannotated parameters are a `TypeError` when declared.
 - `handler.at(...)` takes what the function takes and is an `Endpoint` for any `Address`, defaults
-    left out; the handler alone is an address when nothing has to be given. A value no address is
+    left out (a `bool` which is `True` is written); the handler alone is an address when nothing has to be given. A value no address is
     read back as is a `MarkupError`: a blank text, an empty list where the default has items, a
     `datetime` without a time zone, `"/"`, `"."` or `".."` in the path.
 - `@screen(path, parent=tasks)` names the screen above this one. `ui.nav_list` and `ui.nav_tabs`

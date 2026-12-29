@@ -689,8 +689,11 @@ class Resolved(State):
 _PLACEHOLDER: Final = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 
-def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /) -> str | None:
-    # the path of the route with the values in it, ``None`` where it takes other parameters
+def _written(
+    route: Route, handler: Handler, params: Mapping[str, str | int], /
+) -> tuple[str, str | None] | None:
+    # the path of the route with the values in it, and why it is no address of them if it is none;
+    # ``None`` where the route takes other parameters
     if set(route.param_convertors) != set(params):
         return None
 
@@ -714,26 +717,30 @@ def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /)
         # decodes the path before it is matched, so the route sees the value as given
         segments[name] = quote(text, safe="/" if isinstance(convertor, PathConvertor) else "")
 
-    # a declared handler is refused by ``resolve``, which says how its address is written
-    if not isinstance(handler, DeclaredHandler):
-        path: str = _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
-        refused: str | None = None
-        if leads_elsewhere(path):
-            refused = (
-                "a browser reads a host after a leading '//' and resolves the segments '.' and "
-                "'..', so the address would lead elsewhere"
-            )
+    return (
+        _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format),
+        # a declared handler is refused by ``resolve``, which says how its address is written
+        None if isinstance(handler, DeclaredHandler) else _misread(route, texts),
+    )
 
-        elif (read := route.path_regex.match(path)) is None or read.groupdict() != texts:
-            refused = "the route reads other values from the address, as it cannot tell them apart"
 
-        if refused is not None:
-            raise MarkupError(
-                f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) of the "
-                f"route {route.path!r}: {refused}"
-            )
+def _misread(route: Route, texts: Mapping[str, str], /) -> str | None:
+    # why the path with the ``texts`` in it does not lead to the route with them, if it does not
+    path: str = _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
+    if leads_elsewhere(path):
+        return (
+            "a browser reads a host after a leading '//' and resolves the segments '.' and '..', "
+            "so the address would lead elsewhere"
+        )
 
-    return _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format)
+    read: re.Match[str] | None = route.path_regex.match(path)
+    if read is None:
+        return "the route does not match the address with them"
+
+    if read.groupdict() != texts:
+        return f"the route reads the address as other values, {_given(read.groupdict())}"
+
+    return None
 
 
 def _verbs(route: Route, /) -> Set[str] | None:
@@ -804,6 +811,7 @@ def _refused(
 class _Search(State):
     # what the routes of a handler came to for the given path parameters
     found: Mapping[str, Set[str] | None]  # the addresses with the methods taken there
+    misread: Mapping[str, str]  # why one of them does not lead to the route, by the address
     named: Set[str]  # the path parameters of every route of the handler
     reserved: Set[str]  # the routes with a path parameter named as an ``Endpoint`` field
     under: str | None  # a mount with path parameters of its own
@@ -814,6 +822,7 @@ def _search(
     entries: Sequence[_Entry], handler: Handler, params: Mapping[str, str | int], root: str, /
 ) -> _Search:
     found: MutableMapping[str, Set[str] | None] = {}
+    misread: MutableMapping[str, str] = {}
     named: MutableSet[str] = set()
     reserved: MutableSet[str] = set()
     under: str | None = None
@@ -826,8 +835,8 @@ def _search(
             continue
 
         named.add(", ".join(sorted(route.param_convertors)))
-        path: str | None = _written(route, handler, params)
-        if path is None:
+        written: tuple[str, str | None] | None = _written(route, handler, params)
+        if written is None:
             continue
 
         if entry.parametrised is not None:
@@ -838,7 +847,11 @@ def _search(
             hosted = entry.hosted
             continue
 
+        path, refusal = written
         full: str = root + entry.prefix + path
+        if refusal is not None:
+            misread[full] = f"of the route {route.path!r}: {refusal}"
+
         verbs: Set[str] | None = _verbs(route)
         if full in found:
             # one address with more routes, one for each method
@@ -847,7 +860,9 @@ def _search(
 
         found[full] = verbs
 
-    return _Search(found=found, named=named, reserved=reserved, under=under, hosted=hosted)
+    return _Search(
+        found=found, misread=misread, named=named, reserved=reserved, under=under, hosted=hosted
+    )
 
 
 def _below(
@@ -888,6 +903,13 @@ def _located(handler: Handler, params: Mapping[str, str | int], /) -> tuple[str,
         raise _refused(handler, params, found, searched)
 
     ((path, verbs),) = found.items()
+    # only of the route which was chosen: another one of the handler may misread the values
+    if path in searched.misread:
+        raise MarkupError(
+            f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) "
+            f"{searched.misread[path]}"
+        )
+
     return path, verbs
 
 
@@ -1157,8 +1179,8 @@ def address(target: Address, /) -> str:
         When the handler has no route which takes exactly the given path parameters, has more than
         one, is mounted with path parameters, or the application has no ``routing()`` middleware;
         when the values of the path parameters lead a browser elsewhere (a path which starts with
-        ``//``, a segment ``.`` or ``..``); or when a declared handler does not read the address of
-        an ``Endpoint`` written by hand.
+        ``//``, a segment ``.`` or ``..``), or are read by the route as others; or when a declared
+        handler does not read the address of an ``Endpoint`` written by hand.
     """
     match target:
         case str():

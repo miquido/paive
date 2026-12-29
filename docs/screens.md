@@ -2,8 +2,8 @@
 
 A screen is a page of the application, declared where it is written: an async function with its path
 and its typed parameters. Two more kinds of handler complete it: a fragment is anything else a page
-asks for, and an action changes something. Together they are the application, and there is no list
-of routes to keep in step.
+asks for, and an action changes something. Together they are the application: given a module,
+`declared` serves every handler in it, so there is no list of routes to keep in step.
 
 ```python
 from collections.abc import Sequence
@@ -49,14 +49,15 @@ Every address in it is a handler. `task_page.at(task_id=7, tab="history")` is
 | ----------------- | ------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | `@screen(path)`   | A page, which a link leads to and which a reload shows again             | `GET`                                            | `page(...)`                                                                                     |
 | `@fragment(path)` | What a page asks for and is no page: a part of it, a live stream, a file | `GET`                                            | `update(...)`, `fragment_response(...)`, `event_stream_response(...)`, `download_response(...)` |
-| `@action(path)`   | A change, or a request with a body                                       | `POST`, or `method="put"`, `"patch"`, `"delete"` | `update(...)`, also a stream or a file                                                          |
+| `@action(path)`   | A change, or a request with a body                                       | `POST`, or `method="put"`, `"patch"`, `"delete"` | `update(...)`, `event_stream_response(...)`                                                     |
 
-- The kind says the method and the role, not the body: a live feed is a fragment, an export which is
-    sent a form is an action
+- The kind says the method and the role, not what the answer holds: a live feed is a fragment, and a
+    chat message which is answered with a stream is an action
 - Every handler returns a `Response`. An element alone is not accepted, as it could be placed in
-    more than one way: `update(...)` places it by its id
-- An address has one handler for each method. A page and the change of what it shows can share one:
-    `@screen("/tasks/{task_id}")` and `@action("/tasks/{task_id}", method="put")`
+    more than one way: [`update(...)`](frontend.md#answering-with-update) places it by its id, the
+    one a `@view` has
+- A page and the change of what it shows can share an address: `@screen("/tasks/{task_id}")` and
+    `@action("/tasks/{task_id}", method="put")`
 - The function is given no request: `current_request()` is the one being served
 
 ## Parameters
@@ -66,12 +67,13 @@ A parameter which the path names is read from the path, any other from the query
 - One of the path is written `{name}`, its type being the annotation (`{name:path}` for a `str` with
     `/`: what the client sent, `..` included, not a safe path of a file), and has no default
 - One of the query is required without a default, and `X | None` needs `= None`. The types and the
-    rules are those of `bind_form`: a blank text is absent, a sequence is a repeated key, `Length`
-    and `Bounds` apply, and a `bool` is `True` when it is in the query and `False` when not,
-    whatever its default
+    rules are those of [`bind_form`](components.md#forms-and-validation): a blank text is absent, a
+    sequence is a repeated key, `Length` and `Bounds` apply, and a `bool` is `True` when it is in
+    the query and `False` when not, whatever its default
 - One which is a `State` is the query read as a form, for a filter form or a list with many
     settings, as `query` above
-- A `Sensitive` one is refused, as an address is kept in histories and logs
+- One marked `Sensitive` (of haiway, for a password) is refused, as an address is kept in histories
+    and logs
 
 A value which does not fit is answered `404`, as a page or a toast; other keys of the query are
 ignored. A `State` can refuse values which do not go together in its `__init__`: a `FieldError` is a
@@ -80,10 +82,12 @@ ignored. A `State` can refuse values which do not go together in its `__init__`:
 ## Addresses
 
 `handler.at(...)` takes what the function takes and is an address wherever paive takes one: `href`,
-`endpoint`, `current`, `push_url`, `update(navigate=...)`. The handler itself is one when nothing
-has to be given. See [Addresses](frontend.md#addresses) for how an address is found.
+`endpoint`, `current`, `update(navigate=...)`. The handler itself is one when nothing has to be
+given. Where only a text is taken, as by the `push_url` of an `Action`, give `address(...)` of it.
+See [Addresses](frontend.md#addresses) for how an address is found.
 
-- What equals its default is left out of the address
+- What equals its default is left out of the address, but for a `bool` which is `True`: one left out
+    is read as `False`
 - The address is read back as the values given, or is refused with a `MarkupError`: an address holds
     no blank text, no empty list where the default has items, no `datetime` without a time zone (one
     with a zone is written in UTC). Validate the text of a user before it is written into one
@@ -93,13 +97,16 @@ has to be given. See [Addresses](frontend.md#addresses) for how an address is fo
 ## Serving
 
 `declared(...)` makes the routes, for `routes=` or a `Mount`. In an application of more than one
-module give it the modules, `declared(tasks, people)`. Plain routes stand beside them:
-`routes=[*declared(tasks), Mount("/admin", routes=declared(admin)), Route("/health", health)]`.
+module give it the modules, `declared(task_screens, people_screens)`. Plain routes stand beside
+them: `routes=[Route("/health", health), *declared(task_screens, people_screens)]`.
 
 - A module gives every handler defined in it, not one it imports, nor one made by a factory of
     another module: give that one by its name
 - The narrower of two paths which match is tried first (`/tasks/new` before `/tasks/{task_id}`),
     whatever the order of the declarations. Two handlers of one method at one path are refused
+- Both hold within one call of `declared`. Between two calls, and beside plain routes, the first
+    route of the list which matches answers, so give all the handlers of an application to one call,
+    and put a plain route before a declared path which matches it too
 - Declaring serves nothing by itself: a handler which is not given to `declared` has no address
 
 ## The screen above
@@ -228,7 +235,8 @@ app = application(ServerContext(), routes=declared(first_task, save_task))
     form again, and `submitted.files` the files of a `multipart/form-data` form by the name of their
     field. `strip` and `messages` of `bind_form` are given to `action`; `messages` may be a function
     without arguments, called for each form, for messages in the language of the request:
-    `messages=lambda: {"title": ctx.state(AppTexts).title_missing}`
+    `messages=lambda: {"title": ctx.state(AppTexts).title_missing}`, `AppTexts` being the words of
+    the application, see [Localization](localization.md)
 - `limit` is required with a `Submitted` and refused without one. A body above it is answered `413`
     and one which is no form `400`, as a page or a toast, before the handler is called; a bad
     address is a `404` before the body is read
@@ -241,12 +249,12 @@ app = application(ServerContext(), routes=declared(first_task, save_task))
 
 ## Streams and files
 
-A stream or a file is asked for with `GET`, so it is a fragment. When it needs a body it is an
-action.
+A live stream is a fragment which answers `event_stream_response(...)`, see
+[Server-Sent Events](frontend.md#server-sent-events). A file is one which answers
+`download_response(...)`: a `ui.download_button` leads to it, and an action which makes a file
+answers with a `Download` of its address, see [Downloads](frontend.md#downloads).
 
 ```python
-from collections.abc import AsyncGenerator
-
 from haiway.starlette import ServerContext
 from starlette.responses import Response
 
@@ -293,8 +301,16 @@ app = application(ServerContext(), routes=declared(reports, report_file, create_
 
 ## What is refused
 
-A mistake in a declaration is an error when the module is imported or the routes are made, never at
-a request. An address used for something its handler is not is a `MarkupError` when it is written:
+A mistake in a declaration is a `TypeError` or a `ValueError` when the module is imported or
+`declared` is called. Two show only at a request: a `messages` function which names an unknown
+field, and a `parent=` which is not served, once its address is needed.
+
+| Written                            | Refused, as                                                                       | Instead                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------- |
+| `@screen(path, parent=a_fragment)` | Only a screen is above a screen                                                   | The screen which holds the fragment     |
+| `Route("/tasks", a_screen)`        | A declared handler has its own path; a `MarkupError` when the application is made | `*declared(a_screen)` beside the routes |
+
+An address used for something its handler is not is a `MarkupError` when it is written:
 
 | Written                                    | Refused, as                             | Instead                                                                                                                           |
 | ------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -302,20 +318,19 @@ a request. An address used for something its handler is not is a `MarkupError` w
 | `update(navigate=an_action)`               | An action is sent, not visited          | Navigate to the screen which shows what changed                                                                                   |
 | `ui.link("Save", href=an_action)`          | A link asks with `GET`                  | `ui.button("Save", Action(endpoint=an_action))`                                                                                   |
 | `Action(endpoint=a_screen, method="post")` | A screen changes nothing                | Declare the change with `@action`                                                                                                 |
-| `screen(path, parent=a_fragment)`          | Only a screen is above a screen         | The screen which holds the fragment                                                                                               |
-| `Route("/tasks", a_screen)`                | A declared handler has its own path     | `*declared(a_screen)` beside the routes                                                                                           |
 
 ## From routes to declarations
 
 The two work side by side, in either direction: an address of a handler of a `Route` and one of a
 declared handler are given in the same places. So an application can move one handler at a time:
 
-1. Put the decorator on the function, with the path of its `Route` and without the convertors
-    (`{task_id:int}` is `{task_id}` with `task_id: int`)
+1. Put the decorator on the function, with the path of its `Route` and without the convertors but
+    `:path` (`{task_id:int}` is `{task_id}` with `task_id: int`, `{name:path}` stays)
 1. Replace `request` by the parameters which were read from `path_params` and `query_params`, and by
     a `Submitted` when it read a form. What is left of it is `current_request()`
 1. Replace the `Route` by `*declared(handler)`, and each `Endpoint(handler, ...)` by
     `handler.at(...)`
+1. Once all of them are moved, join the calls into one `declared(module)`
 
 A handler which answers more methods becomes one for each, and the two may call a function they
 share.

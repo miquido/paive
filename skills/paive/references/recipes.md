@@ -2212,7 +2212,7 @@ async def test_a_task_is_saved() -> None:
 ```
 
 Everything else is asked for through the application, with Starlette's `TestClient` (it needs
-`httpx`): a page and its policy, the reading of the address and of the form, the navigation. The
+`httpx2`): a page and its policy, the reading of the address and of the form, the navigation. The
 application of a test serves only the handlers it needs - those whose addresses are written too.
 
 <!-- not-run -->
