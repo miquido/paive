@@ -13,6 +13,7 @@ from starlette.responses import Response
 
 from examples.showcase import data, pages, views
 from examples.showcase.data import (
+    PreviewForm,
     Query,
     ServiceForm,
     Task,
@@ -26,7 +27,6 @@ from paive import (
     Bounds,
     Download,
     FormErrors,
-    Length,
     Paging,
     Remove,
     Submitted,
@@ -178,12 +178,6 @@ async def validate_title(submitted: Submitted[TitleForm]) -> Response:
 async def validate_team(submitted: Submitted[TeamForm]) -> Response:
     """The live check of the team: the whole field again, with what was sent."""
     return update(views.team_field(sent(submitted, "team"), error_of(submitted, "team")))
-
-
-class PreviewForm(State):
-    """The Markdown to preview: no longer than the form of the task takes."""
-
-    description: Annotated[str, Length(max=data.DESCRIPTION_MAX)] = ""
 
 
 @action("/tasks/preview", limit=65_536)

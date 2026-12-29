@@ -704,14 +704,14 @@ def task_form(
                         "Status",
                         name="status",
                         options=STATUSES,
-                        value=sent("status", "open"),
+                        value=chosen(sent("status", "open"), STATUSES),
                         layout="inline",
                     ),
                     ui.radio_group(
                         "Priority",
                         name="priority",
                         options=PRIORITIES,
-                        value=sent("priority", "medium"),
+                        value=chosen(sent("priority", "medium"), PRIORITIES),
                         layout="inline",
                     ),
                     ui.slider(
@@ -719,10 +719,7 @@ def task_form(
                         name="estimate",
                         min=1,
                         max=ESTIMATE_MAX,
-                        # what was sent may be out of range: the slider takes a value inside
-                        value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
-                        if sent("estimate").isdigit()
-                        else 1,
+                        value=hours_of(sent("estimate")),
                         error=errors.get("estimate"),
                     ),
                     ui.date_field(
@@ -784,6 +781,15 @@ def task_form(
         id=task_form.target(),
         live="off",
     )
+
+
+def hours_of(text: str, /) -> int:
+    """What a refused form echoes into the slider: a value inside its range, the least for none."""
+    try:
+        return min(max(int(text), 1), ESTIMATE_MAX)
+
+    except ValueError:
+        return 1
 
 
 def day_of(text: str, /) -> date | None:

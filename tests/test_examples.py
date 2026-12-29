@@ -320,6 +320,9 @@ async def test_a_choice_which_is_none_of_the_options_is_a_field_error_never_a_50
         ("team", "Nope", "Choose one of the teams"),
         ("assignee", "Nobody", "Choose one of the people"),
         ("labels", ["bug", "x" * 41], "Use labels of 1 to 40 characters"),
+        ("status", "Nope", 'href="#pv-status"'),
+        ("priority", "Nope", 'href="#pv-priority"'),
+        ("estimate", "\N{SUPERSCRIPT TWO}", 'href="#pv-estimate"'),
     ):
         headers, body = multipart_of({**VALID, field: value})
         status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)
@@ -548,6 +551,12 @@ async def test_the_markdown_preview_is_rendered_by_the_server(showcase: Starlett
         showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description="x" * 30_000)
     )
     assert status == 422
+    # counted as the form of the task counts it: what it saves is shown
+    text = "a \N{GRINNING FACE} " * 4_200
+    status, _, _ = await request(
+        showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description=text)
+    )
+    assert status == 200
 
 
 @pytest.mark.asyncio

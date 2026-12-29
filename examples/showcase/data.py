@@ -118,6 +118,12 @@ class TeamForm(State):
     team: Annotated[str, Verifier(_team)] = ""
 
 
+class PreviewForm(State):
+    """The Markdown alone, for its preview: refused when the form of the task would refuse it."""
+
+    description: Annotated[str, Verifier(_description)] = ""
+
+
 class TaskForm(State):
     """What the form of a task sends."""
 
