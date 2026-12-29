@@ -10,6 +10,7 @@ from paive._hooks import (
     TOAST,
     TOAST_DISMISS,
     TOAST_FADE,
+    TOAST_HELD,
     TOAST_REGION,
     TOAST_STATUSES,
 )
@@ -83,6 +84,7 @@ _TOAST_FADING: Final = htmx.style(
     when={
         ":hover": {"animation-play-state": "paused, running"},
         ":focus-within": {"animation-play-state": "paused, running"},
+        f"[data-{TOAST_HELD}]": {"animation-play-state": "paused, running"},
     },
     media={"(prefers-reduced-motion: reduce)": {"animation-timing-function": "step-end"}},
 )

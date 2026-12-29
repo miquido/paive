@@ -166,9 +166,15 @@ test("the pause of a toast under the pointer goes on when the dialog closes", as
   await expect(region(page, "body")).toHaveCount(1);
   await expect.poll(async () => (await fadeOf(toast)).state).toBe("paused");
   await expectFadeGoesOn(toast);
-  // until the pointer leaves it
+  // until the pointer leaves it, however it moves, and again when it comes back
+  const { x, y } = await toast.boundingBox();
+  await page.mouse.move(x + 20, y + 20);
+  await page.mouse.move(x + 24, y + 20);
+  expect((await fadeOf(toast)).state).toBe("paused");
   await page.mouse.move(0, 0);
   await expect.poll(async () => (await fadeOf(toast)).state).toBe("running");
+  await toast.hover();
+  await expect.poll(async () => (await fadeOf(toast)).state).toBe("paused");
 });
 
 for (const [kind, holder] of [
@@ -325,6 +331,79 @@ test("a morph of the dialog keeps the toasts in it", async ({ page }) => {
   await expect(page.getByText("Morphed", { exact: true })).toBeVisible();
   await expect(region(page, "#held").locator(TOAST)).toHaveCount(1);
   expect(await isReached(page.locator(TOAST))).toBe(true);
+});
+
+for (const [how, change] of [
+  ["deletes the dialog", (page) => swapped(page, "delete")],
+  ["morphs the dialog", (page) => swapped(page, "innerMorph", "<p>Morphed</p>")],
+  [
+    "is cancelled",
+    (page) =>
+      page.evaluate(() => {
+        document.addEventListener("htmx:before:swap", (event) => event.preventDefault());
+        const target = document.querySelector("#held");
+        return globalThis.htmx.swap({ sourceElement: target, swap: "delete", target, text: "" });
+      }),
+  ],
+]) {
+  test(`a toast keeps the focus over a swap which ${how}`, async ({ page }) => {
+    await prepare(page, ({ alert }) => ({
+      alert: { body: alert },
+      held: { body: opening("held", asking("alert")) },
+    }));
+    await open(page, "held");
+    await page.locator("#held").getByRole("button", { name: "alert" }).click();
+    const dismiss = page.locator(TOAST).getByRole("button", { name: "Dismiss" });
+    await expect(dismiss).toBeVisible();
+    await said(page);
+    await dismiss.focus();
+    await change(page);
+    await expect(dismiss).toBeFocused();
+  });
+}
+
+test("a page without a region does not get the one of the page before", async ({ page }) => {
+  await prepare(page, () => ({ held: { body: opening("held") } }));
+  await open(page, "held");
+  await expect(region(page, "#held")).toHaveCount(1);
+  await page.evaluate(() =>
+    globalThis.htmx.swap({
+      sourceElement: document.body,
+      swap: "outerSync",
+      target: document.body,
+      text: "<body><main>Bare<details>More</details></main></body>",
+    }),
+  );
+  await page.locator("details").evaluate((element) => {
+    element.open = true;
+  });
+  await said(page);
+  await expect(page.locator(REGION)).toHaveCount(0);
+});
+
+test("a region is taken out of its dialog also where the page holds a second one", async ({
+  page,
+}) => {
+  await prepare(page, () => ({ held: { body: opening("held") } }));
+  await page.evaluate((selector) => {
+    const second = document.querySelector(selector).cloneNode(true);
+    second.id = "second";
+    document.body.append(second);
+  }, REGION);
+  await open(page, "held");
+  await expect(page.locator("#held > #toasts")).toHaveCount(1);
+  await said(page);
+  await expect(page.locator("body > #second")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body > #toasts")).toHaveCount(1);
+});
+
+test("a dialog a morph took the open attribute from holds no toasts", async ({ page }) => {
+  await prepare(page, () => ({ held: { body: opening("held") } }));
+  await open(page, "held");
+  await expect(region(page, "#held")).toHaveCount(1);
+  await page.locator("#held").evaluate((element) => element.removeAttribute("open"));
+  await expect(region(page, "body")).toHaveCount(1);
 });
 
 test("a page which takes the place of one with an open dialog has its own region alone", async ({

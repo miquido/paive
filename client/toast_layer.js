@@ -11,6 +11,7 @@
 // just before the move (by the answer which closes or opens the dialog too) was not announced yet:
 // it is taken out and placed again a moment later, as `announce` does, in a region which is there.
 import { ANNOUNCE_DELAY } from "./dom.js";
+import { TOAST_HELD } from "./hooks.js";
 import { MODAL, NOTICE, REGION, retime } from "./toasts.js";
 
 // the swaps which leave their target, and what it holds, in the page
@@ -33,15 +34,11 @@ const keepTimes = ({ region, times }) => {
 };
 
 // a toast which was held by the pointer stays so: WebKit finds what is under the pointer only once
-// it moves, and from then on the style of the toast decides
-const hold = (toast, animation) => {
-  animation.pause();
-  const release = () => {
-    if (animation.playState === "paused" && !toast.matches(":hover, :focus-within")) {
-      animation.play();
-    }
-  };
-  document.addEventListener("pointermove", release, { once: true });
+// it moves, and from then on the style of the toast tells by itself
+const HELD = `data-${TOAST_HELD}`;
+const hold = (toast) => {
+  toast.setAttribute(HELD, "");
+  document.addEventListener("pointermove", () => toast.removeAttribute(HELD), { once: true });
 };
 
 const resume = (toast, kept) => {
@@ -51,7 +48,7 @@ const resume = (toast, kept) => {
     if (held) {
       animation.currentTime = held.currentTime;
       if (held.paused) {
-        hold(toast, animation);
+        hold(toast);
       }
     } else {
       // it was over
@@ -75,9 +72,23 @@ const placeAgain = (layer, toast) => {
   }, ANNOUNCE_DELAY);
 };
 
+// the focus a toast had goes back to it when it can take it: it cannot behind a dialog which a swap
+// is yet to take out, so it is tried again once the swap is done
+const giveBack = (layer) => {
+  const { focused } = layer;
+  if (document.activeElement === document.body) {
+    focused?.focus({ preventScroll: true });
+  }
+  if (document.activeElement !== document.body) {
+    layer.focused = null;
+  }
+};
+
 const move = (layer, home) => {
   const { region, times } = layer;
-  const active = region.contains(document.activeElement) ? document.activeElement : null;
+  if (region.contains(document.activeElement)) {
+    layer.focused = document.activeElement;
+  }
   keepTimes(layer);
   for (const toast of region.querySelectorAll(NOTICE)) {
     if (layer.fresh.has(toast)) {
@@ -92,7 +103,7 @@ const move = (layer, home) => {
       resume(toast, times.get(toast));
     }
   }
-  active?.focus({ preventScroll: true });
+  giveBack(layer);
 };
 
 // what a script takes out of the page is seen too while the region is in a dialog
@@ -100,8 +111,12 @@ const watch = ({ observer }, childList) =>
   observer.observe(document, { attributeFilter: ["open"], childList, subtree: true });
 
 const settle = (layer) => {
-  // the region of a page which took the place of another, else the one which left with a dialog
-  layer.region = document.querySelector(REGION) ?? layer.region;
+  // the region which was moved, also when it left the page in its dialog; else the one of the page,
+  // which may have taken the place of another
+  const { region: known } = layer;
+  if (!(known?.isConnected || known?.closest("dialog"))) {
+    layer.region = document.querySelector(REGION);
+  }
   const { leaving, open, region } = layer;
   if (!region) {
     return;
@@ -110,8 +125,7 @@ const settle = (layer) => {
   const top = open.findLast(
     (dialog) => dialog.isConnected && !targets.some((target) => target.contains(dialog)),
   );
-  const holder = region.closest("dialog");
-  if (top ? holder !== top : holder || !region.isConnected) {
+  if (region.closest("dialog") !== (top ?? null)) {
     move(layer, top ?? document.body);
     watch(layer, top !== undefined);
   }
@@ -121,7 +135,7 @@ const onRecords = (layer, records) => {
   for (const { target, type } of records) {
     if (type === "attributes" && target instanceof HTMLDialogElement) {
       layer.open = layer.open.filter((dialog) => dialog !== target && dialog.isConnected);
-      if (target.matches(MODAL)) {
+      if (target.open && target.matches(MODAL)) {
         layer.open.push(target);
       }
     }
@@ -166,6 +180,8 @@ const onClose = ({ lostFocus, region }) => {
 
 export const install = () => {
   const layer = {
+    // what had the focus in the region which was moved, until it has it again
+    focused: null,
     // the toasts which were not announced yet
     fresh: new WeakSet(),
     // the targets a running swap takes out of the page, by the context of the swap
@@ -183,6 +199,7 @@ export const install = () => {
   document.addEventListener("htmx:finally:swap", ({ detail }) => {
     if (layer.leaving.delete(detail.ctx)) {
       settle(layer);
+      giveBack(layer);
     }
   });
   document.addEventListener("htmx:before:settle", (event) => onBeforeSettle(layer, event));
