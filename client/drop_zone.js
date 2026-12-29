@@ -11,11 +11,14 @@
 // upload - how much of the request was sent (transport.js), the same for each file, then that the
 // server has it all - and a button which aborts that request ("htmx:abort" at the form), until its
 // answer comes: the upload took effect by then, so the button says it does nothing (aria-disabled)
-// until the request ends. Files the
+// until the request ends. Meanwhile a zone with the text of it (DROP_ZONE_BUSY, not the composer,
+// which disables its input) takes no file: its input is aria-disabled, not disabled, as another
+// request of the form still has to carry the files, and an attempt is told in the error element. A
+// request which ends without an answer is told there too (DROP_ZONE_NOT_SENT). Files the
 // browser puts back in an input (a page restored from the back-forward cache, a form restored on
 // reload) are listed and checked like a choice when a zone appears and on "pageshow". Without this
 // script the zone is a plain file input. A chat composer with attachments is such a zone too, whose
-// files chat.js takes out, puts back and adds to through the functions exported at the end, so the
+// files chat.js takes out, puts back and adds to through the functions exported here, so the
 // files held have this module as their one owner. A zone with a text of files added (the composer)
 // says it in its status of the files a drop, a paste or a putting back adds, by their names: only
 // those, not the whole list again.
@@ -25,6 +28,7 @@ import {
   DROP_ZONE,
   DROP_ZONE_ACCEPT,
   DROP_ZONE_ADDED,
+  DROP_ZONE_BUSY,
   DROP_ZONE_BYTES_TEXT,
   DROP_ZONE_CANCEL,
   DROP_ZONE_DECIMAL_MARK,
@@ -40,6 +44,8 @@ import {
   DROP_ZONE_MEGABYTE,
   DROP_ZONE_MEGABYTES_TEXT,
   DROP_ZONE_NAME,
+  DROP_ZONE_NOT_SENT,
+  DROP_ZONE_NOTICE,
   DROP_ZONE_PART,
   DROP_ZONE_PROCESSING,
   DROP_ZONE_REASON,
@@ -204,21 +210,28 @@ const hintFor = (input, shown) => {
   input.setAttribute("aria-describedby", tokens.join(" "));
 };
 
+const errorOf = (input) => document.getElementById(`${input.id}${ERROR_SUFFIX}`);
+
+// what else of the input shows whether its error element holds a message
+const markTold = (input, told) => {
+  hintFor(input, !told);
+  if (told) {
+    input.setAttribute("aria-invalid", "true");
+  } else {
+    input.removeAttribute("aria-invalid");
+  }
+};
+
 // the message of the refused files, or the end of it: the element the input is described by, and
 // the list of the files refused with the reason of each, where the zone has one - or the short word
 // of its cause, where the zone gives one (the chips of a chat composer), as the message says it all
 const say = (root, { messages, refused }) => {
   const input = inputOf(root);
-  const slot = document.getElementById(`${input.id}${ERROR_SUFFIX}`);
+  const slot = errorOf(input);
   if (slot) {
     slot.textContent = messages.join(" ");
   }
-  hintFor(input, messages.length === FIRST);
-  if (messages.length > FIRST) {
-    input.setAttribute("aria-invalid", "true");
-  } else {
-    input.removeAttribute("aria-invalid");
-  }
+  markTold(input, messages.length > FIRST);
   const list = part(root, DROP_ZONE_REFUSED);
   const template = part(root, DROP_ZONE_REFUSED_ITEM);
   if (list && template) {
@@ -233,6 +246,29 @@ const say = (root, { messages, refused }) => {
   }
 };
 
+// what a zone says of its upload, by the name of its text, or the end of it: after the message of
+// the refused files in the error element, which stays as it is. A zone which left the page, or has
+// no such text, says nothing
+const sayUpload = (root, name = null) => {
+  const text = name === null ? null : textOf(root, name);
+  const said = part(root, DROP_ZONE_NOTICE);
+  if (!root.isConnected || (text === null && said === null)) {
+    return;
+  }
+  const input = inputOf(root);
+  const slot = errorOf(input);
+  said?.remove();
+  if (text !== null) {
+    const notice = document.createElement("span");
+    notice.setAttribute(PART, DROP_ZONE_NOTICE);
+    // one line of text with the message before it, in the flex box of an error
+    notice.style.display = "contents";
+    notice.textContent = ` ${text}`;
+    slot.append(notice);
+  }
+  markTold(input, slot.textContent.trim() !== "");
+};
+
 const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
 const CANCEL = `[${PART}="${DROP_ZONE_CANCEL}"]`;
 
@@ -245,6 +281,11 @@ const STEP = 10; // of the value of a bar, in percent
 // the one record of its upload, which the marks a swap may take away - DROP_ZONE_UPLOADING, the
 // state of the cancel buttons and of the bars - are written from
 const uploadsOf = (root) => root.pvUploads ?? [];
+
+// whether a zone takes no file as those it holds are being sent; the composer of a chat, which has
+// no text to say of it, disables its input for as long as it takes none
+const sends = (root) => textOf(root, DROP_ZONE_BUSY) !== null && uploadsOf(root).length > FIRST;
+const takesNone = (root) => sends(root) || inputOf(root).matches(":disabled");
 
 // the share of its request a zone has sent, 0 to 1 - null while it is not known - by what was last
 // told of it (pvProgress, on the request: the event). Of two requests at once the newest is shown
@@ -292,6 +333,12 @@ const markUploading = (root) => {
   }
   // null takes it away
   root.style.setProperty(DROP_ZONE_SHARE, share);
+  const input = inputOf(root);
+  if (sends(root)) {
+    input?.setAttribute("aria-disabled", "true");
+  } else {
+    input?.removeAttribute("aria-disabled");
+  }
   markItems(root, root);
 };
 
@@ -398,28 +445,40 @@ const choose = (root, incoming, { changed }) => {
   }
 };
 
+// files given to a zone other than by the dialog of its input - dropped, or pasted; while those it
+// holds are sent it takes none and says so
+export const addFiles = (root, files) => {
+  if (sends(root)) {
+    sayUpload(root, DROP_ZONE_BUSY);
+  } else {
+    choose(root, files, { changed: false });
+  }
+};
+
 const rootOf = (event) => event.target.closest?.(ROOT) ?? null;
 
 // whether a drag or a drop carries files
 export const hasFiles = (event) => event.dataTransfer?.types?.includes("Files") ?? false;
+
+// written as the files move over the zone too: an upload may begin or end meanwhile
+const highlight = (root) => root.toggleAttribute(`data-${DROP_ZONE_DRAGGING}`, !takesNone(root));
 
 const onDragEnter = (event) => {
   const root = rootOf(event);
   if (root && hasFiles(event)) {
     event.preventDefault();
     entered.set(root, (entered.get(root) ?? FIRST) + 1);
-    if (!inputOf(root).matches(":disabled")) {
-      root.setAttribute(`data-${DROP_ZONE_DRAGGING}`, "");
-    }
+    highlight(root);
   }
 };
 
 const onDragOver = (event) => {
   const root = rootOf(event);
   if (root && hasFiles(event)) {
-    // allowed to drop here, unless the input is disabled
+    // allowed to drop here, unless the zone takes none
     event.preventDefault();
-    event.dataTransfer.dropEffect = inputOf(root).matches(":disabled") ? "none" : "copy";
+    event.dataTransfer.dropEffect = takesNone(root) ? "none" : "copy";
+    highlight(root);
   }
 };
 
@@ -450,7 +509,7 @@ const onDrop = (event) => {
   stopDragging(root);
   const input = inputOf(root);
   if (!input.matches(":disabled")) {
-    choose(root, [...(event.dataTransfer.files ?? [])], { changed: false });
+    addFiles(root, [...(event.dataTransfer.files ?? [])]);
   }
 };
 
@@ -465,6 +524,17 @@ const onChange = (event) => {
   const root = input.closest?.(ROOT);
   if (root && input === inputOf(root) && !dispatching.has(input)) {
     choose(root, [...input.files], { changed: true });
+  }
+};
+
+// a file chosen while the files held are sent, in a dialog open since before: taken back out of the
+// input before any other listener reads it, and no change to them
+const onLateChoice = (event) => {
+  const root = rootOf(event);
+  if (root && event.target === inputOf(root) && sends(root)) {
+    event.stopImmediatePropagation();
+    setFiles(event.target, heldBy(event.target));
+    sayUpload(root, DROP_ZONE_BUSY);
   }
 };
 
@@ -511,6 +581,13 @@ const ACTIONS = [
 ];
 
 const onClick = (event) => {
+  // the input, clicked itself, by its label or by a key: its dialog stays closed
+  const zone = rootOf(event);
+  if (zone && event.target === inputOf(zone) && sends(zone)) {
+    event.preventDefault();
+    sayUpload(zone, DROP_ZONE_BUSY);
+    return;
+  }
   for (const [name, action] of ACTIONS) {
     const button = event.target.closest?.(`[${PART}="${name}"]`);
     const root = button?.closest(ROOT);
@@ -555,6 +632,10 @@ const onBeforeRequest = (event) => {
   }
   ctx.pvZones = zonesOf(ctx.sourceElement, ctx.request.body);
   for (const root of ctx.pvZones) {
+    if (uploadsOf(root).length === FIRST) {
+      // the files of an upload which failed are sent again
+      sayUpload(root);
+    }
     root.pvUploads = [...uploadsOf(root), ctx];
     markUploading(root);
   }
@@ -587,8 +668,9 @@ const rest = (root) => {
   }
 };
 
-// the upload of a request is over
-const uploaded = (ctx) => {
+// the upload of a request is over: "told", the name of the text which says how, once no other upload
+// of the zone goes on
+const uploaded = (ctx, told) => {
   const roots = ctx.pvZones ?? [];
   ctx.pvZones = null;
   for (const root of roots) {
@@ -597,7 +679,17 @@ const uploaded = (ctx) => {
       markUploading(root);
     } else {
       rest(root);
+      sayUpload(root, told);
     }
+  }
+};
+
+// a request which got no answer at all: the connection failed, its time ran out or the browser
+// stopped it. One which was cancelled or replaced is not reported
+const onError = (event) => {
+  const { ctx } = event.detail;
+  if (ctx && !ctx.response) {
+    uploaded(ctx, DROP_ZONE_NOT_SENT);
   }
 };
 
@@ -654,19 +746,19 @@ export const holdFiles = (root, files) => {
   tell(root, before, files);
 };
 
-// files given to a zone other than by its input or a drop (pasted): taken as a drop is
-export const addFiles = (root, files) => choose(root, files, { changed: false });
-
 export const install = () => {
   document.addEventListener("dragenter", onDragEnter);
   document.addEventListener("dragover", onDragOver);
   document.addEventListener("dragleave", onDragLeave);
   document.addEventListener("drop", onDrop);
   document.addEventListener("dragend", onDragEnd);
+  document.addEventListener("input", onLateChoice, true);
+  document.addEventListener("change", onLateChoice, true);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
   document.addEventListener("htmx:before:request", onBeforeRequest);
   document.addEventListener("htmx:before:response", onBeforeResponse);
+  document.addEventListener("htmx:error", onError);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   document.addEventListener("htmx:sse:after:connection", onStreamOpen);
   onContent(restoreAll);

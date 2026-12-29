@@ -5,6 +5,7 @@ from paive._context import state_of
 from paive._hooks import (
     DROP_ZONE,
     DROP_ZONE_ACCEPT,
+    DROP_ZONE_BUSY,
     DROP_ZONE_BYTES_TEXT,
     DROP_ZONE_CANCEL,
     DROP_ZONE_DECIMAL_MARK,
@@ -20,6 +21,7 @@ from paive._hooks import (
     DROP_ZONE_MEGABYTE,
     DROP_ZONE_MEGABYTES_TEXT,
     DROP_ZONE_NAME,
+    DROP_ZONE_NOT_SENT,
     DROP_ZONE_PART,
     DROP_ZONE_PROCESSING,
     DROP_ZONE_REASON,
@@ -82,9 +84,18 @@ def dragged_over(edge: Mapping[str, str]) -> Mapping[str, Mapping[str, str]]:
     }
 
 
+# the look of a zone which takes no files
+_QUIET: Final = {
+    "background": "var(--pv-surface)",
+    "border-color": "var(--pv-border)",
+    "cursor": "not-allowed",
+}
+_QUIET_LABEL: Final = {"color": "var(--pv-text-disabled)"}
 # the zone is the box the files are dropped in, 8rem high at least: it shows the focus of the input
-# in it, the pointer over it and the files being dragged over its root. A disabled one is quiet, and
-# answers to none of them
+# in it, the pointer over it and the files being dragged over its root. One which takes no files -
+# disabled, or while those it holds are sent, which the script says by ``aria-disabled`` - is quiet,
+# and answers to none of them; only a disabled one has its prompt in the colour of a disabled text,
+# too faint for a text which is there to be read
 _ZONE: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
     display="grid",
@@ -103,13 +114,10 @@ _ZONE: Final = htmx.style(
         ":active": {"background": "var(--pv-fill-ghost-pressed)"},
         # the ring of the keyboard only: a click in the zone focuses the input, which draws none
         ":has(input:focus-visible)": focus_ring(2),
-        ":has(input:disabled)": {
-            "color": "var(--pv-text-disabled)",
-            "background": "var(--pv-surface)",
-            "border-color": "var(--pv-border)",
-            "cursor": "not-allowed",
-        },
-        ":has(input:disabled) label": {"color": "var(--pv-text-disabled)"},
+        ":has(input:disabled)": {**_QUIET, "color": "var(--pv-text-disabled)"},
+        ":has(input:disabled) label": _QUIET_LABEL,
+        ':has(input[aria-disabled="true"])': _QUIET,
+        ':has(input[aria-disabled="true"]) label': _QUIET_LABEL,
     },
 )
 # the root holds the zone and, below it, the lists of the files held and refused: the box takes the
@@ -120,8 +128,20 @@ _ROOT: Final = htmx.style(
         for selector, declarations in dragged_over({"border-color": "var(--pv-accent-fg)"}).items()
     }
 )
-# the zone shows the focus, so the input shows none of its own
-_INPUT: Final = htmx.style(width="100%", when={":focus-visible": {"outline": "none"}})
+# the zone shows the focus, so the input shows none of its own. While the files are sent it has the
+# look ``FILE_INPUT`` gives a disabled one
+_INPUT: Final = htmx.style(
+    width="100%",
+    when={
+        ":focus-visible": {"outline": "none"},
+        '[aria-disabled="true"]': {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
+        '[aria-disabled="true"]::file-selector-button': {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-fill-disabled)",
+            "cursor": "not-allowed",
+        },
+    },
+)
 # a list 0.5rem below the zone, its files 0.25rem apart, and as far below the list before it while
 # that one is shown; no display of its own: a list is hidden while it is empty by its ``hidden``
 _LIST: Final = htmx.style(
@@ -405,8 +425,13 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     form which sends the files is in flight (a request without them leaves them at rest), they say
     so, with a bar which shows how much of the request was sent - the same for each file - and a
     button which cancels the request in place of the one which removes. Once all of it was sent,
-    until the server answers, they say that instead, and the bar has no measure. When the request
-    ends, the form left in place, they are listed as before.
+    until the server answers, they say that instead, and the bar has no measure. Meanwhile the zone
+    takes no other file and removes none: it has the look of a disabled one, and an attempt is told
+    in its error. When the request ends, the form left in place, they are listed as before. One
+    which ended without an answer - the network failed, or its time ran out - is told in the error
+    until the files are sent again or changed; one which the user cancelled is not. The limit of
+    time of htmx (``timeout`` of ``hx_config``, else ``defaultTimeout``, 60 seconds) starts again
+    whenever more of the files was sent, so it ends an upload which stands still, not a long one.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
     zero. ``max_files`` is the number of files: ``1``, the default, is a single-file input, where
@@ -425,7 +450,9 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     word of a file being sent, ``drop_zone_uploading``, the one once all was sent,
     ``drop_zone_processing``, the name of the bar, ``drop_zone_progress_label`` (``{name}``, as
     above), and the messages of the refused files:
-    ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``. The size of a
+    ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``, that of a file
+    added while others are sent, ``drop_zone_busy``, and that of an upload without an answer,
+    ``drop_zone_not_sent``. The size of a
     file listed, and the limit of a file too large, are written as the size of a
     ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
     the words of ``file_size_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) of
@@ -493,7 +520,11 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
                 css=[_ROW, _ROW_REFUSED],
             ),
         ),
-        data=held.data,
+        data={
+            **held.data,
+            DROP_ZONE_BUSY: texts.drop_zone_busy,
+            DROP_ZONE_NOT_SENT: texts.drop_zone_not_sent,
+        },
         css=_ROOT,
     )
 

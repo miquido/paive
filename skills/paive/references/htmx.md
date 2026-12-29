@@ -162,7 +162,11 @@ an out-of-band swap.
     default: addresses are pushed, Back and Forward load the page whole; `True` swaps the body,
     which runs no inline script of the page. `logAll=True` is for debugging only; never commit it.
 - `hx_config` takes only safe `fetch` options per element (`timeout`, `credentials`, `cache`,
-    `redirect`, `keepalive`, `priority`, `referrerPolicy`).
+    `redirect`, `keepalive`, `priority`, `referrerPolicy`). The `timeout` (else `defaultTimeout`,
+    60 seconds) of a request which sends the files of a `ui.drop_zone` or a `ui.chat_composer`
+    starts again whenever more of it was sent: do not raise it for large files. Only a request left
+    to `fetch` (an option above other than `timeout`, a `ctx.fetch` of its own, another origin) has
+    the one limit.
 - `data-hx-*` attributes are refused as `data` keys: htmx would read them as `hx-*`.
 - `connect-src 'self'` limits requests to the origin of the page, and `form-action 'self'` limits
     forms. A request URL to another origin is accepted by the markup but blocked by the browser.

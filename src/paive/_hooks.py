@@ -210,6 +210,11 @@ DROP_ZONE_WRONG_TYPE: Final = f"{DROP_ZONE}-wrong-type"
 DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
 DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
 DROP_ZONE_ADDED: Final = f"{DROP_ZONE}-added"
+# what a ``drop_zone`` says of its upload in the error of its input: files cannot be added
+# meanwhile, and it ended without an answer. A zone without them (the composer of a chat, which
+# disables its input and has a report of its own) says neither
+DROP_ZONE_BUSY: Final = f"{DROP_ZONE}-busy"
+DROP_ZONE_NOT_SENT: Final = f"{DROP_ZONE}-not-sent"
 # the short word a refused file shows in place of its reason, by the cause, where the zone gives
 # one (the chips of a chat composer): the reason is said in full in the error of the input
 DROP_ZONE_WRONG_TYPE_WORD: Final = f"{DROP_ZONE}-wrong-type-word"
@@ -244,6 +249,8 @@ DROP_ZONE_REMOVE: Final = "remove"
 DROP_ZONE_CANCEL: Final = "cancel"
 DROP_ZONE_DISMISS: Final = "dismiss"
 DROP_ZONE_STATUS: Final = "status"
+# the part the client script writes in the error of the input: what is said of the upload
+DROP_ZONE_NOTICE: Final = "notice"
 
 # the attribute which marks an edit form; the client script activates the button marked by
 # ``EDIT_CANCEL`` on Escape in it

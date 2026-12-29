@@ -138,6 +138,9 @@ OUTSIDE_UI = {
     # the one after it, until the server answers, and the name of the bar of the upload
     "drop_zone_processing",
     "drop_zone_progress_label",
+    # what it says of a file added while others are sent, and of an upload without an answer
+    "drop_zone_busy",
+    "drop_zone_not_sent",
     # the size of an object or an array of a json_view, said from ``Texts`` alone
     "json_view_keys",
     "json_view_one_key",

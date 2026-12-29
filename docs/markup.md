@@ -340,7 +340,9 @@ refuses most of it before the code runs.
     rule has one owner
 - **`hx-config`** takes only the options of `fetch` which are safe per element (`timeout`,
     `credentials`, `cache`, `redirect`, `keepalive`, `priority`, `referrerPolicy`), never the
-    request itself. The htmx settings of `HtmxLoading` are a short list of safe ones
+    request itself. The `timeout` of a request which sends the files of a `ui.drop_zone` or a
+    `ui.chat_composer` starts again as it is sent (see [Files](components.md#files)). The htmx
+    settings of `HtmxLoading` are a short list of safe ones
 - **URLs**, checked per attribute: a relative one passes everywhere. `a href`, `area href` and
     `cite` also take `http`, `https`, `mailto` and `tel`; `action`, `formaction`, `src` of media,
     scripts and frames, `data`, `ping`, `itemid`, `itemtype` and every htmx request attribute take

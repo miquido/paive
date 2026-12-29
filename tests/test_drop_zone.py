@@ -49,6 +49,8 @@ def test_a_drop_zone_wraps_a_real_file_input() -> None:
     assert f'data-{DROP_ZONE}-wrong-type="{{name}} is not a type of file this field takes."' in html
     assert f'data-{DROP_ZONE}-too-large="{{name}} is larger than {{limit}}."' in html
     assert f'data-{DROP_ZONE}-too-many="Too many files - the limit is {{limit}}."' in html
+    assert f'data-{DROP_ZONE}-busy="Files can be added once the upload has ended."' in html
+    assert f'data-{DROP_ZONE}-not-sent="The files were not sent. Try again."' in html
     assert "Drag files here or choose them" in html
     # the prompt and the hint describe the input, and so does the error, which is always there
     assert 'aria-describedby="pv-docs-prompt pv-docs-hint pv-docs-error"' in html
@@ -125,6 +127,8 @@ async def test_the_context_words_every_text() -> None:
         drop_zone_wrong_type="T {name}",
         drop_zone_too_large="L {name} {limit}",
         drop_zone_too_many="M {limit}",
+        drop_zone_busy=f"W {HOSTILE}",
+        drop_zone_not_sent=f"N {HOSTILE}",
     )
     async with ctx.scope("test", texts):
         html = render(ui.drop_zone("F", name="f"))
@@ -139,6 +143,9 @@ async def test_the_context_words_every_text() -> None:
     assert f'data-{DROP_ZONE}-wrong-type="T {{name}}"' in html
     assert f'data-{DROP_ZONE}-too-large="L {{name}} {{limit}}"' in html
     assert f'data-{DROP_ZONE}-too-many="M {{limit}}"' in html
+    assert f'data-{DROP_ZONE}-busy="W &quot;&gt;&lt;script&gt;' in html
+    assert f'data-{DROP_ZONE}-not-sent="N &quot;&gt;&lt;script&gt;' in html
+    assert HOSTILE not in html
 
 
 def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
@@ -157,6 +164,8 @@ def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
         ("drop_zone_too_many", "{name}"),
         ("drop_zone_too_many", "{limit:>3}"),
         ("drop_zone_prompt", " "),
+        ("drop_zone_busy", " "),
+        ("drop_zone_not_sent", " "),
     ):
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: template})
@@ -326,6 +335,27 @@ def test_the_zone_is_a_dashed_box_of_eight_rem_with_a_state_for_each_look() -> N
     assert "color:var(--pv-text-disabled)" in disabled
     assert "background:var(--pv-surface)" in disabled
     assert "color:var(--pv-text-disabled)" in _rule(box, ":has(input:disabled) label")
+
+
+def test_a_zone_whose_files_are_sent_has_the_quiet_look_of_a_disabled_one() -> None:
+    box = zone._ZONE
+    sending = ':has(input[aria-disabled="true"])'
+    quiet = "background:var(--pv-surface);border-color:var(--pv-border);cursor:not-allowed"
+    assert quiet in _rule(box, ":has(input:disabled)")
+    assert quiet in _rule(box, sending)
+    # its prompt stays readable
+    assert ";color:" not in f";{_rule(box, sending)}"
+    assert _rule(box, f"{sending} label") == _rule(box, ":has(input:disabled) label")
+    # the input as ``FILE_INPUT`` draws a disabled one
+    for part in ("", "::file-selector-button"):
+        disabled = _rule(FILE_INPUT, f":disabled{part}")
+        assert _rule(zone._INPUT, f'[aria-disabled="true"]{part}') == disabled
+
+
+def test_a_composer_says_nothing_of_its_upload_in_the_error_of_its_files() -> None:
+    composer = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    assert f"data-{DROP_ZONE}-busy" not in composer
+    assert f"data-{DROP_ZONE}-not-sent" not in composer
 
 
 def test_a_file_row_is_a_tile_of_an_icon_a_name_over_its_size_and_a_small_ghost_button() -> None:

@@ -3,7 +3,8 @@
 // (ctx.fetch), in place of the one of the browser, unless the application gave it one, so everything
 // of htmx - the abort, the timeout, the headers, the swap, an event stream - works as before. The
 // answer is known to an XMLHttpRequest by the first byte of its body, not by its head: a stream
-// which has nothing to send yet starts with a comment (_streams.py).
+// which has nothing to send yet starts with a comment (_streams.py). The limit of time of htmx starts
+// again as the request is sent, so it ends one which stands still and not a long one.
 
 // the options of fetch which an XMLHttpRequest has no way to follow
 const FETCH_ONLY = [
@@ -62,7 +63,26 @@ const bodyOf = (xhr) => {
   };
 };
 
-const send = (action, { body, headers, method, signal }, onProgress) =>
+// The timer by which htmx aborts a request (ctx.requestTimeout, which htmx and hx-sse clear) is
+// started again, by the same limit, whenever more of the request was sent - or less, one sent again
+// from its start after a redirect - and once all of it was. Not where htmx set none, nor once the
+// answer is known or the request ended: progress may be told after an early answer
+const renewTimeout = (ctx, xhr) => {
+  const { request } = ctx;
+  const { htmx } = globalThis;
+  const limit = htmx.parseInterval(request.timeout ?? htmx.config.defaultTimeout);
+  let sent = 0;
+  return ({ loaded, type }) => {
+    const moved = loaded !== sent || type === "load";
+    sent = loaded;
+    if (moved && limit && ctx.requestTimeout && xhr.readyState === XMLHttpRequest.OPENED) {
+      clearTimeout(ctx.requestTimeout);
+      ctx.requestTimeout = setTimeout(() => request.abort("timeout"), limit);
+    }
+  };
+};
+
+const send = (ctx, action, { body, headers, method, signal }, onProgress) =>
   new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const xhr = new XMLHttpRequest();
@@ -81,9 +101,14 @@ const send = (action, { body, headers, method, signal }, onProgress) =>
     for (const [name, value] of Object.entries(headers)) {
       xhr.setRequestHeader(name, value);
     }
-    xhr.upload.onprogress = onProgress;
+    const renew = renewTimeout(ctx, xhr);
+    const onUpload = (progress) => {
+      renew(progress);
+      onProgress(progress);
+    };
+    xhr.upload.onprogress = onUpload;
     // the end of the request, whatever is known of its length
-    xhr.upload.onload = onProgress;
+    xhr.upload.onload = onUpload;
     xhr.onreadystatechange = () => {
       if (xhr.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
         try {
@@ -123,7 +148,7 @@ export const tellProgress = (ctx, onProgress) => {
     request.credentials === SAME_ORIGIN &&
     !FETCH_ONLY.some((option) => option in request)
   ) {
-    ctx.fetch = (action, options) => send(action, options, onProgress);
+    ctx.fetch = (action, options) => send(ctx, action, options, onProgress);
   }
 };
 

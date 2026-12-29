@@ -57,6 +57,11 @@
     `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
     buttons) and `Formats.week_start` (`"monday"`).
 - `htmx.style` takes the pseudo-element `::-webkit-calendar-picker-indicator`.
+- An upload of a `ui.drop_zone` which gets no answer (the network failed, its time ran out, the
+    browser stopped it) is told in the error of the zone until its files are sent again or changed.
+    New text: `Texts.drop_zone_not_sent` (`The files were not sent. Try again.`).
+- `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
+    says of an attempt to add a file while its files are sent.
 
 ### Changed
 
@@ -74,6 +79,13 @@
     application replaced does not see it. One whose `ctx.fetch` a listener set, or with an
     `hx_config` option only `fetch` has, or to another origin, is sent as before. A proxy which
     buffers the body of a request makes the measure run ahead of the server.
+- A `ui.drop_zone` takes no other file while a request with its files is in flight: its input is
+    `aria-disabled` and the zone has the look of a disabled one. A file added meanwhile used to be
+    shown as sent, though the request did not carry it.
+- The limit of time of a request which carries files chosen in a `ui.drop_zone` or a
+    `ui.chat_composer` (`timeout` of `hx_config`, else `defaultTimeout`) starts again whenever more of
+    it was sent, so it ends an upload which stands still and not one which takes long. A request sent
+    by `fetch` has the one limit as before.
 - `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
     at once that the stream is open.
 
