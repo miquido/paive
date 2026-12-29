@@ -745,7 +745,7 @@ Accessibility:
 - A `list_row` with an `href` has a title which is a link covering the whole row: the row is one big
     target. The `trailing` content stays above the link and clickable, and nothing else does, so put
     no controls into `leading`. A row is at least 3rem high. `current=True` needs an `href`: the
-    link is `aria-current="page"`, with a border and a bold title as well
+    link is `aria-current="page"`, with a border and an accent tint as well
 - `nav_list` is a `nav` named by `label`. `current` is the `href` of the item which leads to the
     page shown (`aria-current="page"`, with an accent tint, accent text and a bold label, no bar),
     where none is given the item which leads to the declared screen being served, else to its
@@ -852,14 +852,15 @@ sideways, with the chosen tab in view.
 `tabs` (client-side):
 
 - Follows the WAI-ARIA tabs pattern: arrow keys, `Home` and `End` move between the tabs and the
-    selection follows the focus, only the selected tab is in the tab order, and a panel is
-    focusable. The client script does the switching and sends `SHOW` (`pv:show`) to the panel it
-    shows; without it the selected panel is shown and the others stay hidden
+    selection follows the focus, only the selected tab is in the tab order, and a panel is focusable
+    while it holds nothing which is (the client script takes the stop away once it does). The client
+    script does the switching and sends `SHOW` (`pv:show`) to the panel it shows; without it the
+    selected panel is shown and the others stay hidden
 - `Tab(key, label, content, icon=None, count=None)` is rendered with the page. `key` is unique,
     holds only ASCII letters, digits, `-` and `_`, and is part of the ids of the tab and its panel
-    (`<id>-tab-<key>`, `<id>-panel-<key>`). `label` names the tab list, `selected` is the key shown
-    first. An `icon` (on `Tab`, `LazyTab` and `NavTab`) is a decorative icon before the label of the
-    tab
+    (`<id>-tab-<key>`, `<id>-panel-<key>`). `label` names the tab list, `current` is the key shown
+    first (the first tab when not given). An `icon` (on `Tab`, `LazyTab` and `NavTab`) is a
+    decorative icon before the label of the tab
 - A `count` (on `Tab`, `LazyTab` and `NavTab`) is how many items are behind the tab: a `badge` after
     the label, the number written in the `Formats` of the context. It is a part of the name of the
     tab (`Open 12`), and the tab keeps its height. `0` is shown, `None` writes nothing and a
@@ -2569,13 +2570,13 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
     the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`),
     and a floating button at the bottom of the log tells how many messages arrived meanwhile
-    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `CHAT_NEW`) - those added at
-    its end (`beforeend`), not those which change in place; the log does not read the button out as
-    a message (`aria-live="off"` on it). It scrolls to the end and gives the focus to the log, and
-    goes as soon as the end is reached. A message the reader sends with a `chat_composer` takes the
-    log to its end first, so it and its answer are followed and never counted. While a pointer is
-    pressed in the log nothing scrolls it, so a button in it gets its click as a reply streams; it
-    catches up at the release
+    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `data-chat-new`) - those
+    added at its end (`beforeend`), not those which change in place; the log does not read the
+    button out as a message (`aria-live="off"` on it). It scrolls to the end and gives the focus to
+    the log, and goes as soon as the end is reached. A message the reader sends with a
+    `chat_composer` takes the log to its end first, so it and its answer are followed and never
+    counted. While a pointer is pressed in the log nothing scrolls it, so a button in it gets its
+    click as a reply streams; it catches up at the release
 - `empty` of `chat_log` is a `ChatEmpty(title, description=None)`: a spark, the `title` and one
     muted line, centred, shown only while the log holds no item (by style alone: the first message
     to arrive hides it). The spark glints once each time it appears, never under
@@ -2670,11 +2671,12 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     text shown in the empty area
 - A request which gets no answer at all (the connection failed, not a stop) shows
     `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the
-    hook `CHAT_NOT_SENT`) in the error element of the area and marks it `aria-invalid`; the text and
-    the files are put back as after a refusal. One whose answer began and broke off, or whose time
-    ran out while it was read, may have been taken, so it shows `chat_composer_not_received_text`
+    hook `data-chat-not-sent`) in the error element of the area and marks it `aria-invalid`; the
+    text and the files are put back as after a refusal. One whose answer began and broke off, or
+    whose time ran out while it was read, may have been taken, so it shows
+    `chat_composer_not_received_text`
     (`The answer was not received. Check whether the message was sent.`, the hook
-    `CHAT_NOT_RECEIVED`), with the text and the files put back too. An answer which is an event
+    `data-chat-not-received`), with the text and the files put back too. An answer which is an event
     stream says the same when it broke off before any message arrived, and when it broke off after
     only the reader's own message (an `outgoing` one): the composer then stays empty, as the message
     is in the log. Nothing is said of a stream which had begun a reply, which was stopped, cancelled
@@ -2804,11 +2806,11 @@ async def send(request: Request) -> Response:
 - A file dropped on a `chat_log`, beside the composer, is refused: the browser would open it in
     place of the page
 - The script adds the files dropped anywhere on the composer and those pasted into the text area to
-    the ones the attach button chose; they are listed above the actions, each with a button which
-    removes it. A paste which holds a text of its own is the text's, though it holds files too
-    (cells copied from a spreadsheet come with a picture of them): files are taken only from a paste
-    whose text is empty or only the names of its files, one a line, as a file manager writes it.
-    Enter sends files with a blank text
+    the ones the attach button chose; they are listed in the field, above the text, each with a
+    button which removes it. A paste which holds a text of its own is the text's, though it holds
+    files too (cells copied from a spreadsheet come with a picture of them): files are taken only
+    from a paste whose text is empty or only the names of its files, one a line, as a file manager
+    writes it. Enter sends files with a blank text
 - The files a drop or a paste adds, and those put back after a failed send, are told in a polite
     status by their names, joined in the language of the page: `chat_composer_attached_text` of
     `Texts` (`{names} attached`)

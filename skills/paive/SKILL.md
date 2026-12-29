@@ -116,8 +116,9 @@ knows every element, attribute and CSS property: let it correct you.
 - Declare handlers rather than list `Route`s: `@screen("/tasks/{task_id}")` (a page),
     `@fragment(path)` (any other `GET`), `@action(path, method="put")` on an async function whose typed parameters
     are the path and the query, served by `routes=declared(module, handler)` and addressed by
-    `task_page.at(task_id=7)`, see [serving](references/serving.md). An action takes its form as
-    `submitted: Submitted[TaskForm]`, first, with `@action(path, limit=<bytes>)`.
+    `task_page.at(task_id=7)`, see [serving](references/serving.md). They make a `ScreenHandler`,
+    `FragmentHandler` or `ActionHandler` (exported by `paive`), to annotate with. An action takes
+    its form as `submitted: Submitted[TaskForm]`, first, with `@action(path, limit=<bytes>)`.
     `@screen(path, parent=tasks)` names the screen above: the navigation marks its item and
     `ui.back_link()` leads to it. `update(navigate=)` takes a screen, never a fragment or an action.
 - Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL

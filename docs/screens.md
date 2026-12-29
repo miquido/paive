@@ -53,6 +53,8 @@ Every address in it is a handler. `task_page.at(task_id=7, tab="history")` is
 
 - The kind says the method and the role, not what the answer holds: a live feed is a fragment, and a
     chat message which is answered with a stream is an action
+- The decorators make a `ScreenHandler`, a `FragmentHandler` and an `ActionHandler`: the types to
+    annotate with where a function takes or returns a handler
 - Every handler returns a `Response`. An element alone is not accepted, as it could be placed in
     more than one way: [`update(...)`](frontend.md#answering-with-update) places it by its id, the
     one a `@view` has
