@@ -458,6 +458,9 @@ TOAST: Final = "toast"
 TOAST_DISMISS: Final = "dismiss-toast"
 TOAST_REGION: Final = "toast-region"
 TOAST_STATUSES: Final = "toast-statuses"
+# marks a toast whose fade waited (under the pointer) as the client script moved it into or out of a
+# modal dialog: its style holds the fade until the pointer moves, which tells what is under it
+TOAST_HELD: Final = "toast-held"
 
 # the attribute which marks the wrapper of a ``tooltip``; its value is the side of the wrapper the
 # tip is placed on. The tip is a manual popover which the client script shows, places and hides

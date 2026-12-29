@@ -5,13 +5,14 @@
 // the region is the container of the toasts (TOAST_REGION; a status toast sits one level deeper, in
 // its polite child), else the parent of the toast. A toast is found by its TOAST attribute,
 // whatever its role; one which stays has a dismiss button.
-import { focusMain } from "./dom.js";
+import { focusMain, focusScripted, isHidden } from "./dom.js";
 import { TOAST, TOAST_DISMISS, TOAST_FADE, TOAST_REGION } from "./hooks.js";
 
-const NOTICE = `[data-${TOAST}]`;
-const REGION = `[data-${TOAST_REGION}]`;
+export const NOTICE = `[data-${TOAST}]`;
+export const REGION = `[data-${TOAST_REGION}]`;
 const DISMISS = `[data-${TOAST_DISMISS}]`;
 const DISMISSIBLE = `${NOTICE}:has(${DISMISS})`;
+export const MODAL = "dialog:modal";
 let lastOutside = null;
 
 const onFocusIn = (event) => {
@@ -35,13 +36,18 @@ const moveFocus = (button, notice) => {
   if (lastOutside && !lastOutside.isConnected) {
     lastOutside = null;
   }
+  // what is behind an open dialog cannot take the focus
+  const dialog = notice?.closest(MODAL) ?? null;
+  const reachable = !dialog || (dialog.contains(lastOutside) && !isHidden(lastOutside));
   const region = notice?.closest(REGION) ?? notice?.parentElement;
   const others = [...(region?.querySelectorAll(DISMISS) ?? [])];
   const next = others.find((other) => other !== button);
   if (next) {
     next.focus();
-  } else if (lastOutside && !notice?.contains(lastOutside)) {
+  } else if (lastOutside && reachable && !notice?.contains(lastOutside)) {
     lastOutside.focus();
+  } else if (dialog) {
+    focusScripted(dialog, { temporary: true });
   } else {
     focusMain();
   }
@@ -72,11 +78,7 @@ const onAnimationEnd = (event) => {
 // entrance after it in the list keeps its own time, and no style is written (a style-src without
 // 'unsafe-inline' refuses a style attribute). A duration set on a running animation re-times it, so
 // it ends (and the toast is removed) when the duration says.
-const onAnimationStart = (event) => {
-  const toast = event.target;
-  if (event.animationName !== TOAST_FADE || !(toast instanceof Element) || !toast.matches(NOTICE)) {
-    return;
-  }
+export const retime = (toast) => {
   const milliseconds = Number(toast.getAttribute(`data-${TOAST}`));
   if (!(Number.isFinite(milliseconds) && milliseconds > 0)) {
     return;
@@ -85,6 +87,12 @@ const onAnimationStart = (event) => {
     if (animation.animationName === TOAST_FADE) {
       animation.effect?.updateTiming({ duration: milliseconds });
     }
+  }
+};
+
+const onAnimationStart = ({ animationName, target }) => {
+  if (animationName === TOAST_FADE && target instanceof Element && target.matches(NOTICE)) {
+    retime(target);
   }
 };
 

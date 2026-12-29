@@ -104,6 +104,10 @@
     unless the reader scrolled up meanwhile.
 - `ui.progress` keeps its fill in forced colours (the high contrast of the system), where the bar
     was empty at any value, and its track has an outline there.
+- A toast is shown above an open modal dialog and can be used there: it was dimmed, under the
+    backdrop and out of reach. It goes on after the dialog closed, with the time it had left, and a
+    toast sent with a `Close` or an `Open` is placed so that it is announced once. The page script
+    holds the toast region in the topmost dialog meanwhile, and at the end of the `body` afterwards.
 
 ## 0.8.0
 

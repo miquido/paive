@@ -98,6 +98,7 @@ const onContent = (handler) => {
 };
 
 export {
+  ANNOUNCE_DELAY,
   announce,
   composing,
   FOCUSABLE,

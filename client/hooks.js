@@ -210,6 +210,7 @@ export const TOAST = "toast";
 export const TOAST_DISMISS = "dismiss-toast";
 export const TOAST_REGION = "toast-region";
 export const TOAST_STATUSES = "toast-statuses";
+export const TOAST_HELD = "toast-held";
 export const TOOLTIP = "tooltip";
 export const TOOLTIP_TOP = "top";
 export const TOOLTIP_BOTTOM = "bottom";
