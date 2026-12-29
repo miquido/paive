@@ -19,9 +19,10 @@ const HTTP = {
   unprocessable: 422,
 };
 // a request which got no response at all (aborted by a spec), or an event stream cut off as the page
-// is left, is logged by the browser, and by htmx
+// is left, is logged by the browser, and by htmx: Chromium names the error (`net::ERR_`), WebKit
+// says it in the words of the system, a lost connection on macOS and an error of the socket on Linux
 const NETWORK_FAILURE =
-  /^(?:Failed to load resource: net::ERR_|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch))/u;
+  /^(?:Failed to load resource: (?:net::ERR_|The network connection was lost|Error (?:sending|receiving) data: )|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch))/u;
 // the refusal of the policy as the browsers log it: it names the directive (Chromium: `directive:
 // "media-src 'self'"`, WebKit: `appear in the media-src directive`)
 const CSP_REFUSAL =
@@ -54,7 +55,7 @@ const guard = async (page) => {
   const problems = [];
   const tolerated = new Set();
   const toleratedDirectives = new Set();
-  let toleratesNetworkFailure = false;
+  const toleratedErrors = [];
   await watchCspViolations(page, problems, toleratedDirectives);
   page.on("pageerror", (error) => {
     problems.push(`pageerror: ${error.message}`);
@@ -63,7 +64,7 @@ const guard = async (page) => {
     if (message.type() !== "error") {
       return;
     }
-    if (toleratesNetworkFailure && NETWORK_FAILURE.test(message.text())) {
+    if (toleratedErrors.some((pattern) => pattern.test(message.text()))) {
       return;
     }
     const refused = CSP_REFUSAL.exec(message.text());
@@ -85,9 +86,11 @@ const guard = async (page) => {
   page.tolerateCspViolation = (directive) => {
     toleratedDirectives.add(directive);
   };
-  page.tolerateNetworkFailure = () => {
-    toleratesNetworkFailure = true;
+  // ignores the console errors a pattern matches: one narrow enough for the spec which expects it
+  page.tolerateError = (pattern) => {
+    toleratedErrors.push(pattern);
   };
+  page.tolerateNetworkFailure = () => page.tolerateError(NETWORK_FAILURE);
   return () => {
     expect(problems, "errors reported by the page").toEqual([]);
   };

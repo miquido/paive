@@ -665,13 +665,18 @@ async def _items(*items: Node) -> AsyncIterator[Node]:
 
 
 async def _streamed(source: AsyncIterable[Node], recorder: Recorder | None = None, /) -> str:
-    # the whole body of the event stream of ``chat_stream`` over ``source``
+    # the messages of the event stream of ``chat_stream`` over ``source``: all of its body after
+    # the comment every stream starts with
     observability = None if recorder is None else recorder.observability()
     async with ctx.scope("test", observability=observability):
         response = event_stream_response(chat_stream(source))
-        return "".join([_stream_text(chunk) async for chunk in response.body_iterator])
+        opened, *chunks = [_stream_text(chunk) async for chunk in response.body_iterator]
+
+    assert opened == _OPEN
+    return "".join(chunks)
 
 
+_OPEN = ":\n\n"
 _END = f"event: {STREAM_END}\ndata: \n\n"
 
 
@@ -699,7 +704,7 @@ async def test_a_chat_stream_sends_an_item_first_as_it_is_and_then_morphs_it_by_
 
     assert (status, headers["content-type"]) == (200, "text/event-stream; charset=utf-8")
     morphed = htmx.place("#reply", done, swap="outerMorph")
-    assert body.decode() == _frame(first) + _frame(step) + _frame(morphed) + _END
+    assert body.decode() == _OPEN + _frame(first) + _frame(step) + _frame(morphed) + _END
     assert body.decode().count('<article id="reply"') == 2
 
 

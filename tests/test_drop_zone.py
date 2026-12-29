@@ -6,7 +6,14 @@ import pytest
 from haiway import ValidationError, ctx
 
 from paive import Formats, ui
-from paive._hooks import DROP_ZONE_DRAGGING, DROP_ZONE_UPLOADING, SLIDE
+from paive._hooks import (
+    DROP_ZONE_DRAGGING,
+    DROP_ZONE_PROCESSING,
+    DROP_ZONE_SENDING,
+    DROP_ZONE_SHARE,
+    DROP_ZONE_UPLOADING,
+    SLIDE,
+)
 from paive.branding import asset_text
 from paive.components import DROP_ZONE, ChatAttachments
 from paive.components import _drop_zone as zone
@@ -113,6 +120,8 @@ async def test_the_context_words_every_text() -> None:
         drop_zone_remove_label="R {name}",
         drop_zone_cancel_label="C {name}",
         drop_zone_uploading="U0",
+        drop_zone_processing="G0",
+        drop_zone_progress_label="B {name}",
         drop_zone_wrong_type="T {name}",
         drop_zone_too_large="L {name} {limit}",
         drop_zone_too_many="M {limit}",
@@ -125,6 +134,8 @@ async def test_the_context_words_every_text() -> None:
     assert html.count('aria-label="R {name}"') == 2
     assert 'aria-label="C {name}"' in html
     assert ">U0</span>" in html
+    assert ">G0</span>" in html
+    assert 'aria-label="B {name}"' in html
     assert f'data-{DROP_ZONE}-wrong-type="T {{name}}"' in html
     assert f'data-{DROP_ZONE}-too-large="L {{name}} {{limit}}"' in html
     assert f'data-{DROP_ZONE}-too-many="M {{limit}}"' in html
@@ -137,6 +148,9 @@ def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
         ("drop_zone_cancel_label", "{limit}"),
         ("drop_zone_cancel_label", " "),
         ("drop_zone_uploading", " "),
+        ("drop_zone_processing", " "),
+        ("drop_zone_progress_label", "{limit}"),
+        ("drop_zone_progress_label", " "),
         ("drop_zone_wrong_type", "{limit}"),
         ("drop_zone_too_large", "{size}"),
         ("drop_zone_too_large", "{name!r}"),
@@ -165,6 +179,7 @@ def test_a_literal_which_would_read_as_a_placeholder_is_refused_when_the_texts_a
         ("drop_zone_too_large", "{{limit}} {name}"),
         ("drop_zone_remove_label", "{{name}} {name}"),
         ("drop_zone_cancel_label", "{{name}} {name}"),
+        ("drop_zone_progress_label", "{{name}} {name}"),
         ("drop_zone_wrong_type", "{"),
     ):
         with pytest.raises(ValidationError, match=field):
@@ -354,9 +369,15 @@ def test_a_file_held_shows_its_size_at_rest_and_the_upload_in_flight() -> None:
     item = html.split('data-drop-zone-part="item">', 1)[1].split("</template>", 1)[0]
     rest, flight = zone._AT_REST.name, zone._IN_FLIGHT.name
     assert f'data-drop-zone-part="size" class="{zone.FILE_SIZE.name} {rest}"' in item
-    assert f'class="{zone.FILE_SIZE.name} {flight}">Uploading</span>' in item
-    bar = f'data-loader="" class="{zone._BAR.name} {flight}"><span class="{zone._BAR_STRIPE.name}">'
-    assert bar in item
+    until, once = zone._UNTIL_SENT.name, zone._ONCE_SENT.name
+    assert (
+        f'data-loader="" class="{zone.FILE_SIZE.name} {zone._WORDS.name} {flight}">'
+        f'<span class="{until}">Uploading</span><span class="{once}">Processing</span></span>'
+    ) in item
+    _shows_the_bar(item, zone._BAR.name)
+    chip = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    _shows_the_bar(chip, zone._CHIP_BAR.name)
+    assert "Processing</span>" in chip
     remove = item.split('aria-label="Remove {name}"', 1)[1].split("</button>", 1)[0]
     assert 'data-drop-zone-part="remove"' in remove
     assert rest in remove
@@ -366,6 +387,40 @@ def test_a_file_held_shows_its_size_at_rest_and_the_upload_in_flight() -> None:
     assert flight in cancel
     assert "display:none" in _rule(zone._AT_REST, f":is([data-{DROP_ZONE_UPLOADING}] *)")
     assert "display:none" in _rule(zone._IN_FLIGHT, f":not([data-{DROP_ZONE_UPLOADING}] *)")
+
+
+def _shows_the_bar(html: str, track: str) -> None:
+    # at rest, as the script fills it: named by the file, with its range and no value
+    bar = html.split('role="progressbar"', 1)[1].split("</span></span>", 1)[0]
+    assert 'aria-label="Upload of {name}"' in bar
+    assert 'aria-valuemin="0" aria-valuemax="100"' in bar
+    assert "aria-valuenow" not in bar
+    assert f'data-loader="" class="{track} {zone._IN_FLIGHT.name}"' in bar
+    assert bar.endswith(
+        f'<span class="{zone._BAR_STRIPE.name}"></span><span class="{zone._BAR_FILL.name}">'
+    )
+
+
+def test_the_name_of_the_bar_without_a_place_for_the_name_is_followed_by_it() -> None:
+    with ctx.updating(Texts(drop_zone_progress_label="Postęp")):
+        assert 'aria-label="Postęp {name}"' in render(ui.drop_zone("F", name="f"))
+
+
+def test_the_bar_of_an_upload_is_filled_only_while_a_part_of_it_is_sent() -> None:
+    sending = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_SENDING}"] *'
+    processing = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_PROCESSING}"] *'
+    # one of the two words, the other keeping its room, and one of the two parts of the bar
+    assert "visibility:hidden" in _rule(zone._UNTIL_SENT, f":is({processing})")
+    assert "visibility:hidden" in _rule(zone._ONCE_SENT, f":not({processing})")
+    assert "display:none" in _rule(zone._BAR_STRIPE, f":is({sending})")
+    assert "display:none" in _rule(zone._BAR_FILL, f":not({sending})")
+    fill = _rule(zone._BAR_FILL, "")
+    assert f"width:calc(var({DROP_ZONE_SHARE}, 0) * 100%)" in fill
+    # in the paint of the stripe, moved by a token, which less motion sets to 0s
+    assert "background:var(--pv-accent-fg)" in fill
+    assert "transition:width var(--pv-duration) var(--pv-ease)" in fill
+    forced = zone._BAR_FILL.css.replace(": ", ":").split("forced-colors")[1]
+    assert "background:Highlight" in forced
 
 
 def test_the_bar_of_an_upload_runs_a_stripe_which_runs_at_half_speed_for_less_motion() -> None:

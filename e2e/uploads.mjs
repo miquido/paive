@@ -1,0 +1,150 @@
+import { expect } from "@playwright/test";
+import {
+  DROP_ZONE,
+  DROP_ZONE_MAX_SIZE,
+  DROP_ZONE_PART,
+  DROP_ZONE_UPLOADING,
+} from "../client/hooks.js";
+import { startUploadServer } from "../tools/upload_server.mjs";
+import { test as base } from "./fixtures.mjs";
+
+// What the specs of uploads share. A file is large beside what the browser and the system take in
+// before the server reads it (Linux lets a connection hold up to 32 MB), so its upload stands still
+// wherever the server stops reading, in the first third of it
+const LARGE = 64_000_000; // bytes
+const NOTHING = 0.1; // the share of a large file read to have its upload begin
+
+const ZONE = `[data-${DROP_ZONE}]`;
+const STAGE = `data-${DROP_ZONE_UPLOADING}`;
+
+/** `test` with `uploads`, the server which hands the uploads of a page to the test. */
+const test = base.extend({
+  uploads: async ({ baseURL }, use) => {
+    const server = await startUploadServer(baseURL);
+    await use(server);
+    server.close();
+  },
+});
+
+/**
+ * Drops files of `size` bytes together on a zone whose limit is raised to take them. They are made
+ * in the page: Playwright takes no file of this size.
+ */
+const holdFiles = (zone, names, size = LARGE) =>
+  zone.evaluate(
+    (element, [given, bytes, limit]) => {
+      element.setAttribute(limit, String(bytes));
+      const transfer = new DataTransfer();
+      for (const name of given) {
+        transfer.items.add(new File([new Uint8Array(bytes)], name, { type: "text/plain" }));
+      }
+      element.dispatchEvent(
+        new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+      );
+    },
+    [names, Math.ceil(size / names.length), `data-${DROP_ZONE_MAX_SIZE}`],
+  );
+
+/** The value of the first bar of a zone, `null` while it has none. */
+const measureOf = (zone) =>
+  zone
+    .getByRole("progressbar")
+    .first()
+    .evaluate((bar) => {
+      const value = bar.getAttribute("aria-valuenow");
+      return value === null ? null : Number(value);
+    });
+
+/** Reads up to the share of the upload and gives the value of the bar once it is there. */
+const advance = async (zone, upload, share, above = 0) => {
+  await upload.read(share);
+  // the browser may have sent more than was read, never less
+  const least = Math.max(above + 1, Math.floor(share * 10) * 10);
+  await expect.poll(() => measureOf(zone)).toBeGreaterThanOrEqual(least);
+  return measureOf(zone);
+};
+
+/** Records every state and every value the bars of a zone go through, for `traceOf`. */
+const watch = (zone) =>
+  zone.evaluate((element, stage) => {
+    const trace = { stages: [], values: [] };
+    element.uploadTrace = trace;
+    new MutationObserver((records) => {
+      for (const { attributeName } of records) {
+        const [seen, now] =
+          attributeName === stage
+            ? [trace.stages, element.getAttribute(stage)]
+            : [trace.values, element.querySelector("[aria-valuenow]")?.ariaValueNow];
+        if (now !== undefined && seen.at(-1) !== now) {
+          seen.push(now);
+        }
+      }
+    }).observe(element, { attributeFilter: [stage, "aria-valuenow"], subtree: true });
+  }, STAGE);
+
+const traceOf = (zone) => zone.evaluate((element) => element.uploadTrace);
+
+/** Whether a share of a bar as it is drawn is at least the value it says, in percent. */
+const atLeast = (share, value) => share * 100 > value - 1;
+
+/** The parts of the first bar of a zone which are shown: each with its place on the track. */
+const drawnOf = (zone) =>
+  zone
+    .getByRole("progressbar")
+    .first()
+    .evaluate((bar) => {
+      const track = bar.getBoundingClientRect();
+      return [...bar.children]
+        .filter((part) => part.checkVisibility())
+        .map((part) => {
+          const { left, right, width } = part.getBoundingClientRect();
+          const { animationName } = getComputedStyle(part);
+          return {
+            fromLeft: left - track.left,
+            fromRight: track.right - right,
+            runs: animationName !== "none",
+            share: width / track.width,
+          };
+        });
+    });
+
+// what a colour gives to the contrast of WCAG 2.2: its relative luminance
+const luminance = (color) => {
+  const [red, green, blue] = color
+    .match(/[\d.]+/gu)
+    .map((channel) => channel / 255)
+    .map((share) => (share <= 0.040_45 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+
+/** The contrast of the part of the first bar of a zone which is shown to its track. */
+const contrastOf = async (zone) => {
+  const colors = await zone
+    .getByRole("progressbar")
+    .first()
+    .evaluate((bar) =>
+      [bar, [...bar.children].find((part) => part.checkVisibility())].map(
+        (element) => getComputedStyle(element).backgroundColor,
+      ),
+    );
+  const [darker, lighter] = colors.map(luminance).toSorted((first, second) => first - second);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+const cancelOf = (zone) => zone.locator(`[data-${DROP_ZONE_PART}="cancel"]`).first();
+
+export {
+  advance,
+  atLeast,
+  cancelOf,
+  contrastOf,
+  drawnOf,
+  holdFiles,
+  measureOf,
+  NOTHING,
+  STAGE,
+  test,
+  traceOf,
+  watch,
+  ZONE,
+};

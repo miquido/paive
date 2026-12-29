@@ -35,6 +35,7 @@ import { install as installTimeline } from "./timeline.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
 import { install as installTransitions } from "./transitions.js";
+import { install as installTransport } from "./transport.js";
 import { install as installUnsaved } from "./unsaved.js";
 import { install as installValueList } from "./value_list.js";
 
@@ -63,6 +64,7 @@ installSlider();
 installErrorSummary();
 installJsonEditor();
 installMarkdownEditor();
+installTransport();
 installDropZone();
 installValueList();
 installCheckboxSet();

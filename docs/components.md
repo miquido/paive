@@ -1957,10 +1957,21 @@ ui.form(
     button which dismisses it (the error stays). That is a help for the user and never a check - the
     server checks what it gets
 - While a request of the form which sends the files is in flight (not one without them, as a check
-    on change), each file listed says `Uploading` with a bar of no measure (a stripe running across
-    it, at half speed for `prefers-reduced-motion`) and has a button which cancels the request in
-    place of its remove button; when the request ends with the form in place - cancelled, or
-    answered without replacing it - the files are listed as before, still held
+    on change), each file listed says `Uploading` with a bar filled up to the part of the request
+    which was sent - of the whole request, so the same for each file - and has a button which
+    cancels the request in place of its remove button. Once all of it was sent it says `Processing`
+    until the server answers, and a stripe runs across the bar (at half speed for
+    `prefers-reduced-motion`), as it does while nothing is known of the length. The bar is a
+    `progressbar`, whose value moves in steps of ten percent and is not read out by itself. When the
+    request ends with the form in place - cancelled, or answered without replacing it - the files
+    are listed as before, still held
+- Such a request is sent by an `XMLHttpRequest`, as `fetch` does not tell how much was sent: a
+    `window.fetch` which the application replaced does not see it. A request to which a listener
+    gave a `fetch` of its own (`ctx.fetch`), or with an option in `hx_config` which only `fetch` has
+    (`cache`, `keepalive`, `priority`, `redirect`, `referrerPolicy`, or `credentials` other than
+    `same-origin`), or to another origin, is sent by `fetch`, with the stripe. A proxy which holds
+    the body of a request back until it is whole makes the measure run ahead of the server, which
+    then has it later than the bar says
 - `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
     error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
     describes it (`aria-describedby`), and the remove buttons are named by `remove_label`, the
@@ -1969,10 +1980,11 @@ ui.form(
     (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
     file, and a text without it is followed by the name; `cancel_label` (`drop_zone_cancel_label`,
     `Cancel upload {name}`) names the button which cancels the upload, likewise. The word of a file
-    being sent is `drop_zone_uploading`. The messages of a refused file are `drop_zone_wrong_type`
-    (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and `drop_zone_too_many` (`{limit}`);
-    `{limit}` is the size, or the number of files. `None` is the field of `Texts`, a given text
-    wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+    being sent is `drop_zone_uploading`, once all was sent `drop_zone_processing`, and its bar is
+    named by `drop_zone_progress_label` (`Upload of {name}`), likewise. The messages of a refused
+    file are `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
+    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. `None` is the
+    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and
@@ -2641,8 +2653,10 @@ async def send(request: Request) -> Response:
     status by their names, joined in the language of the page: `chat_composer_attached_text` of
     `Texts` (`{names} attached`)
 - The files of a message on their way stay in the composer as chips marked `drop_zone_uploading` of
-    `Texts` (`Uploading`) with a bar, and the composer takes no other file meanwhile. The button of
-    such a chip (`drop_zone_cancel_label`, `Cancel upload {name}`) cancels the whole message: the
+    `Texts` (`Uploading`) with a bar which shows how much of the message was sent, then
+    `drop_zone_processing` (`Processing`) until the answer comes, as the files of a
+    [`drop_zone`](#forms-and-validation), and the composer takes no other file meanwhile. The button
+    of such a chip (`drop_zone_cancel_label`, `Cancel upload {name}`) cancels the whole message: the
     request is aborted and its text and files are back in the composer. The chips go when the answer
     comes (`2xx`, or the stream opens) and are files held again when the send fails (an answer which
     is not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a

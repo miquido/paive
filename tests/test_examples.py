@@ -525,7 +525,8 @@ async def test_the_chat_answers_a_message_with_a_stream_and_refuses_an_empty_one
     status, headers, answer = await send_chat(showcase, {"message": "hi there"})
     assert (status, headers["content-type"]) == (200, "text/event-stream; charset=utf-8")
     assert answer.endswith(SSE_END)
-    messages = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")
+    # after the comment every stream starts with
+    messages = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")[1:]
     # the message sent, the step and the reply come as they are once, every later change morphs
     # an item in place
     first = [message for message in messages if 'hx-swap="outerMorph"' not in message]
@@ -615,7 +616,7 @@ async def test_the_chat_takes_files_with_a_text_or_alone_and_shows_them_as_chips
         showcase, {"message": "with a file"}, {"attachments": ("notes<b>.txt", b"hello")}
     )
     assert status == 200
-    sent = answer.split("\n\n")[0]
+    _, sent, *_ = answer.split("\n\n")
     assert "with a file" in sent
     assert 'title="notes&lt;b&gt;.txt"' in sent
     assert "5 byte" in sent
@@ -626,7 +627,7 @@ async def test_the_chat_takes_files_with_a_text_or_alone_and_shows_them_as_chips
         showcase, {"message": " "}, {"attachments": ("alone.txt", b"x")}
     )
     assert status == 200
-    sent = answer.split("\n\n")[0]
+    _, sent, *_ = answer.split("\n\n")
     assert "alone.txt" in sent
     # a message of files alone has no bubble, and its reply quotes the names
     assert _BUBBLE.name not in sent

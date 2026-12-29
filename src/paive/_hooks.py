@@ -206,7 +206,13 @@ DROP_ZONE_MEGABYTES_TEXT: Final = f"{DROP_ZONE}-megabytes-text"
 DROP_ZONE_DECIMAL_MARK: Final = f"{DROP_ZONE}-decimal-mark"
 DROP_ZONE_GROUP_MARK: Final = f"{DROP_ZONE}-group-mark"
 DROP_ZONE_DRAGGING: Final = "dragging"
+# on the wrapper while its files are sent: empty while it is not known how much of the request was
+# sent, else one of the two values - a part, whose share (0 to 1) is the custom property, or all of
+# it, with no answer yet
 DROP_ZONE_UPLOADING: Final = f"{DROP_ZONE}-uploading"
+DROP_ZONE_SENDING: Final = "sending"
+DROP_ZONE_PROCESSING: Final = "processing"
+DROP_ZONE_SHARE: Final = "--drop-zone-share"
 # the values of ``DROP_ZONE_PART``: the list of the files held and the template of its items, and
 # the list of the files refused and the template of its items (a zone without them lists none)
 DROP_ZONE_LIST: Final = "list"

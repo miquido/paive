@@ -301,8 +301,10 @@ Forms and fields:
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
     disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
     in a box files are dragged to, listing the files chosen below it with a remove button each, and
-    while a request of the form which sends the files is in flight "Uploading", a bar and a cancel button which aborts that
-    request (without script it is the
+    while a request of the form which sends the files is in flight "Uploading", a bar of how much of the request was sent
+    (the same for each file; "Processing" and a stripe once all of it was) and a cancel button which aborts that
+    request (it is sent by an `XMLHttpRequest`, which a replaced `window.fetch` does not see; a proxy which
+    buffers the request makes the measure run ahead of the server; without script it is the
     input as it is; the form needs `multipart=True`); `max_files` is the number of files (`1` a
     single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None`
     any number; `0`, a negative number and a `bool` are refused); the script refuses a file which is
@@ -311,7 +313,8 @@ Forms and fields:
     `chat_attachment_*_text` words of `Texts`, the marks of the `Formats`); `prompt` and
     `remove_label` and `cancel_label` (`{name}`) default
     to the `Texts` fields `drop_zone_prompt`, `drop_zone_remove_label` and `drop_zone_cancel_label`,
-    the word of a file being sent is `drop_zone_uploading`, the messages are
+    the word of a file being sent is `drop_zone_uploading`, then `drop_zone_processing`, the name of
+    its bar `drop_zone_progress_label` (`{name}`), the messages are
     `drop_zone_wrong_type`, `drop_zone_too_large` and `drop_zone_too_many`; the hook is
     `DROP_ZONE`; `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
@@ -774,7 +777,8 @@ Chat and charts:
     own is the text's, though it holds files too; a text of only the files' names, one a line, is
     not), and told with those put back in a polite status
     (`Texts.chat_composer_attached_text`, `{names}`), Enter sends files with a blank text, the
-    files of a message on their way stay as chips marked `Texts.drop_zone_uploading` whose cancel
+    files of a message on their way stay as chips marked `Texts.drop_zone_uploading` with a bar of how
+    much was sent, then `Texts.drop_zone_processing` until the answer comes, whose cancel
     button (`Texts.drop_zone_cancel_label`) aborts the whole message and gives text and files back,
     they go when the answer comes and are put back when it fails; a refused file is a red-edged
     chip with one word of its cause (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`,
@@ -871,7 +875,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `page_side_label` (`SideCollapse(label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
-(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_wrong_type`, `drop_zone_too_large`,
+(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_processing`, `drop_zone_progress_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a

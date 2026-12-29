@@ -102,9 +102,10 @@ async def test_each_message_of_a_stream_is_checked_separately() -> None:
             async for chunk in response.body_iterator
         ]
 
-    assert chunks[:2] == ['data: <p id="a">one</p>\n\n', 'data: <p id="a">two</p>\n\n']
+    # after the comment every stream starts with
+    assert chunks[1:3] == ['data: <p id="a">one</p>\n\n', 'data: <p id="a">two</p>\n\n']
     # the third message does not render, which ends the stream, as any message which fails does
-    assert len(chunks) == 3
+    assert len(chunks) == 4
     assert "after" not in "".join(chunks)
 
 

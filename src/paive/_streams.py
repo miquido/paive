@@ -104,6 +104,10 @@ async def close_source(source: AsyncIterable[Any], /) -> None:
 
 async def _stream(messages: AsyncIterable[Node | ServerEvent], /) -> AsyncGenerator[bytes]:
     try:
+        # a comment, which a reader of the stream skips: a request sent by an XMLHttpRequest (a form
+        # with files, client/transport.js) knows its answer only by the first byte of the body, so
+        # the stream is open at once and not with its first message
+        yield b":\n\n"
         async for message in messages:
             try:
                 frame: bytes = _frame(message)
@@ -137,8 +141,9 @@ def event_stream_response(messages: AsyncIterable[Node | ServerEvent], /) -> Str
     Each ``Node`` is rendered on its own - fully escaped and within the limits of ``render`` - and
     sent as an unnamed message: the extension swaps it into the target of the connected element,
     by its ``hx-swap``. A ``ServerEvent`` is a named message: it is fired on the element as an
-    event and swaps nothing. Messages are sent as they are produced. Only ``event:`` and ``data:``
-    are written; ``id:`` and ``retry:`` are not supported.
+    event and swaps nothing. Messages are sent as they are produced, after an empty comment
+    (``:``) which opens the stream before the first of them. Beside it only ``event:`` and
+    ``data:`` are written; ``id:`` and ``retry:`` are not supported.
 
     The page connects with ``htmx.div(hx_sse_connect="updates", hx_swap="beforeend")`` - a URL
     relative to the page, as any other. The connection opens on ``load`` unless ``hx_trigger``

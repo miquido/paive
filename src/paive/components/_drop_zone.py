@@ -21,10 +21,13 @@ from paive._hooks import (
     DROP_ZONE_MEGABYTES_TEXT,
     DROP_ZONE_NAME,
     DROP_ZONE_PART,
+    DROP_ZONE_PROCESSING,
     DROP_ZONE_REASON,
     DROP_ZONE_REFUSED,
     DROP_ZONE_REFUSED_ITEM,
     DROP_ZONE_REMOVE,
+    DROP_ZONE_SENDING,
+    DROP_ZONE_SHARE,
     DROP_ZONE_SIZE,
     DROP_ZONE_TOO_LARGE,
     DROP_ZONE_TOO_MANY,
@@ -168,11 +171,21 @@ _ROW_BUTTON: Final = htmx.style(
 # is sent: the word of the upload, its bar and the cancel button
 _AT_REST: Final = htmx.style(when={f":is([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
 _IN_FLIGHT: Final = htmx.style(when={f":not([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
-# the bar of an upload of no measure: a stripe of the accent running across a track of 4px, 6px
-# under the word, at half speed for less motion (a stripe which stood still would look stuck) - one
-# the bar does not fill, so it does not read as a measure; in forced colours both in colours of the
-# system. ``SLIDE`` translates the stripe by its own width, and ``base.css`` turns its sign in a
-# right-to-left text (on the bar, marked ``LOADER``), so it runs in the direction of the text
+# of those, by how far the upload is: the word until all of the form was sent and the one after it,
+# in one cell as wide as the wider of the two, so what follows them in a chip stays in its place
+_WORDS: Final = htmx.style(display="grid", when={" > *": {"grid-area": "1 / 1"}})
+_SENT: Final = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_PROCESSING}"]'
+_UNTIL_SENT: Final = htmx.style(when={f":is({_SENT} *)": {"visibility": "hidden"}})
+_ONCE_SENT: Final = htmx.style(when={f":not({_SENT} *)": {"visibility": "hidden"}})
+# the bar of an upload: a track of 4px, 6px under the word, filled up to the share of the form which
+# was sent. While that is not known - nothing told yet, or all of it sent and no answer yet - a
+# stripe of the accent runs across it, at half speed for less motion (a stripe which stood still
+# would look stuck) - one the bar does not fill, so it does not read as a measure. In forced colours
+# the accent is ``Highlight`` on ``Canvas``, the pair a focus ring is drawn in, and an outline shows
+# how far the track goes. ``SLIDE`` translates the stripe by its own width, and ``base.css`` turns
+# its sign in a right-to-left text (on the bar, marked ``LOADER``), so it runs in the direction of
+# the text. The two are elements of their own, so the fill does not start at the width of the stripe
+_MEASURED: Final = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_SENDING}"]'
 _BAR: Final = htmx.style(
     display="block",
     height="0.25rem",
@@ -180,7 +193,13 @@ _BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border_radius=MARK_RADIUS,
-    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
+    media={
+        "(forced-colors: active)": {
+            "forced-color-adjust": "none",
+            "background": "Canvas",
+            "outline": "1px solid CanvasText",
+        }
+    },
 )
 _BAR_STRIPE: Final = htmx.style(
     display="block",
@@ -193,6 +212,17 @@ _BAR_STRIPE: Final = htmx.style(
         "(prefers-reduced-motion: reduce)": {"animation": f"{SLIDE} 2.4s ease-in-out infinite"},
         "(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"},
     },
+    when={f":is({_MEASURED} *)": {"display": "none"}},
+)
+_BAR_FILL: Final = htmx.style(
+    display="block",
+    width=f"calc(var({DROP_ZONE_SHARE}, 0) * 100%)",
+    height="100%",
+    background="var(--pv-accent-fg)",
+    border_radius=MARK_RADIUS,
+    transition="width var(--pv-duration) var(--pv-ease)",
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"}},
+    when={f":not({_MEASURED} *)": {"display": "none"}},
 )
 # the files as chips, of those a composer holds and of those a message carries: a row which wraps, 8
 # apart, each file a chip 32 high whose long name is cut short (the full name is its tooltip, and
@@ -242,7 +272,8 @@ _CHIP_WORD: Final = htmx.style(
     {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, flex="none", color=ERROR_PAINT.text
 )
 # the bar of an upload along the bottom of a chip, 2px, clipped by its corners - those inside its
-# edge of 1px - by itself, as the chip clips nothing
+# edge of 1px - by itself, as the chip clips nothing; so in forced colours its track has no outline,
+# but the edge of the chip under it
 _CHIP_BAR: Final = htmx.style(
     position="absolute",
     inset_inline=0,
@@ -253,7 +284,7 @@ _CHIP_BAR: Final = htmx.style(
         "inset(-1rem 0 0 round 0 0 calc(var(--pv-radius) - 1px) calc(var(--pv-radius) - 1px))"
     ),
     background="var(--pv-border)",
-    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "Canvas"}},
 )
 # a name is isolated, with a direction of its own: what it holds of right-to-left text or of the
 # marks which turn text around stays in it
@@ -280,8 +311,12 @@ STYLES: Final = Styles.of(
     _ROW_BUTTON,
     _AT_REST,
     _IN_FLIGHT,
+    _WORDS,
+    _UNTIL_SENT,
+    _ONCE_SENT,
     _BAR,
     _BAR_STRIPE,
+    _BAR_FILL,
     CHIPS,
     CHIP,
     CHIP_NAME,
@@ -368,8 +403,10 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     the next choice is all valid - the removal and the valid choice clear the error too. That is a
     help for the user and never a check: the server checks what it gets. While a request of the
     form which sends the files is in flight (a request without them leaves them at rest), they say
-    so, with a bar of no measure and a button which cancels the request in place of the one which
-    removes; when the request ends, the form left in place, they are listed as before.
+    so, with a bar which shows how much of the request was sent - the same for each file - and a
+    button which cancels the request in place of the one which removes. Once all of it was sent,
+    until the server answers, they say that instead, and the bar has no measure. When the request
+    ends, the form left in place, they are listed as before.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
     zero. ``max_files`` is the number of files: ``1``, the default, is a single-file input, where
@@ -385,7 +422,9 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     and a text without it is followed by the name - and ``cancel_label`` the button which cancels
     the upload, likewise (``Cancel upload notes.txt``). ``None`` is ``drop_zone_prompt``,
     ``drop_zone_remove_label`` and ``drop_zone_cancel_label`` of ``Texts``, which also holds the
-    word of a file being sent, ``drop_zone_uploading``, and the messages of the refused files:
+    word of a file being sent, ``drop_zone_uploading``, the one once all was sent,
+    ``drop_zone_processing``, the name of the bar, ``drop_zone_progress_label`` (``{name}``, as
+    above), and the messages of the refused files:
     ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``. The size of a
     file listed, and the limit of a file too large, are written as the size of a
     ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
@@ -417,11 +456,8 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
             htmx.span(
                 htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ROW_NAME),
                 htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
-                # the word and the bar show the upload: a busy area does not dim them
-                htmx.span(
-                    texts.drop_zone_uploading, data={LOADER: ""}, css=[FILE_SIZE, _IN_FLIGHT]
-                ),
-                htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_BAR, _IN_FLIGHT]),
+                _upload_words(),
+                _upload_bar(_BAR),
                 css=_ROW_TEXT,
             ),
             _file_button("trash", remove, DROP_ZONE_REMOVE, _ROW_BUTTON, _AT_REST),
@@ -476,7 +512,7 @@ def _file_button(shape: IconName, label: str, part: str, *look: Style) -> Node:
 
 
 def _named_label(label: str, /, *, what: str) -> str:
-    """The name of a button of a file, as the template the client script fills.
+    """The name of a button or the bar of a file, as the template the client script fills.
 
     Not blank, checked as a text of the client with ``{name}`` alone, which stands for the name of
     the file; a text without it is followed by the name.
@@ -501,6 +537,35 @@ def _cancel_label(given: str | None, /) -> str:
     )
 
 
+def _upload_words() -> Node:
+    # what a file says while the form is sent, then until the server answers. The words and the bar
+    # show the upload: a busy area does not dim them
+    texts: Texts = state_of(Texts)
+    return htmx.span(
+        htmx.span(texts.drop_zone_uploading, css=_UNTIL_SENT),
+        htmx.span(texts.drop_zone_processing, css=_ONCE_SENT),
+        data={LOADER: ""},
+        css=[FILE_SIZE, _WORDS, _IN_FLIGHT],
+    )
+
+
+def _upload_bar(track: Style, /) -> Node:
+    # the bar of the upload of a file on its ``track``; the script gives it its value while a part
+    # of the form is sent
+    return htmx.span(
+        htmx.span(css=_BAR_STRIPE),
+        htmx.span(css=_BAR_FILL),
+        role="progressbar",
+        aria_label=_named_label(
+            state_of(Texts).drop_zone_progress_label, what="The progress bar of a drop zone"
+        ),
+        aria_valuemin=0,
+        aria_valuemax=100,
+        data={LOADER: ""},
+        css=[track, _IN_FLIGHT],
+    )
+
+
 def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
     """The list of the files the script refused and the template of its items (internal).
 
@@ -522,21 +587,19 @@ def chip_item() -> Node:
     """A file held as a chip - its name, its size and the button which removes it (internal).
 
     The item of ``held_files`` for the composer of a chat, the button named by
-    ``drop_zone_remove_label`` of ``Texts``. While the form sends the files, the chip says so
-    (``drop_zone_uploading``) over a bar of no measure along its bottom, and its button cancels the
+    ``drop_zone_remove_label`` of ``Texts``. While the form sends the files, the chip shows the
+    upload as a row of a drop zone does, its bar along its bottom, and its button cancels the
     request (``drop_zone_cancel_label``).
     """
-    texts: Texts = state_of(Texts)
     remove: str = _remove_label(None)
     cancel: str = _cancel_label(None)
     return htmx.li(
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_NAME),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
-        # the word and the bar show the upload: a busy area does not dim them
-        htmx.span(texts.drop_zone_uploading, data={LOADER: ""}, css=[FILE_SIZE, _IN_FLIGHT]),
+        _upload_words(),
         _file_button("x", remove, DROP_ZONE_REMOVE, _AT_REST),
         _file_button("x", cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
-        htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_CHIP_BAR, _IN_FLIGHT]),
+        _upload_bar(_CHIP_BAR),
         css=CHIP,
     )
 

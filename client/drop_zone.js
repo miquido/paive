@@ -8,9 +8,10 @@
 // with a list of refused files (DROP_ZONE_REFUSED) lists them too, each with why and a button which
 // dismisses it, until the message is cleared. While a request of the form of its input which sends
 // its files is in flight the wrapper carries DROP_ZONE_UPLOADING, by which its files show the
-// upload and a button which aborts that request ("htmx:abort" at the form), until its answer comes:
-// the upload took effect by then, so the button says it does nothing (aria-disabled) until the
-// request ends. Files the
+// upload - how much of the request was sent (transport.js), the same for each file, then that the
+// server has it all - and a button which aborts that request ("htmx:abort" at the form), until its
+// answer comes: the upload took effect by then, so the button says it does nothing (aria-disabled)
+// until the request ends. Files the
 // browser puts back in an input (a page restored from the back-forward cache, a form restored on
 // reload) are listed and checked like a choice when a zone appears and on "pageshow". Without this
 // script the zone is a plain file input. A chat composer with attachments is such a zone too, whose
@@ -40,10 +41,13 @@ import {
   DROP_ZONE_MEGABYTES_TEXT,
   DROP_ZONE_NAME,
   DROP_ZONE_PART,
+  DROP_ZONE_PROCESSING,
   DROP_ZONE_REASON,
   DROP_ZONE_REFUSED,
   DROP_ZONE_REFUSED_ITEM,
   DROP_ZONE_REMOVE,
+  DROP_ZONE_SENDING,
+  DROP_ZONE_SHARE,
   DROP_ZONE_SIZE,
   DROP_ZONE_STATUS,
   DROP_ZONE_TOO_LARGE,
@@ -56,6 +60,7 @@ import {
   ERROR_SUFFIX,
   HINT_SUFFIX,
 } from "./hooks.js";
+import { tellProgress } from "./transport.js";
 
 const ROOT = `[data-${DROP_ZONE}]`;
 const PART = `data-${DROP_ZONE_PART}`;
@@ -159,16 +164,19 @@ const notify = (input) => {
 };
 
 // an item of a list of files, from its template, with the name of a file: shown, and in the names
-// of its buttons
+// of its buttons and of its bar
 const itemOf = (template, name) => {
   const item = template.content.firstElementChild.cloneNode(true);
   const shown = part(item, DROP_ZONE_NAME);
   shown.textContent = name;
   // the whole name, where the look cuts a long one short
   shown.title = name;
-  for (const button of item.querySelectorAll("button")) {
+  for (const named of item.querySelectorAll("[aria-label]")) {
     for (const attribute of ["aria-label", "title"]) {
-      button.setAttribute(attribute, filled(button.getAttribute(attribute) ?? "", { name }));
+      const text = named.getAttribute(attribute);
+      if (text !== null) {
+        named.setAttribute(attribute, filled(text, { name }));
+      }
     }
   }
   return item;
@@ -228,15 +236,31 @@ const say = (root, { messages, refused }) => {
 const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
 const CANCEL = `[${PART}="${DROP_ZONE_CANCEL}"]`;
 
-// the requests in flight which send the files of a zone (pvUploads, on its root): the one record of
-// its upload, which the marks a swap may take away - DROP_ZONE_UPLOADING, the state of the cancel
-// buttons - are written from
+const BAR = "[role=progressbar]";
+const VALUE = "aria-valuenow";
+const PERCENT = 100;
+const STEP = 10; // of the value of a bar, in percent
+
+// the requests in flight which send the files of a zone, the newest last (pvUploads, on its root):
+// the one record of its upload, which the marks a swap may take away - DROP_ZONE_UPLOADING, the
+// state of the cancel buttons and of the bars - are written from
 const uploadsOf = (root) => root.pvUploads ?? [];
 
-// the cancel buttons of a zone, or of an item made for it, do nothing once every answer came
+// the share of its request a zone has sent, 0 to 1 - null while it is not known - by what was last
+// told of it (pvProgress, on the request: the event). Of two requests at once the newest is shown
+const shareOf = (root) => {
+  const { lengthComputable, loaded, total, type } = uploadsOf(root).at(-1)?.pvProgress ?? {};
+  if (type === "load") {
+    return 1;
+  }
+  return lengthComputable ? loaded / total : null;
+};
+
+// The items of a zone, or one made for it. The cancel buttons do nothing once every answer came
 // (pvAnswered, on the request) - kept in place, so one which holds the focus keeps it until the end
-// of the request gives it on (rest)
-const markCancel = (root, scope) => {
+// of the request gives it on (rest). The bars have a value only while a part of the request is sent,
+// in coarse steps, and it is written only when it changes, as it may be read out then
+const markItems = (root, scope) => {
   const uploads = uploadsOf(root);
   for (const button of scope.querySelectorAll(CANCEL)) {
     if (uploads.length === FIRST) {
@@ -245,11 +269,30 @@ const markCancel = (root, scope) => {
       button.setAttribute("aria-disabled", String(uploads.every((ctx) => ctx.pvAnswered)));
     }
   }
+  const share = shareOf(root);
+  const value =
+    share === null || share === 1 ? null : String(Math.floor((share * PERCENT) / STEP) * STEP);
+  for (const bar of scope.querySelectorAll(BAR)) {
+    if (value === null) {
+      bar.removeAttribute(VALUE);
+    } else if (bar.getAttribute(VALUE) !== value) {
+      bar.setAttribute(VALUE, value);
+    }
+  }
 };
 
 const markUploading = (root) => {
-  root.toggleAttribute(UPLOADING, uploadsOf(root).length > FIRST);
-  markCancel(root, root);
+  const share = shareOf(root);
+  if (uploadsOf(root).length === FIRST) {
+    root.removeAttribute(UPLOADING);
+  } else if (share === null) {
+    root.setAttribute(UPLOADING, "");
+  } else {
+    root.setAttribute(UPLOADING, share < 1 ? DROP_ZONE_SENDING : DROP_ZONE_PROCESSING);
+  }
+  // null takes it away
+  root.style.setProperty(DROP_ZONE_SHARE, share);
+  markItems(root, root);
 };
 
 const render = (root) => {
@@ -262,7 +305,7 @@ const render = (root) => {
   const items = heldBy(input).map((file) => {
     const item = itemOf(template, file.name);
     part(item, DROP_ZONE_SIZE).textContent = sized(root, file.size);
-    markCancel(root, item);
+    markItems(root, item);
     return item;
   });
   // a list which shows these files already keeps its items: listing again after a swap elsewhere
@@ -514,6 +557,15 @@ const onBeforeRequest = (event) => {
   for (const root of ctx.pvZones) {
     root.pvUploads = [...uploadsOf(root), ctx];
     markUploading(root);
+  }
+  if (ctx.pvZones.length > FIRST) {
+    tellProgress(ctx, (progress) => {
+      ctx.pvProgress = progress;
+      // none once the upload is over
+      for (const root of ctx.pvZones ?? []) {
+        markUploading(root);
+      }
+    });
   }
 };
 

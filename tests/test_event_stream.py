@@ -29,13 +29,63 @@ def _text(chunk: str | bytes | memoryview, /) -> str:
     return chunk if isinstance(chunk, str) else bytes(chunk).decode()
 
 
+_OPEN = ":\n\n"
 _END = "event: pv:end\ndata: \n\n"
 
 
 async def _body(messages: Sequence[Node | ServerEvent], /) -> str:
+    # the messages: what follows the comment every stream starts with
     async with ctx.scope("test"):
         response = event_stream_response(_source(messages))
-        return "".join([_text(chunk) async for chunk in response.body_iterator])
+        opened, *chunks = [_text(chunk) async for chunk in response.body_iterator]
+
+    assert opened == _OPEN
+    return "".join(chunks)
+
+
+@pytest.mark.asyncio
+async def test_a_stream_is_opened_by_a_comment_before_its_source_has_a_message() -> None:
+    steps: MutableSequence[str] = []
+
+    async def messages() -> AsyncIterator[Node | ServerEvent]:
+        try:
+            steps.append("asked")
+            yield htmx.p("one")
+
+        finally:
+            steps.append("closed")
+
+    async with ctx.scope("test"):
+        body = event_stream_response(messages()).body_iterator
+        assert _text(await anext(body)) == _OPEN
+        assert steps == []
+        assert _text(await anext(body)) == "data: <p>one</p>\n\n"
+        await body.aclose()  # pyright: ignore[reportAttributeAccessIssue]
+
+    assert steps == ["asked", "closed"]
+
+
+@pytest.mark.asyncio
+async def test_a_source_is_closed_when_the_client_goes_away_at_the_opening_comment() -> None:
+    class Source:
+        closed = False
+
+        def __aiter__(self) -> Source:
+            return self
+
+        async def __anext__(self) -> Node:
+            raise AssertionError("never asked")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    source = Source()
+    async with ctx.scope("test"):
+        body = event_stream_response(source).body_iterator
+        await anext(body)
+        await body.aclose()  # pyright: ignore[reportAttributeAccessIssue]
+
+    assert source.closed
 
 
 @pytest.mark.asyncio
@@ -123,7 +173,7 @@ async def test_a_message_which_does_not_render_ends_the_stream_without_a_partial
         )
         chunks = [_text(chunk) async for chunk in response.body_iterator]
 
-    assert chunks == ["data: <p>before</p>\n\n", _END]
+    assert chunks == [_OPEN, "data: <p>before</p>\n\n", _END]
 
 
 @pytest.mark.asyncio
@@ -146,7 +196,7 @@ async def test_an_error_of_the_source_propagates_and_ends_nothing() -> None:
             async for chunk in response.body_iterator:
                 chunks.append(_text(chunk))
 
-    assert chunks == ["data: <p>one</p>\n\n"]
+    assert chunks == [_OPEN, "data: <p>one</p>\n\n"]
 
 
 def test_the_connect_and_close_attributes() -> None:
@@ -203,7 +253,7 @@ async def test_a_message_with_inline_code_ends_the_stream_and_is_recorded() -> N
         )
         chunks = [_text(chunk) async for chunk in response.body_iterator]
 
-    assert chunks == ["data: <p>ok</p>\n\n", _END]
+    assert chunks == [_OPEN, "data: <p>ok</p>\n\n", _END]
     assert [
         (level, event, attrs["paive.error.type"]) for level, event, attrs in recorder.events
     ] == [(ObservabilityLevel.ERROR, "paive.event_stream.render_failed", "MarkupError")]
@@ -218,7 +268,7 @@ async def test_a_message_with_a_repeated_id_ends_the_stream_and_is_recorded() ->
         )
         chunks = [_text(chunk) async for chunk in response.body_iterator]
 
-    assert chunks == ['data: <p id="a">ok</p>\n\n', _END]
+    assert chunks == [_OPEN, 'data: <p id="a">ok</p>\n\n', _END]
     assert [
         (level, event, attrs["paive.error.type"]) for level, event, attrs in recorder.events
     ] == [(ObservabilityLevel.ERROR, "paive.event_stream.render_failed", "MarkupError")]
@@ -239,6 +289,7 @@ async def test_the_messages_are_closed_when_the_client_goes_away() -> None:
     async with ctx.scope("test"):
         response = event_stream_response(messages())
         body = response.body_iterator
+        assert _text(await anext(body)) == _OPEN
         assert _text(await anext(body)) == "data: <p>one</p>\n\n"
         await body.aclose()  # pyright: ignore[reportAttributeAccessIssue]
 
