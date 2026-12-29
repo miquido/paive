@@ -22,7 +22,7 @@ const HTTP = {
 // is left, is logged by the browser, and by htmx: Chromium names the error (`net::ERR_`), WebKit
 // says it in the words of the system, a lost connection on macOS and an error of the socket on Linux
 const NETWORK_FAILURE =
-  /^(?:Failed to load resource: (?:net::ERR_|The network connection was lost|Error (?:sending|receiving) data: )|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch))/u;
+  /^(?:Failed to load resource: (?:net::ERR_|The network connection was lost|Connection terminated unexpectedly|Error (?:sending|receiving) data: )|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch))/u;
 // the refusal of the policy as the browsers log it: it names the directive (Chromium: `directive:
 // "media-src 'self'"`, WebKit: `appear in the media-src directive`)
 const CSP_REFUSAL =
