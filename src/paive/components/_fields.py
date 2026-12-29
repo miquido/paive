@@ -56,6 +56,7 @@ from paive.components._base import (
     selectable_part,
 )
 from paive.components._buttons import button_styles, icon_button_styles, live_attributes
+from paive.components._calendar import calendar
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
@@ -542,24 +543,29 @@ _SELECT_CHEVRON: Final = htmx.style(
     pointer_events="none",
     transform="translateY(-50%)",
 )
-# a secret input with the button which reveals it, at its end edge, over the room its padding leaves
-# while the button is shown. The label of a disabled one is as quiet as the input, which the rule of
-# ``FIELD`` does not reach in the box
-_SECRET_FIELD: Final = htmx.style(
+# the button a browser draws in a date input, which opens its own picker
+_NATIVE_PICKER: Final = "::-webkit-calendar-picker-indicator"
+# an input with a button in its box, at its end edge, over the room its padding leaves while the
+# button is shown: the one which reveals a secret, and the one which opens a calendar - the button a
+# date input has of its own goes while that one is shown. The label of a disabled one is as quiet as
+# the input, which the rule of ``FIELD`` does not reach in the box
+_END_FIELD: Final = htmx.style(
     when={":has(> div > input:disabled) > label": {"color": "var(--pv-text-disabled)"}}
 )
-_SECRET_BOX: Final = htmx.style(
+_END_BOX: Final = htmx.style(
     position="relative",
     display="grid",
     when={
         " > input": {"padding-inline-end": "2.25rem"},
         ":has(> [hidden]) > input": {"padding-inline-end": "calc(0.75rem - 1px)"},
+        f" > input{_NATIVE_PICKER}": {"display": "none"},
+        f":has(> [hidden]) > input{_NATIVE_PICKER}": {"display": "revert"},
     },
 )
 # the button is written hidden, for the script to show, and hidden by its own style too, as the
-# display of a button would show it. Its first icon is shown while it is not pressed, its last one
-# while it is
-_REVEAL: Final = htmx.style(
+# display of a button would show it. The first icon of a toggle is shown while it is not pressed,
+# its last one while it is
+_END_BUTTON: Final = htmx.style(
     position="absolute",
     inset_inline_end="0.25rem",
     top="50%",
@@ -711,9 +717,9 @@ STYLES: Final = Styles.of(
     _SWITCH,
     _SELECT_BOX,
     _SELECT_CHEVRON,
-    _SECRET_FIELD,
-    _SECRET_BOX,
-    _REVEAL,
+    _END_FIELD,
+    _END_BOX,
+    _END_BUTTON,
     _SLIDER_HEAD,
     _SLIDER_LABEL,
     _SLIDER_VALUE,
@@ -1027,13 +1033,15 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     disabled: bool = False,
     suggestions: Sequence[str] | None = None,
     validate_endpoint: Address | None = None,
-    reveal: Node | None = None,
+    spellcheck: bool | None = None,
+    autocapitalize: Literal["off"] | None = None,
+    autocorrect: Literal["off"] | None = None,
+    end: Child = None,
 ) -> Node:
     # the one writer of a labelled input, with its values as text: the public fields write theirs
     # and check what their control takes; ``fields_of`` gives the text which was submitted, which
-    # may be no number or date at all - a refused form shows what was sent. ``reveal`` is the button
-    # which shows a secret, which stands in the box of the input: as text, the secret must not go to
-    # a spell checker or be corrected
+    # may be no number or date at all - a refused form shows what was sent. ``end`` is the
+    # button (``_END_BUTTON``) which stands in the box of the input, with what it opens
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
     control: Node = htmx.input(
@@ -1058,9 +1066,9 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         aria_describedby=described(control_id, hint=hint, error=error),
         aria_invalid=True if error else None,
         css=FIELD_INPUT,
-        spellcheck=None if reveal is None else False,
-        autocapitalize=None if reveal is None else "off",
-        autocorrect=None if reveal is None else "off",
+        spellcheck=spellcheck,
+        autocapitalize=autocapitalize,
+        autocorrect=autocorrect,
         **live_validation(validate_endpoint, control_id),
     )
     return htmx.div(
@@ -1070,7 +1078,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        control if reveal is None else htmx.div(control, reveal, css=_SECRET_BOX),
+        control if end is None else htmx.div(control, end, css=_END_BOX),
         htmx.datalist(
             [htmx.option(value=suggestion) for suggestion in suggestions],
             id=suggestions_id,
@@ -1079,7 +1087,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         else None,
         field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
         id=wrapper_id(validate_endpoint, control_id),
-        css=FIELD if reveal is None else [FIELD, _SECRET_FIELD],
+        css=FIELD if end is None else [FIELD, _END_FIELD],
     )
 
 
@@ -1227,7 +1235,11 @@ def password_field(  # noqa: PLR0913 - the attributes of an input, each one opti
         disabled=disabled,
         hint=hint,
         error=error,
-        reveal=htmx.button(
+        # as text, a secret must not go to a spell checker or be corrected
+        spellcheck=False,
+        autocapitalize="off",
+        autocorrect="off",
+        end=htmx.button(
             icon("eye", size="small"),
             icon("eye-off", size="small"),
             type="button",
@@ -1238,7 +1250,7 @@ def password_field(  # noqa: PLR0913 - the attributes of an input, each one opti
             aria_pressed="false",
             aria_controls=control_id,
             data={PASSWORD_REVEAL: hidden_again},
-            css=[*icon_button_styles("ghost", "small"), _REVEAL],
+            css=[*icon_button_styles("ghost", "small"), _END_BUTTON],
         ),
     )
 
@@ -1351,6 +1363,7 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     step: int | None = None,
     min: date | None = None,  # noqa: A002
     max: date | None = None,  # noqa: A002
+    picker: Literal["native", "calendar"] = "native",
     readonly: bool = False,
     disabled: bool = False,
     validate_endpoint: Address | None = None,
@@ -1364,17 +1377,32 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     ``datetime_field``). ``step`` is in days. A ``value`` outside
     ``min`` and ``max`` is written as it is - the browser shows it as invalid.
 
+    ``picker`` is what the days are chosen from: ``"native"``, the picker of the browser, or
+    ``"calendar"``, a calendar of the library, which looks and speaks as the page does. The input is
+    the same in both, a date typed in it too. The button of the calendar stands in the box of the
+    input; Space, F4 and Alt+Down in the input open it as well. Its words are
+    ``Texts.calendar``, its first day of a week is ``Formats.week_start``, and the day it marks as
+    today is the one of the server in the ``time_zone`` of the ``Formats``, on the page as it was
+    written. A day which ``min``, ``max`` or ``step`` refuses cannot be picked. The picker of the
+    browser stays the only one without the client script, where the main pointer is a finger, and in
+    a browser whose own calendar button cannot be taken away (Firefox).
+
     Raises
     ------
     MarkupError
-        When ``min`` is after ``max``, or ``step`` is not a whole number above zero.
+        When ``min`` is after ``max``, ``step`` is not a whole number above zero, or ``picker`` is
+        an unknown one.
     """
+    if picker not in ("native", "calendar"):
+        raise MarkupError(f"Unknown date picker: {picker!r}")
+
+    control_id: str = field_id(id, name)
     _verified_span(step, "a date field", whole="days")
     _refuse_reversed(whole_day(min), whole_day(max), "a date field")
     return labelled_input(
         label,
         name=name,
-        id=id,
+        id=control_id,
         type="date",
         required=required,
         autocomplete=autocomplete,
@@ -1388,6 +1416,9 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         readonly=readonly,
         disabled=disabled,
         validate_endpoint=validate_endpoint,
+        end=calendar(control_id, label, css=_END_BUTTON, disabled=disabled or readonly)
+        if picker == "calendar"
+        else None,
     )
 
 

@@ -285,7 +285,7 @@ Forms and fields:
     (`"query"`), which answers `ui.suggested(*options, empty=None)`; `required` is the mark and
     `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
-    `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`,
+    `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`,
     `ui.time_field(...)`, `ui.datetime_field(...)`, `ui.month_field(...)`, `ui.week_field(...)`:
     inputs of type `date`, `time`, `datetime-local`, `month` and `week` with `date`, `time`,
     `datetime`, `date` and `date` values written for you (`2026-01-31`, `09:05`,
@@ -297,6 +297,11 @@ Forms and fields:
     take the date of a `datetime` on that wall clock too); a `min` after the `max` (of a date, a
     month, a week, or compared as moments for a `datetime_field`) or a `step` not above zero is a `MarkupError`, but a `time_field` takes a
     `min` after its `max` (a range over midnight); the other arguments are those of `field`;
+    `date_field(picker="calendar")` puts paive's own calendar in place of the browser's picker, where
+    the client script runs and the main pointer is a mouse (on touch, in Firefox and without the
+    script the browser's stays); the input, its value and `bind_form` are the same; its words are
+    `Texts.calendar`, its first weekday `Formats.week_start`, its today the server's day in the
+    `Formats.time_zone`,
     `ui.file_field(label, *, name, accept=, multiple=)`,
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
     disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
@@ -860,11 +865,12 @@ htmx.div(
 The conventions are `Formats` (`from paive import Formats`): `time_zone` (IANA key, default `UTC`;
 another zone needs `tzdata` on Windows), `decimal_mark` (`.`/`,`), `group_mark` (space, no-break
 space, narrow no-break space, `,`, `.`, `'`, nothing; never equal to `decimal_mark`), `date_order`
-(`ymd`/`dmy`/`mdy`), `date_mark` (`-`/`.`/`/`), `clock` (`24h`/`12h`) and `zone_shown` (`UTC` or
-`UTC+01:00` after a moment). Put one in the context (`ctx.scope("request", Formats(...))`) and the
+(`ymd`/`dmy`/`mdy`), `date_mark` (`-`/`.`/`/`), `clock` (`24h`/`12h`), `week_start` (`monday`/`friday`/`saturday`/`sunday`, the calendar of
+`ui.date_field`) and `zone_shown` (`UTC` or `UTC+01:00` after a moment). Put one in the context (`ctx.scope("request", Formats(...))`) and the
 functions, `ui.progress`, `ui.meter`, the charts' value format and `ui.chat_message` follow it; a
 `formats=` argument of a call wins; the default is the output above. There are no named locales and
-no month or weekday names (no CLDR without a dependency): build the convention from the fields.
+no month or weekday names (no CLDR without a dependency): build the convention from the fields. The
+names the calendar of `ui.date_field` shows are words, in `Texts.calendar`.
 
 ### Texts and translation
 
@@ -879,7 +885,11 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
-`ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
+`ChartText` (what `text=` of a chart takes; import it from `paive.components`), `calendar` a
+`CalendarText` (the calendar of `ui.date_field`, from `paive.components`: `months`, 12 names from
+January, `weekdays` and `weekdays_short`, 7 from Monday, `month_heading` with the required `{month}`
+and `{year}`, `open_label` with `{label}`, `previous_year_label`, `previous_month_label`,
+`next_month_label`, `next_year_label`) and `binding` a
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
 `invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`, `ambiguous_datetime`,
 `nonexistent_datetime`, and `too_short` and `too_long` with the required `{count}`, `too_small` and
@@ -1370,7 +1380,7 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
     `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`,
     `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`,
     `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
-    `::-webkit-meter-even-less-good-value`). `media`
+    `::-webkit-meter-even-less-good-value`, `::-webkit-calendar-picker-indicator`). `media`
     keys are conditions such as `(max-width: 600px)`.
 - A `Style` is a value named by a hash of its content: equal styles are one rule, constants are
     fine, there is no registry.

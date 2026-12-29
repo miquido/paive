@@ -166,6 +166,23 @@ COPY_FROM: Final = "copy-from"
 # revealed. ``base.css`` hides the reveal button of Edge by it
 PASSWORD_REVEAL: Final = "password-reveal"
 
+# the attribute which marks the panel of the calendar of a ``date_field``; its value is the id of
+# the field. The panel carries what the client script draws the days of a month from: the day it is
+# today (``-today``), the names of the months (``-months``, a JSON array), the template of the
+# heading (``-heading``) and the first day of a week (``-week-start``, 0 for Sunday to 6). A button
+# of its head moves the shown month by the value of ``-step``, in months. The script writes the day
+# of each cell (``-day``), marks the days of the months beside the shown one (``-outside``), and
+# marks the panel (``-from-field``) when it was opened by a key in the field, not by its button
+CALENDAR: Final = "calendar"
+CALENDAR_TODAY: Final = f"{CALENDAR}-today"
+CALENDAR_MONTHS: Final = f"{CALENDAR}-months"
+CALENDAR_HEADING: Final = f"{CALENDAR}-heading"
+CALENDAR_WEEK_START: Final = f"{CALENDAR}-week-start"
+CALENDAR_STEP: Final = f"{CALENDAR}-step"
+CALENDAR_DAY: Final = f"{CALENDAR}-day"
+CALENDAR_OUTSIDE: Final = f"{CALENDAR}-outside"
+CALENDAR_FROM_FIELD: Final = f"{CALENDAR}-from-field"
+
 # the attribute which marks the button of an ``open_dialog`` that loads: the client script puts the
 # first content back in the body of the dialog when the request starts
 DIALOG_LOAD: Final = "dialog-load"

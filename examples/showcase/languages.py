@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from haiway import State
 
 from paive import BindingText, ErrorText, ErrorWording, Formats, Language, Localization, Texts
-from paive.components import ChartText
+from paive.components import CalendarText, ChartText
 
 
 class ShowcaseTexts(State):
@@ -373,6 +373,37 @@ POLISH = Language(
         breadcrumbs_more_label="Pokaż ukryte poziomy",
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",
+        calendar=CalendarText(
+            open_label="Wybierz: {label}",
+            previous_year_label="Poprzedni rok",
+            previous_month_label="Poprzedni miesiąc",
+            next_month_label="Następny miesiąc",
+            next_year_label="Następny rok",
+            months=(
+                "Styczeń",
+                "Luty",
+                "Marzec",
+                "Kwiecień",
+                "Maj",
+                "Czerwiec",
+                "Lipiec",
+                "Sierpień",
+                "Wrzesień",
+                "Październik",
+                "Listopad",
+                "Grudzień",
+            ),
+            weekdays=(
+                "Poniedziałek",
+                "Wtorek",
+                "Środa",
+                "Czwartek",
+                "Piątek",
+                "Sobota",
+                "Niedziela",
+            ),
+            weekdays_short=("Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"),
+        ),
         chart=ChartText(
             loading="Wczytywanie",
             key_hint="Strzałki przechodzą między wartościami.",

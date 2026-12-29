@@ -23,7 +23,16 @@ from paive import (
     bind_form,
     ui,
 )
-from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
+from paive.components import (
+    Action,
+    CalendarText,
+    ChartText,
+    Datum,
+    DiffGutter,
+    LazyTab,
+    Paging,
+    Tab,
+)
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
 from tests.test_texts_defaults import (
@@ -190,6 +199,7 @@ OUTSIDE_UI = {
     "file_size_bytes_text",
     "file_size_kilobytes_text",
     "file_size_megabytes_text",
+    "calendar",
     "chart",
     "binding",
     "errors",
@@ -210,7 +220,8 @@ WORDINGS = (
 def flat(texts: type[State], /) -> Sequence[str]:
     # the groups, the wordings of ``ErrorText``, and the language, which is a tag and no text
     # the wordings are fields of ``ErrorText`` only: ``BindingText.too_large`` is a text
-    groups = {"chart", "binding", "errors", "lang", *(WORDINGS if texts is ErrorText else ())}
+    wordings = WORDINGS if texts is ErrorText else ()
+    groups = {"calendar", "chart", "binding", "errors", "lang", *wordings}
     return [item.name for item in texts.__FIELDS__ if item.name not in groups]
 
 
@@ -259,6 +270,7 @@ def test_the_texts_given_to_texts_are_the_defaults_of_the_parameters_they_replac
     defaults = Texts()
     assert defaults.table_empty == "Nothing to show."
     assert defaults.tag_remove_label == "Remove {label}"
+    assert defaults.calendar == CalendarText()
     assert defaults.chart == ChartText()
     assert defaults.binding == BindingText()
 
@@ -283,6 +295,12 @@ def markers() -> Texts:
             **marked(Texts, ""),
             "text_diff_gutter": DiffGutter(old="⟦g0⟧", change="⟦g1⟧", new="⟦g2⟧"),
         },
+        calendar=CalendarText(
+            **marked(CalendarText, "calendar."),
+            months=[f"⟦m{index}⟧" for index in range(12)],
+            weekdays=[f"⟦w{index}⟧" for index in range(7)],
+            weekdays_short=[f"⟦s{index}⟧" for index in range(7)],
+        ),
         chart=ChartText(**marked(ChartText, "chart.")),
         binding=BindingText(**marked(BindingText, "binding.")),
         errors=ErrorText(
@@ -348,6 +366,14 @@ def defaults() -> Mapping[str, str]:
                     for index, field in enumerate(("old", "change", "new"))
                 }
             )
+
+    for name in flat(CalendarText):
+        value = getattr(english.calendar, name)
+        if isinstance(value, str):
+            found[f"calendar.{name}"] = value
+
+        else:
+            found.update({f"calendar.{name}[{index}]": word for index, word in enumerate(value)})
 
     found.update({f"chart.{name}": getattr(english.chart, name) for name in flat(ChartText)})
     found.update({f"binding.{name}": getattr(english.binding, name) for name in flat(BindingText)})
@@ -435,6 +461,8 @@ async def test_a_context_with_texts_translates_the_whole_showcase() -> None:
     assert documents
     assert all("⟦page_skip_label|⟧" in text for text in documents.values())
     assert all(f"⟦g{index}⟧" in whole for index in range(3))
+    assert all(f"⟦m{index}⟧" in shown for index in range(12))
+    assert all(f"⟦{names}{index}⟧" in shown for names in "ws" for index in range(7))
 
 
 def test_the_check_finds_an_english_default_which_is_left() -> None:
@@ -651,3 +679,35 @@ def test_a_lazy_tab_and_the_pagination_use_the_texts_outside_of_a_context() -> N
     paging = Paging(total=50, per_page=10, number=2)
     shown = render(ui.pagination(paging, endpoint="/p", target="t", param="page"))
     assert "Page 2 of 5" in shown
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("open_label", "Choose"),
+        ("open_label", " "),
+        ("open_label", "{label} {day}"),
+        ("previous_year_label", " "),
+        ("previous_month_label", ""),
+        ("next_month_label", ""),
+        ("next_year_label", " "),
+        ("month_heading", "{month}"),
+        ("month_heading", "{year}"),
+        ("month_heading", "{month} {year} {{month}}"),
+        ("month_heading", " "),
+        ("months", ["x"] * 11),
+        ("months", ["x"] * 13),
+        ("months", [*["x"] * 11, " "]),
+        ("months", "abcdefghijkl"),
+        ("weekdays", ["x"] * 6),
+        ("weekdays", ["", *["x"] * 6]),
+        ("weekdays", "abcdefg"),
+        ("weekdays_short", ["x"] * 8),
+        ("weekdays_short", "MTWTFSS"),
+    ],
+)
+def test_a_calendar_text_which_a_calendar_cannot_show_is_refused(
+    field: str, value: str | Sequence[str]
+) -> None:
+    with pytest.raises(ValidationError, match=field):
+        CalendarText(**{field: value})

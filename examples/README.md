@@ -84,7 +84,8 @@ once and the main features of the library:
     `static_version`, own `Styles`
 
 Open `/lab` for the components no other page has use for - among them `time_field`,
-`datetime_field`, `month_field` and `week_field`, `load_more` in a list, and an action which
+`datetime_field`, `month_field` and `week_field`, a `date_field` with the calendar of paive
+(`picker="calendar"`), `load_more` in a list, and an action which
 `refusal` answers with a toast - and from there `/guarded`, a page rendered hidden which shows
 itself with its own script. Add `?theme=dark` to any page, or use the links of the side menu: the
 theme lasts for that request only, it is not stored.

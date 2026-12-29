@@ -74,6 +74,9 @@ class Formats(State):
         What stands between the parts of a date: ``-``, ``.`` or ``/``.
     clock : str
         ``24h`` (``08:05``, ``17:30``) or ``12h`` (``8:05 AM``, ``5:30 PM``).
+    week_start : str
+        The first day of a week in a calendar (``ui.date_field`` with ``picker="calendar"``):
+        ``monday``, ``friday``, ``saturday`` or ``sunday``.
     zone_shown : bool
         Whether a moment is followed by its zone: ``UTC`` for UTC, otherwise the offset as
         ``UTC+01:00`` - never an abbreviation (``CET``, ``IST``), which the time zone database does
@@ -86,6 +89,7 @@ class Formats(State):
     date_order: Literal["ymd", "dmy", "mdy"] = "ymd"
     date_mark: Literal["-", ".", "/"] = "-"
     clock: Literal["24h", "12h"] = "24h"
+    week_start: Literal["monday", "friday", "saturday", "sunday"] = "monday"
     zone_shown: bool = True
 
     def __init__(self, **values: Any) -> None:

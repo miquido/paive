@@ -6,6 +6,7 @@ The default texts of the library, to be written in the language of the applicati
     options:
       members:
         - BindingText
+        - CalendarText
         - ChartText
         - DiffGutter
         - ErrorText

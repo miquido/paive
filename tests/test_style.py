@@ -205,6 +205,9 @@ def test_numbers_are_taken_where_css_reads_them_without_a_unit() -> None:
         ":has(::-moz-range-track)",
         " ::-moz-range-thumb",
         "::-webkit-slider-thumb" + "-x" * 100,
+        "::-webkit-calendar-picker",
+        "::-webkit-calendar-picker-indicator:hover",
+        "::-webkit-datetime-edit",
         # the meter: its four WebKit parts and nothing near them - Firefox's are not listed
         "::-moz-meter-bar",
         "::-webkit-meter-inner-element",
@@ -300,6 +303,8 @@ def test_css_becomes_classes() -> None:
         "::-webkit-meter-optimum-value",
         "::-webkit-meter-suboptimum-value",
         "::-webkit-meter-even-less-good-value",
+        "::-webkit-calendar-picker-indicator",
+        ":has(> [hidden]) > input::-webkit-calendar-picker-indicator",
         ":hover::-webkit-slider-thumb",
         "[low]::-webkit-meter-suboptimum-value",
         ":focus-visible::-moz-range-thumb",

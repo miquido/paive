@@ -7,7 +7,7 @@ per request or for the whole server), and every component which is given no text
 those. A text given to a component always wins.
 """
 
-from collections.abc import Set
+from collections.abc import Sequence, Set
 from string import Formatter
 from typing import Annotated
 
@@ -18,6 +18,7 @@ from paive.markup._attributes import _LANGUAGE  # pyright: ignore[reportPrivateU
 
 __all__ = (
     "BindingText",
+    "CalendarText",
     "ChartText",
     "DiffGutter",
     "ErrorText",
@@ -178,6 +179,86 @@ def _filled_client_template(*allowed: str, required: Set[str] = frozenset()) -> 
         return value
 
     return verify
+
+
+def _names(count: int, /) -> Verifying[Sequence[str]]:
+    def verify(value: Sequence[str]) -> Sequence[str]:
+        # a text is a sequence of its characters: it is never the list
+        if isinstance(value, str) or len(value) != count:
+            raise ValueError(f"The names are a list of {count} texts")
+
+        return tuple(_filled(name) for name in value)
+
+    return verify
+
+
+class CalendarText(State):
+    """The words of the calendar of ``ui.date_field`` - to be written in the language of the page.
+
+    Every field has an English default and none may be blank. The order of the days in the
+    calendar is the ``week_start`` of the ``Formats``, not the one of the names here.
+
+    Parameters
+    ----------
+    open_label : str
+        The name of the button which opens the calendar and of the calendar - ``{label}`` is the
+        label of the field, which has to be in it.
+    previous_year_label, previous_month_label, next_month_label, next_year_label : str
+        The names of the buttons which change the shown month.
+    month_heading : str
+        The shown month - ``{month}`` (its name in ``months``) and ``{year}``, both of which have
+        to be in it.
+    months : Sequence[str]
+        The names of the 12 months, January first, as they are written beside a year.
+    weekdays : Sequence[str]
+        The names of the 7 days of a week, Monday first: what assistive technology says of a
+        column.
+    weekdays_short : Sequence[str]
+        The same days as the heads of the columns show them, Monday first.
+    """
+
+    open_label: Annotated[str, Verifier(_filled_template("label", required={"label"}))] = (
+        "Choose {label}"
+    )
+    previous_year_label: Annotated[str, Verifier(_filled)] = "Previous year"
+    previous_month_label: Annotated[str, Verifier(_filled)] = "Previous month"
+    next_month_label: Annotated[str, Verifier(_filled)] = "Next month"
+    next_year_label: Annotated[str, Verifier(_filled)] = "Next year"
+    month_heading: Annotated[
+        str, Verifier(_filled_client_template("month", "year", required={"month", "year"}))
+    ] = "{month} {year}"
+    months: Annotated[Sequence[str], Verifier(_names(12))] = (
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    )
+    weekdays: Annotated[Sequence[str], Verifier(_names(7))] = (
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    )
+    weekdays_short: Annotated[Sequence[str], Verifier(_names(7))] = (
+        "Mo",
+        "Tu",
+        "We",
+        "Th",
+        "Fr",
+        "Sa",
+        "Su",
+    )
 
 
 class ChartText(State):
@@ -756,6 +837,8 @@ class Texts(State):
         ``SideCollapse``: the button which collapses the side column of a page; not empty.
     guard_no_script : str
         ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
+    calendar : CalendarText
+        The words of the calendar of ``ui.date_field``.
     chart : ChartText
         The words of the charts which are not their data.
     binding : BindingText
@@ -976,6 +1059,7 @@ class Texts(State):
     page_menu_label: Annotated[str, Verifier(_filled)] = "Menu"
     page_side_label: Annotated[str, Verifier(_filled)] = "Sidebar"
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
+    calendar: CalendarText = CalendarText()
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()
     errors: ErrorText = ErrorText()
