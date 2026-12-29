@@ -58,7 +58,9 @@ _TODAY: Final = f"{_DAY}[aria-current]"
 # the fill of the accent (with a gap in the edge when it is today); a day which cannot be picked is
 # struck out, not only paler than the muted days of the months beside. The forced-colors mode drops
 # the fills and the edges: there the chosen day and the refused ones opt out of it and take the
-# system colours, and ``base.css`` marks what is ``aria-current``
+# system colours, as does the focus ring, in the one of the text, which the fill of the chosen day
+# is not; the days of the months beside are smaller and slanted, and ``base.css`` marks what is
+# ``aria-current``
 _GRID: Final = htmx.style(
     {
         **TEXT_STYLES["label-medium"],
@@ -68,6 +70,9 @@ _GRID: Final = htmx.style(
         "--day-over": "var(--pv-accent-soft)",
         "--day-over-text": "var(--pv-accent-fg)",
         "--day-off": "var(--pv-text-disabled)",
+        "--day-focus": "var(--pv-focus)",
+        "--day-outside-size": "1em",
+        "--day-outside-style": "normal",
     },
     margin="-2px",
     border_collapse="separate",
@@ -94,7 +99,11 @@ _GRID: Final = htmx.style(
             "border-radius": "var(--pv-radius)",
             "transition": STATE_MOTION,
         },
-        f"{_DAY}[data-{CALENDAR_OUTSIDE}]": {"color": "var(--pv-muted)"},
+        f"{_DAY}[data-{CALENDAR_OUTSIDE}]": {
+            "color": "var(--pv-muted)",
+            "font-size": "var(--day-outside-size)",
+            "font-style": "var(--day-outside-style)",
+        },
         f'{_DAY}:not([aria-disabled="true"]):hover': {"background": "var(--pv-fill-ghost-hover)"},
         _TODAY: {"font-weight": 600, "box-shadow": "inset 0 0 0 1px var(--pv-accent-fg)"},
         _CHOSEN: {
@@ -117,7 +126,7 @@ _GRID: Final = htmx.style(
             "color": "var(--day-over-text)",
             "background": "var(--day-over)",
         },
-        f"{_DAY}:focus-visible": focus_ring(1),
+        f"{_DAY}:focus-visible": focus_ring(1, color="var(--day-focus)"),
     },
     media={
         "(forced-colors: active)": {
@@ -127,6 +136,9 @@ _GRID: Final = htmx.style(
             "--day-over": "Highlight",
             "--day-over-text": "HighlightText",
             "--day-off": "GrayText",
+            "--day-focus": "CanvasText",
+            "--day-outside-size": "0.85em",
+            "--day-outside-style": "italic",
         }
     },
 )

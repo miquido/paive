@@ -13,10 +13,12 @@
 // state is the page: the chosen day is the value of the input, the shown month the one of the day
 // which can take the focus (tabindex 0). Whether a day can be picked is asked of the browser, by a
 // copy of the input which is not in the page, so "min", "max" and "step" count as it counts them.
-// A swap brings the button hidden and the days empty. What was open before it is open after it, on
-// the same day and with the focus where it was, unless the swap was a navigation.
+// A swap brings the button hidden and the days empty. What it took is given back as soon as it placed
+// its content, before anything else can run: a calendar which was open then is open, on the same day
+// and with the focus where it was, unless the swap was a navigation. One which was closed before - by
+// the reader, a day picked, a dialog of the answer - stays closed.
 import { invokerOf } from "./anchor.js";
-import { filled, onContent } from "./dom.js";
+import { filled } from "./dom.js";
 import {
   CALENDAR,
   CALENDAR_DAY,
@@ -27,6 +29,7 @@ import {
   CALENDAR_STEP,
   CALENDAR_TODAY,
   CALENDAR_WEEK_START,
+  READY,
 } from "./hooks.js";
 
 const PANEL = `[data-${CALENDAR}]`;
@@ -275,8 +278,15 @@ const onKeyDown = (event) => {
     onPanelKey(around, event);
     return;
   }
-  const panel = opens(event) ? panelOf(event.target) : null;
-  if (panel) {
+  const panel = panelOf(event.target);
+  // the key which picked a day may still be held, and the focus is back on what opened the calendar
+  if (event.repeat && (panel ?? event.target.popoverTargetElement)?.matches(PANEL)) {
+    if (event.key === "Enter" || opens(event)) {
+      event.preventDefault();
+    }
+    return;
+  }
+  if (panel && opens(event)) {
     event.preventDefault();
     if (!isOpen(panel)) {
       panel.showPopover({ source: invokerOf(panel) });
@@ -381,20 +391,47 @@ const heldNow = () => {
   const panels = [...document.querySelectorAll(PANEL)];
   const panel = panels.find(isOpen);
   if (panel) {
-    return {
+    const open = {
       day: dayOf(currentOf(panel)),
       fromField: panel.hasAttribute(`data-${CALENDAR_FROM_FIELD}`),
-      id: panel.id,
       stop: stopsOf(panel).indexOf(document.activeElement),
     };
+    return { id: panel.id, open, panel };
   }
   const closed = panels.find((other) => invokerOf(other) === document.activeElement);
-  return closed ? { id: closed.id } : null;
+  return closed ? { id: closed.id, open: null, panel: closed } : null;
 };
 
+// htmx may wait before it places what it brings (a transition), and the reader goes on meanwhile. So
+// what is held is kept up to date until the swap is done. The browser tells when a calendar closes,
+// at once by "beforetoggle", and says nothing when an open one leaves the page. A dialog which opens
+// closes it too, which WebKit does not tell, but both tell of the dialog. The focus of a calendar just
+// closed is on its way to the button
 const onBeforeSwap = (event) => {
-  const { ctx } = event.detail;
-  ctx.pvCalendar = ctx.target === document.body ? null : heldNow();
+  const { ctx, tasks } = event.detail;
+  const swap = { ended: new AbortController(), held: heldNow() };
+  const { signal } = swap.ended;
+  const update = ({ target: element }) => {
+    if (element.closest?.(PANEL)) {
+      swap.held = heldNow();
+    }
+  };
+  const release = ({ newState, target: element }) => {
+    const closes =
+      newState === "closed" ? element === swap.held?.panel : element instanceof HTMLDialogElement;
+    if (swap.held && closes) {
+      swap.held = { ...swap.held, open: null };
+    }
+  };
+  // after the listeners of install(), which change the day
+  document.addEventListener("click", update, { signal });
+  document.addEventListener("focusin", update, { signal });
+  document.addEventListener("toggle", update, { capture: true, signal });
+  document.addEventListener("beforetoggle", release, { capture: true, signal });
+  ctx.pvCalendar = swap;
+  for (const task of tasks ?? []) {
+    task.pvCalendar = swap;
+  }
 };
 
 const reopen = (panel, { day, fromField, stop }) => {
@@ -415,29 +452,53 @@ const reopen = (panel, { day, fromField, stop }) => {
   stopsOf(panel)[stop]?.focus();
 };
 
-const restore = (held) => {
-  const panel = document.getElementById(held.id);
-  if (!(panel?.matches(PANEL) && active())) {
+const restore = (panel, { open }) => {
+  if (!active()) {
     return;
   }
-  if (held.day === undefined) {
+  if (open === null) {
     if (document.activeElement === document.body) {
       invokerOf(panel).focus();
     }
     return;
   }
-  // a swap elsewhere left the calendar as it is
+  // a task elsewhere left the calendar as it is
   if (!(isOpen(panel) && currentOf(panel))) {
-    reopen(panel, held);
+    reopen(panel, open);
   }
 };
 
-const onAfterSwap = (event) => {
-  sync();
-  const held = event.detail?.ctx?.pvCalendar;
-  if (held) {
-    restore(held);
+// a navigation gives nothing back. A calendar which a morph of the body left open, without its days,
+// is closed as the other swaps close it: put in its place again, with no event and no focus given back
+const leave = () => {
+  const panel = document.querySelector(`${PANEL}:popover-open`);
+  if (panel && !currentOf(panel)) {
+    panel.replaceWith(panel);
   }
+};
+
+const onAfterSettle = (event) => {
+  const { task } = event.detail;
+  const swap = task.pvCalendar;
+  if (!swap) {
+    return;
+  }
+  sync();
+  if (task.target === document.body) {
+    leave();
+  } else if (swap.held) {
+    const panel = document.getElementById(swap.held.id);
+    if (!panel?.matches(PANEL)) {
+      // another task of the answer may bring it
+      return;
+    }
+    restore(panel, swap.held);
+  }
+  swap.held = heldNow();
+};
+
+const onFinallySwap = (event) => {
+  event.detail.ctx.pvCalendar?.ended.abort();
 };
 
 export const install = () => {
@@ -449,6 +510,8 @@ export const install = () => {
   document.addEventListener("keyup", onKeyUp);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("htmx:before:swap", onBeforeSwap);
-  onContent(onAfterSwap);
+  document.addEventListener("htmx:after:settle", onAfterSettle);
+  document.addEventListener("htmx:finally:swap", onFinallySwap);
+  document.addEventListener(READY, sync, true);
   globalThis.matchMedia(FINE).addEventListener("change", sync);
 };

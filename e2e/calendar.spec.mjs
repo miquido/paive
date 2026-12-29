@@ -138,6 +138,55 @@ test("a key which is held opens the calendar and picks nothing", async ({ page }
   await expect(field(page)).toHaveValue("");
 });
 
+for (const { from, keys, opener } of [
+  { from: "field", keys: ["Space", "Enter"], opener: FIELD },
+  { from: "button", keys: ["Space", "Enter"], opener: BUTTON },
+]) {
+  for (const key of keys) {
+    test(`${key} held on a day picks it and does nothing after, from the ${from}`, async ({
+      page,
+    }) => {
+      await visit(page, { value: VALUE });
+      await page.evaluate((selector) => {
+        const wrapper = document.querySelector(selector).closest("div").parentElement;
+        const form = document.createElement("form");
+        globalThis.sent = 0;
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          globalThis.sent += 1;
+        });
+        wrapper.replaceWith(form);
+        form.append(wrapper);
+        globalThis.opened = 0;
+        document.addEventListener(
+          "beforetoggle",
+          ({ newState }) => {
+            globalThis.opened += newState === "open" ? 1 : 0;
+          },
+          true,
+        );
+      }, FIELD);
+      await page.locator(opener).focus();
+      await press(page, from === "field" ? "F4" : "Enter");
+      await expect(day(page, VALUE)).toBeFocused();
+      await press(page, "ArrowRight");
+      await page.keyboard.down(key);
+      await expect(page.locator(opener)).toBeFocused();
+      for (let repeats = 0; repeats < 5; repeats += 1) {
+        await page.keyboard.down(key);
+      }
+      await page.keyboard.up(key);
+      await expect(panel(page)).toBeHidden();
+      expect(await nativeOpen(page)).toBe(false);
+      await expect(field(page)).toHaveValue("2026-03-11");
+      expect(await page.evaluate(() => [globalThis.opened, globalThis.sent])).toEqual([1, 0]);
+      // pressed again, it opens it, or sends the form from the field
+      await press(page, key);
+      await expect(panel(page)).toBeVisible({ visible: from === "button" || key === "Space" });
+    });
+  }
+}
+
 test("a click in the field opens neither", async ({ page }) => {
   await visit(page, { value: VALUE });
   const { height, width } = await field(page).boundingBox();
@@ -543,6 +592,228 @@ test("a swap elsewhere on the page does not touch an open calendar", async ({ pa
   await expect(day(page, "2026-03-11")).toHaveAttribute("data-kept", "");
 });
 
+// the view transitions of the page run and end when the test says: "run" makes the change of the
+// page, "end" ends the transition, so what is between the two events of a swap can be tried
+const holdTransitions = (page) =>
+  page.addInitScript(() => {
+    const gates = { end: Promise.withResolvers(), run: Promise.withResolvers() };
+    globalThis.transition = gates;
+    document.startViewTransition = (update) => {
+      globalThis.transitionAsked = true;
+      const run = async () => {
+        await gates.run.promise;
+        await update();
+        globalThis.transitionRan = true;
+        await gates.end.promise;
+      };
+      return { finished: run() };
+    };
+  });
+const transitionTo = (page, stage) =>
+  page.evaluate((name) => globalThis.transition[name].resolve(), stage);
+const asked = (page) => page.waitForFunction(() => globalThis.transitionAsked);
+const ran = (page) => page.waitForFunction(() => globalThis.transitionRan);
+// a swap which the test does not wait for, and its end
+const start = (page, options, address = "/lab") =>
+  page.evaluate(
+    ([url, given]) => {
+      globalThis.swapped = globalThis.htmx.ajax("GET", url, given);
+    },
+    [address, options],
+  );
+const ended = (page) => page.evaluate(() => globalThis.swapped);
+
+const KEY_FORM = "form[aria-label='Deploy key']";
+const elsewhere = (modifiers = "") => ({
+  select: KEY_FORM,
+  swap: `outerHTML${modifiers}`,
+  target: KEY_FORM,
+});
+
+test("a dialog an answer opens closes the calendar, which stays closed", async ({ page }) => {
+  await visit(page, { value: VALUE });
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route("**/lab/contact?*", async (route) => {
+    await promise;
+    await route.fallback();
+  });
+  await page.evaluate(() => {
+    globalThis.swaps = 0;
+    document.addEventListener("htmx:finally:swap", () => {
+      globalThis.swaps += 1;
+    });
+  });
+  await page.getByRole("button", { name: "Edit contact" }).click();
+  await button(page).click();
+  await expect(day(page, VALUE)).toBeFocused();
+  resolve();
+  const dialog = page.getByRole("dialog", { name: "Edit the contact" });
+  await expect(dialog).toBeVisible();
+  await page.waitForFunction(() => globalThis.swaps > 0);
+  await expect(panel(page)).toBeHidden();
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+});
+
+test("a dialog a script opens while a swap waits closes the calendar as well", async ({ page }) => {
+  await holdTransitions(page);
+  await open(page, { value: VALUE });
+  await start(page, elsewhere(" transition:true"));
+  await asked(page);
+  await page.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.id = "own";
+    dialog.innerHTML = '<button type="button">Fine</button>';
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  await transitionTo(page, "run");
+  await transitionTo(page, "end");
+  await ended(page);
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator("#own button")).toBeFocused();
+});
+
+for (const { closing, name, value } of [
+  { closing: "Escape", name: "closed", value: VALUE },
+  { closing: "ArrowRight Enter", name: "picked in", value: "2026-03-11" },
+]) {
+  for (const stage of ["waits", "runs"]) {
+    test(`a calendar ${name} while a transition elsewhere ${stage} stays closed`, async ({
+      page,
+    }) => {
+      await holdTransitions(page);
+      await open(page, { value: VALUE });
+      await start(page, elsewhere(" transition:true"));
+      await asked(page);
+      if (stage === "runs") {
+        await transitionTo(page, "run");
+        await ran(page);
+      }
+      await press(page, closing);
+      await expect(panel(page)).toBeHidden();
+      await transitionTo(page, "run");
+      await transitionTo(page, "end");
+      await ended(page);
+      await expect(panel(page)).toBeHidden();
+      await expect(button(page)).toBeFocused();
+      await expect(field(page)).toHaveValue(value);
+    });
+  }
+}
+
+for (const swap of ["outerMorph", "outerHTML"]) {
+  test(`${swap} of the field leaves a calendar closed before it so`, async ({ page }) => {
+    await holdTransitions(page);
+    await open(page);
+    await wrap(page);
+    await start(page, { select: SELECT, swap: `${swap} transition:true`, target: WRAPPER });
+    await asked(page);
+    await press(page, "Escape");
+    await expect(button(page)).toBeFocused();
+    await transitionTo(page, "run");
+    await transitionTo(page, "end");
+    await ended(page);
+    await expect(button(page)).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await expect(button(page)).toBeFocused();
+  });
+
+  test(`${swap} of the field keeps what was done in the calendar before it`, async ({ page }) => {
+    await holdTransitions(page);
+    await visit(page);
+    await wrap(page);
+    await start(page, { select: SELECT, swap: `${swap} transition:true`, target: WRAPPER });
+    await asked(page);
+    // opened while the answer waits
+    await button(page).click();
+    await expect(day(page, VALUE)).toBeFocused();
+    await press(page, "ArrowRight");
+    await step(page, "Next month").click();
+    await transitionTo(page, "run");
+    await ran(page);
+    // there as soon as the page changed, not once the transition ended
+    await expect(heading(page)).toHaveText("April 2026");
+    await expect(step(page, "Next month")).toBeFocused();
+    await step(page, "Next month").click();
+    await expect(heading(page)).toHaveText("May 2026");
+    await transitionTo(page, "end");
+    await ended(page);
+    await expect(heading(page)).toHaveText("May 2026");
+    await expect(panel(page).locator("[tabindex='0']")).toHaveText("11");
+  });
+
+  test(`a partial which brings the field by ${swap} leaves an open calendar`, async ({ page }) => {
+    await visit(page);
+    await wrap(page);
+    const content = await page.evaluate(async (selector) => {
+      const response = await fetch("/lab");
+      const answer = new DOMParser().parseFromString(await response.text(), "text/html");
+      return answer.querySelector(selector).outerHTML;
+    }, SELECT);
+    await page.route("**/answer", (route) =>
+      route.fulfill({
+        body: `<hx-partial hx-target="${WRAPPER}" hx-swap="${swap}">${content}</hx-partial>`,
+        contentType: "text/html",
+      }),
+    );
+    await button(page).click();
+    await press(page, "ArrowRight");
+    await start(page, { swap: "none" }, "/answer");
+    await ended(page);
+    await expect(day(page, "2026-03-11")).toBeFocused();
+    await step(page, "Next month").click();
+    await expect(heading(page)).toHaveText("April 2026");
+  });
+
+  test(`${swap} of a field with "autofocus" keeps the focus in the calendar`, async ({ page }) => {
+    await visit(page);
+    await wrap(page);
+    await page.route("**/lab", async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('id="pv-review"', '$& autofocus=""');
+      await route.fulfill({ body, response });
+    });
+    await button(page).click();
+    await press(page, "ArrowRight");
+    await ajax(page, { select: SELECT, swap, target: WRAPPER });
+    await expect(day(page, "2026-03-11")).toBeFocused();
+  });
+
+  test(`a swap which starts while ${swap} of the field ends finds the calendar`, async ({
+    page,
+  }) => {
+    await holdTransitions(page);
+    await open(page);
+    await wrap(page);
+    await start(page, { select: SELECT, swap: `${swap} transition:true`, target: WRAPPER });
+    await asked(page);
+    await transitionTo(page, "run");
+    await ran(page);
+    // from an element of its own: htmx runs the requests of one element after each other
+    await ajax(page, { ...elsewhere(), source: KEY_FORM });
+    await transitionTo(page, "end");
+    await ended(page);
+    await expect(day(page, VALUE)).toBeFocused();
+    await press(page, "ArrowRight");
+    await expect(day(page, "2026-03-11")).toBeFocused();
+  });
+}
+
+for (const swap of ["innerHTML", "outerHTML", "outerMorph"]) {
+  test(`a navigation by ${swap} brings the page with the calendar closed`, async ({ page }) => {
+    // the stream of the lab breaks as its element is replaced
+    page.tolerateNetworkFailure();
+    await open(page);
+    await ajax(page, { swap, target: "body" });
+    await expect(button(page)).toBeVisible();
+    await expect(panel(page)).toBeHidden();
+    await expect(button(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("body")).toBeFocused();
+    await button(page).click();
+    await expect(day(page, VALUE)).toBeFocused();
+  });
+}
+
 test("the live validation of a typed date answers under an open calendar", async ({ page }) => {
   await visit(page);
   const { promise, resolve } = Promise.withResolvers();
@@ -797,6 +1068,29 @@ test("the days stand under the names of theirs, whatever the week begins with", 
   }
 });
 
+test("at a large zoom the day the keys reach scrolls into view", async ({ page }) => {
+  await page.setViewportSize({ height: 360, width: 640 });
+  await open(page, { value: VALUE });
+  const inView = () =>
+    panel(page).evaluate((element) => {
+      const cell = document.activeElement.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, window.innerHeight)];
+      return cell.top >= top && cell.bottom <= bottom && element.contains(document.activeElement);
+    });
+  for (const [key, times] of [
+    ["ArrowDown", 5],
+    ["ArrowUp", 8],
+    ["PageDown", 1],
+    ["ArrowDown", 2],
+  ]) {
+    for (let time = 0; time < times; time += 1) {
+      await press(page, key);
+      await expect.poll(inView, { message: `${key} ${time}` }).toBe(true);
+    }
+  }
+});
+
 test("on a narrow screen it fits, with targets large enough", async ({ page }) => {
   await page.setViewportSize({ height: 640, width: 320 });
   await open(page, { value: VALUE });
@@ -832,4 +1126,77 @@ for (const colorScheme of ["light", "dark"]) {
     await expect(day(page, VALUE)).toBeFocused();
     expect(await scan(page, { scope: PANEL })).toEqual([]);
   });
+}
+
+// the relative luminance of a colour as WCAG 2.2 defines it, and the contrast of two
+const luminance = (color) => {
+  const [red, green, blue] = color.match(/[\d.]+/gu).map((part) => {
+    const share = Number(part) / 255;
+    return share <= 0.040_45 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+};
+const contrast = (one, other) => {
+  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+};
+// the contrast of what is not text
+const VISIBLE = 3;
+
+for (const palette of ["light", "dark"]) {
+  for (const theme of ["light", "dark"]) {
+    test(`in forced colours, ${palette}, the ring shows and the days differ, theme ${theme}`, async ({
+      browserName,
+      page,
+    }) => {
+      test.skip(browserName !== "chromium", "WebKit has no forced colours");
+      await page.emulateMedia({ colorScheme: palette, forcedColors: "active" });
+      await visit(page, { max: "2026-04-02", today: "2026-03-18", value: VALUE });
+      // the theme the page is fixed to
+      await page.evaluate((name) => {
+        document.documentElement.dataset.theme = name;
+      }, theme);
+      await button(page).click();
+      const [canvas, highlight] = await page.evaluate(() => {
+        const probe = document.createElement("i");
+        document.body.append(probe);
+        const colors = ["Canvas", "Highlight"].map((name) => {
+          probe.style.color = name;
+          return globalThis.getComputedStyle(probe).color;
+        });
+        probe.remove();
+        return colors;
+      });
+      const look = (date) =>
+        day(page, date).evaluate((cell) => {
+          const { color, fontSize, fontStyle, textDecorationLine } =
+            globalThis.getComputedStyle(cell);
+          return { color, fontSize, fontStyle, textDecorationLine };
+        });
+      // the chosen day, a plain one and a refused one
+      for (const key of ["Shift", "ArrowRight", "PageDown"]) {
+        await press(page, key);
+        const ring = await panel(page)
+          .locator(":focus")
+          .evaluate((cell) => {
+            const { outlineColor, outlineOffset, outlineStyle } = globalThis.getComputedStyle(cell);
+            return { color: outlineColor, gap: Number.parseFloat(outlineOffset), outlineStyle };
+          });
+        expect(ring.outlineStyle).toBe("solid");
+        expect(contrast(ring.color, canvas), key).toBeGreaterThanOrEqual(VISIBLE);
+        // beside the fill of the chosen day, with the canvas between them
+        expect(ring.color).not.toBe(highlight);
+        expect(ring.gap).toBeGreaterThanOrEqual(1);
+      }
+      await press(page, "PageUp");
+      const [inside, outside, refused] = await Promise.all(
+        ["2026-03-12", "2026-04-01", "2026-04-03"].map(look),
+      );
+      expect(inside.fontStyle).toBe("normal");
+      expect(outside.fontStyle).toBe("italic");
+      expect(Number.parseFloat(outside.fontSize)).toBeLessThan(Number.parseFloat(inside.fontSize));
+      expect([outside.color, outside.textDecorationLine]).toEqual([inside.color, "none"]);
+      expect(refused.textDecorationLine).toBe("line-through");
+    });
+  }
 }

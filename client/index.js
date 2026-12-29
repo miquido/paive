@@ -45,13 +45,12 @@ installBusy();
 installPartials();
 installDialogs();
 installForms();
-// before the focus module, which looks for a focus a swap lost: the button of a calendar comes back
-// hidden and takes its focus once this module showed it. Before the popovers module, which leaves a
-// refused opening alone
-installCalendar();
 // before installSelection(): the focus module focuses a clicked control in a capture listener which
 // has to run before the one of the selection module, which stops the click of an aria-disabled one
 installFocus();
+// after the focus module, which gives the focus to what asks for it in new content: an open calendar
+// takes it back. Before the popovers module, which leaves a refused opening alone
+installCalendar();
 // after the focus module, which records where the focus was in its own "htmx:before:swap" before
 // an element which leaves is made inert by this one
 installTransitions();
