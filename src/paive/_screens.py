@@ -14,7 +14,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from paive._params import Parameters
-from paive._routing import DeclaredHandler, DeclaredRoute
+from paive._routing import DeclaredHandler, DeclaredRoute, ParentScreen, ScreenHandler
 from paive._submitted import FormRules, Submitted
 
 __all__ = (
@@ -33,17 +33,7 @@ type _ActionMethod = Literal["post", "put", "patch", "delete"]
 _ACTION_METHODS: Final[Sequence[str]] = get_args(_ActionMethod.__value__)
 
 
-# ``P`` given twice below, as ``typing`` refuses a base which leaves it to the default
-@final
-@dataclass(frozen=True, slots=True, eq=False, repr=False)
-class ScreenHandler[**P](DeclaredHandler[P, P]):
-    """A page of the application, made by ``screen`` only.
-
-    An address wherever paive takes one: itself when every parameter has a default, else
-    ``handler.at(...)``. Called, it calls its function.
-    """
-
-
+# ``P`` given twice, as ``typing`` refuses a base which leaves it to the default
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
 class FragmentHandler[**P](DeclaredHandler[P, P]):
@@ -86,7 +76,9 @@ class ActionHandler[**P, **C = P](DeclaredHandler[P, C]):
         return self._method
 
 
-def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], ScreenHandler[P]]:
+def screen[**P](
+    path: str, /, *, parent: ScreenHandler[...] | None = None
+) -> Callable[[Callable[P, Awaitable[Response]]], ScreenHandler[P]]:
     """Declare a page: an async function which answers ``GET`` requests of ``path``.
 
     ::
@@ -116,6 +108,13 @@ def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], Sc
         parameter: a single value, no ``bool`` and not optional, without a default.
         ``{name:path}`` is a ``str`` which may hold ``/``: what the client sent, ``..`` and a
         leading ``/`` included, so not a path of a file to open as it is.
+    parent : ScreenHandler | None
+        The screen this one is below: ``ui.back_link()`` leads to it, and ``ui.nav_list`` and
+        ``ui.nav_tabs`` mark the item which leads to it when none leads to this one. A parameter
+        its address cannot do without has the value of the parameter of this screen of the same
+        name - declared the same, limits included, and in the path here where it is in the path
+        there -, any other its default. A request with a value no address of the parent holds
+        (``..`` in the path) is a ``404`` of ``ui.back_link()``.
 
     Returns
     -------
@@ -131,11 +130,20 @@ def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], Sc
         ``bind_form`` does not read, without an annotation, ``Sensitive``, positional-only,
         ``*args`` or ``**kwargs``, optional without a default, one sent under the name of another,
         one named as a member of haiway's ``State`` (``validate``, ``updating``, ...), or one in the
-        path of a type which does not fit there.
+        path of a type which does not fit there. When ``parent`` is no ``ScreenHandler``, or the
+        parameters of the function do not give the address of it.
     """
+    if parent is not None and not isinstance(parent, ScreenHandler):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TypeError(f"The parent of a screen is another screen, not {parent!r}")
 
     def declare(function: Callable[P, Awaitable[Response]]) -> ScreenHandler[P]:
-        return ScreenHandler(Parameters.of(function, path))
+        parameters: Parameters = Parameters.of(function, path)
+        return ScreenHandler(
+            parameters,
+            None
+            if parent is None
+            else ParentScreen(parent, parent.parameters.given_by(parameters)),
+        )
 
     return declare
 

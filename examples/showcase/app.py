@@ -20,6 +20,7 @@ from paive import (
     MediaSources,
     Motion,
     application,
+    declared,
     static_route,
 )
 
@@ -114,6 +115,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/authorization/roles/{name}", authorization.roles_save, methods=["PUT"]),
         Route("/authorization/roles/{name}", authorization.roles_delete, methods=["DELETE"]),
         Route("/lab", lab.lab),
+        # the handbook of the lab declares its own addresses
+        *declared(lab),
         Route("/lab/view", lab.view),
         Route("/lab/spans/{key}", lab.examine),
         Route("/lab/trace/events", lab.trace_events),

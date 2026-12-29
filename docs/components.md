@@ -140,14 +140,15 @@ has an example.
 
 Parts of a screen: a titled section, content which folds, the bar on top, two panes.
 
-| Component                                                                                                    | Purpose                                                                                   |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `section(*children, title, heading_level=2, description=None, actions=None, id=None)`                        | A part of a screen under a heading, with a description and `actions` (buttons) at the end |
-| `disclosure(summary, *children, open=False, name=None, id=None)`                                             | Content which a summary shows and hides: the native `details`, no script                  |
-| `accordion(*items, name=None, heading_level=None, id=None)`, `AccordionItem(title=, content=, open=False)`   | Disclosures one above another, in a bordered surface                                      |
-| `toolbar(*children, label, actions=None, id=None)`                                                           | Controls in a row which wraps; the `actions` are pushed to the end                        |
-| `header_bar(title, *, heading_level=1, leading=None, actions=None, description=None, sticky=False, id=None)` | The top bar of a screen: a back link, the title, its description and the actions          |
-| `split_view(side_content, *content, label, width="medium", position="start", collapse="narrow", id=None)`    | A side pane of a fixed width next to the main pane                                        |
+| Component                                                                                                    | Purpose                                                                                            |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `section(*children, title, heading_level=2, description=None, actions=None, id=None)`                        | A part of a screen under a heading, with a description and `actions` (buttons) at the end          |
+| `disclosure(summary, *children, open=False, name=None, id=None)`                                             | Content which a summary shows and hides: the native `details`, no script                           |
+| `accordion(*items, name=None, heading_level=None, id=None)`, `AccordionItem(title=, content=, open=False)`   | Disclosures one above another, in a bordered surface                                               |
+| `toolbar(*children, label, actions=None, id=None)`                                                           | Controls in a row which wraps; the `actions` are pushed to the end                                 |
+| `header_bar(title, *, heading_level=1, leading=None, actions=None, description=None, sticky=False, id=None)` | The top bar of a screen: a back link, the title, its description and the actions                   |
+| `back_link(label=None, *, href=None)`                                                                        | A link back for the `leading` of a `header_bar`, to the parent of the declared screen or to `href` |
+| `split_view(side_content, *content, label, width="medium", position="start", collapse="narrow", id=None)`    | A side pane of a fixed width next to the main pane                                                 |
 
 `page(title, *content, width="normal")` takes `width`: the widest the `main` grows, `"normal"`
 (72rem), `"wide"` (96rem) or `"full"` (the whole window), see [Pages](frontend.md#pages).
@@ -160,7 +161,7 @@ from paive.markup import htmx
 ui.header_bar(
     "Orders",
     description="Open and late",
-    leading=ui.link_button("Back", href="/", variant="ghost", icon="arrow-left"),
+    leading=ui.back_link(href="/"),
     actions=ui.button("New order", icon="plus"),
 )
 ui.section(
@@ -204,6 +205,10 @@ Accessibility:
     scrolls: give the content `scroll-margin-top` of its height where the keyboard reaches it, the
     bar does not cover what has the focus. It sticks only within its parent, so make it a direct
     child of the page's `main` (or of a container as tall as the content), not of a short section
+- `back_link(label=None, *, href=None)` is a link for the `leading` of a `header_bar`: a chevron
+    which points back in the direction of the text, and the `label` (`Texts.back_link_label`,
+    "Back"). Without an `href` it leads to the parent of the screen being served, see
+    [Declared handlers](frontend.md#declared-handlers)
 - `split_view` puts the side pane in an `aside` named by `label` (a complementary landmark), with
     `width` of 14, 18 or 24rem (`small`, `medium`, `large`). The DOM order is the visual one: the
     side pane comes first only at `position="start"`. With `collapse="narrow"` the panes are one
@@ -735,11 +740,13 @@ Accessibility:
     link is `aria-current="page"`, with a border and a bold title as well
 - `nav_list` is a `nav` named by `label`. `current` is the `href` of the item which leads to the
     page shown (`aria-current="page"`, with an accent tint, accent text and a bold label, no bar),
-    none when not given; a `current` which no item has, or more than one does, is a `MarkupError`.
-    The `icon` of a `NavItem` is hidden from assistive technology, so the label is the name of the
-    link. A `NavSection` is a group named by its title, plain text: a heading would put the entries
-    of a menu into the outline of the page. The sections are named through `<id>-section-<index>`,
-    `id` is required with a section and is unique in the page
+    where none is given the item which leads to the declared screen being served, else to its
+    nearest ancestor (see [Declared handlers](frontend.md#declared-handlers)), and none on any other
+    page. A `current` which no item has, or more than one does, is a `MarkupError`. The `icon` of a
+    `NavItem` is hidden from assistive technology, so the label is the name of the link. A
+    `NavSection` is a group named by its title, plain text: a heading would put the entries of a
+    menu into the outline of the page. The sections are named through `<id>-section-<index>`, `id`
+    is required with a section and is unique in the page
 - `steps` marks the `current` step (an index from 0) with `aria-current="step"` and a bold label;
     steps before it are done and show a check mark, and say `done_text` in text for assistive
     technology, so no state is told by colour alone. A `current` outside the steps is a
@@ -802,7 +809,7 @@ ui.timeline(
 | Component                                                                                         | Purpose                                                |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `tabs(*items, label, id, current=None, loading=None, size="medium")`                              | A tab widget which switches panels in the browser      |
-| `nav_tabs(*items, current, target, label, size="medium")`                                         | Tabs as navigation: each loads its panel into `target` |
+| `nav_tabs(*items, target, label, current=None, size="medium")`                                    | Tabs as navigation: each loads its panel into `target` |
 | `breadcrumbs(*items, label=None, id=None, more_label=None)`                                       | The path to the current page                           |
 | `pagination(page, *, endpoint, target, id=None, param="page", previous_label=, next_label=, ...)` | Previous and next buttons around `Page n of m`         |
 | `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                       | A button which loads the next items of a list          |
@@ -855,10 +862,12 @@ text), for the toolbar of a card.
 
 `nav_tabs` (server-side):
 
-- They are navigation, not a tab widget: the tab whose endpoint is `current` has `aria-current`.
-    Answer each endpoint with the tabs and the panel together, as `target` holds both, so the mark
-    follows. Each tab has the id `<target id>-tab-<index>`, which keeps the focus on it after the
-    swap. A newer click replaces the request of the one before
+- They are navigation, not a tab widget: the tab whose endpoint is `current` has `aria-current`,
+    without one the tab which leads to the declared screen being served, as in a `nav_list`. An
+    endpoint which is a fragment gives `current`. Answer each endpoint with the tabs and the panel
+    together, as `target` holds both, so the mark follows. Each tab has the id
+    `<target id>-tab-<index>`, which keeps the focus on it after the swap. A newer click replaces
+    the request of the one before
 - `NavTab(label, endpoint, push_url=None, icon=None, count=None)`: with a `push_url` (an address, as
     `Action.push_url`) the tab puts the address of its page in the history, so the tab survives a
     reload and Back and Forward. That route answers the whole page with `nav_tabs(current=...)` set

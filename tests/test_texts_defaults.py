@@ -70,6 +70,7 @@ TARGETS: Sequence[str] = (
     "/flow",
     "/chat",
     "/lab",
+    "/lab/handbook/colour",
     "/guarded",
     "/tasks/suggest-title",
     "/tasks/assignees?query=lin",

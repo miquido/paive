@@ -708,6 +708,8 @@ class Texts(State):
         of spans.
     tabs_loading : str
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
+    back_link_label : str
+        ``ui.back_link``: what it says; not empty.
     breadcrumbs_label, load_more_label : str
         ``ui.breadcrumbs`` (the name of the navigation) and ``ui.load_more`` (its button).
     breadcrumbs_more_label : str
@@ -929,6 +931,7 @@ class Texts(State):
         "Showing the first {shown} of {total} spans."
     )
     tabs_loading: str = "Loading…"
+    back_link_label: Annotated[str, Verifier(_filled)] = "Back"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
     breadcrumbs_more_label: Annotated[str, Verifier(_filled)] = "Show hidden levels"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"

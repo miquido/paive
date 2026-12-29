@@ -118,6 +118,8 @@ knows every element, attribute and CSS property: let it correct you.
     are the path and the query, served by `routes=declared(module, handler)` and addressed by
     `task_page.at(task_id=7)`, see [serving](references/serving.md). An action takes its form as
     `submitted: Submitted[TaskForm]`, first, with `@action(path, limit=<bytes>)`.
+    `@screen(path, parent=tasks)` names the screen above: the navigation marks its item and
+    `ui.back_link()` leads to it.
 - Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL
     (`tasks` from `/tasks/3` is `/tasks/tasks`): use it only between pages at the same depth.
 - Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They

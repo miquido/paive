@@ -43,13 +43,14 @@ from typing import (
     TypeAliasType,
     TypeIs,
     Union,
+    cast,
     get_args,
     get_origin,
     get_type_hints,
 )
 from uuid import UUID
 
-from haiway import State, ValidationError, Verifier
+from haiway import State, ValidationError, Validator, Verifier
 from haiway.attributes import Attribute
 
 from paive._context import state_of
@@ -664,6 +665,27 @@ def _extras(annotation: Any, /) -> Sequence[Any]:
     return (*_extras(inner), *extras)
 
 
+def _rules(annotation: Any, /) -> Sequence[Any]:
+    # what refuses or changes a value of the type: the limits, and the functions of the others, as
+    # two ``Verifier`` of one function are not equal
+    rules: MutableSequence[Any] = []
+    for extra in _extras(annotation):
+        match extra:
+            case Validator():
+                rules.append(cast(Validator[Any], extra).validator)
+
+            case Verifier():
+                rules.append(cast(Verifier[Any], extra).verifier)
+
+            case Length() | Bounds():
+                rules.append(extra)
+
+            case _:
+                pass  # says nothing of the values
+
+    return rules
+
+
 def _marked[Marker](
     kind: type[State], name: str, extras: Sequence[Any], marker: type[Marker], /
 ) -> Marker | None:
@@ -974,6 +996,13 @@ def shape_named(
     return next((shape for shape in shapes if shape.name == names + text), None) or next(
         (shape for shape in shapes if shape.key == keys + text), None
     )
+
+
+def declared_alike(kind: type[State], other: type[State], name: str, /) -> bool:
+    """Whether the field ``name`` of both has one type, limits and rules (internal)."""
+    mine: Any = get_type_hints(kind, include_extras=True)[name]
+    theirs: Any = get_type_hints(other, include_extras=True)[name]
+    return unwrapped(mine) == unwrapped(theirs) and _rules(mine) == _rules(theirs)
 
 
 def given_by_field[Item](

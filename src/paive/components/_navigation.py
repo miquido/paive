@@ -8,7 +8,7 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._events import SHOW
 from paive._hooks import LOAD_MORE, MIRRORED, TAB_LABEL, TABS
-from paive._routing import Address, address, address_for, comparable
+from paive._routing import Address, Link, address, address_for, parent_screen, served_item
 from paive.components._base import (
     NEUTRAL_EDGE,
     STATE_MOTION,
@@ -158,6 +158,22 @@ _BREADCRUMB_MORE_BUTTON: Final = htmx.style(
     min_height="1.5rem",
     border_color="transparent",
 )
+# a target of at least 24px whatever the root size (WCAG 2.5.8)
+_BACK_LINK: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
+    display="inline-flex",
+    align_items="center",
+    gap="0.25rem",
+    min_height="24px",
+    color="var(--pv-muted)",
+    text_decoration="none",
+    border_radius="var(--pv-radius-sm)",
+    transition=STATE_MOTION,
+    when={
+        ":hover": {"color": "var(--pv-text)", "text-decoration": "underline"},
+        ":focus-visible": focus_ring(2),
+    },
+)
 _PAGINATION: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -185,6 +201,7 @@ STYLES: Final = Styles.of(
     _BREADCRUMB,
     _BREADCRUMB_MORE,
     _BREADCRUMB_MORE_BUTTON,
+    _BACK_LINK,
     _PAGINATION,
     _PAGINATION_STATUS,
 )
@@ -265,7 +282,7 @@ class NavTab(State):
 
 def nav_tabs(
     *items: NavTab,
-    current: Address,
+    current: Address | None = None,
     target: Target,
     label: str,
     size: ButtonSize = "medium",
@@ -285,13 +302,17 @@ def nav_tabs(
     ----------
     *items : NavTab
         The tabs, in order.
-    current : Address
+    current : Address | None
         The ``endpoint`` or ``push_url`` of the tab which is current, one of the ``items`` - else a
         ``MarkupError``.
         Both are compared as resolved addresses, as text: a handler matches the same handler or
         the root-absolute address it resolves to (with mount and root path), and never a relative
         text address. The parameter of the language, which the address of a handler carries in a
-        request of a ``Localization`` (see ``address``), is left out of the comparison.
+        request of a ``Localization`` (see ``address``), is left out of the comparison, unless it
+        is a parameter of its own of a declared handler. ``None`` marks the tab which leads to the
+        declared ``screen`` serving the request, by its ``endpoint`` or its ``push_url``, else to
+        its nearest ancestor, as ``nav_list`` does - and none while a ``fragment`` or anything else
+        answers, so give it there.
     target : Target
         The element which receives the panel and the tabs - a ``Target``, as its id names the
         tabs.
@@ -301,23 +322,31 @@ def nav_tabs(
         ``"medium"`` tabs are 34px high with 14px text; ``"small"`` ones are 26px high with 12px
         text, for the toolbar of a card.
     """
-    # an address is written as the request carries it, and compared without what it carries
-    current_address: str = comparable(address(current))
-    links: Sequence[str] = [address_for(tab.endpoint, "get") for tab in items]
-    pushed: Sequence[str | None] = [
-        None if tab.push_url is None else address_for(tab.push_url, "get") for tab in items
+    # the endpoint of each tab, then the address it pushes when it has one
+    links: Sequence[Sequence[Link]] = [
+        [
+            Link.to(target, address_for(target, "get"))
+            for target in (tab.endpoint, tab.push_url)
+            if target is not None
+        ]
+        for tab in items
     ]
-    compared: Sequence[str] = [comparable(link) for link in links]
-    compared_pushed: Sequence[str | None] = [
-        None if link is None else comparable(link) for link in pushed
-    ]
-    if current_address not in compared and current_address not in compared_pushed:
-        hint: str = relative_hint(
-            current,
-            [tab.endpoint for tab in items]
-            + [tab.push_url for tab in items if tab.push_url is not None],
-        )
-        raise MarkupError(f"No tab loads {current_address!r}{hint}")
+    marked: Sequence[int | None]
+    if current is None:
+        marked = [served_item(links)]
+
+    else:
+        shown = Link.to(current, address(current))
+        marked = [
+            index for index, tab in enumerate(links) if any(link.same_as(shown) for link in tab)
+        ]
+        if not marked:
+            hint: str = relative_hint(
+                current,
+                [tab.endpoint for tab in items]
+                + [tab.push_url for tab in items if tab.push_url is not None],
+            )
+            raise MarkupError(f"No tab loads {str(shown)!r}{hint}")
 
     target_id: str = target.id
     return htmx.nav(
@@ -326,11 +355,9 @@ def nav_tabs(
                 _tab_content(tab.label, tab.icon, tab.count),
                 type="button",
                 id=f"{target_id}-tab-{index}",
-                aria_current=(
-                    "true" if current_address in (compared[index], compared_pushed[index]) else None
-                ),
-                hx_get=links[index],
-                hx_push_url=pushed[index],
+                aria_current="true" if index in marked else None,
+                hx_get=links[index][0].address,
+                hx_push_url=None if tab.push_url is None else links[index][-1].address,
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
@@ -851,6 +878,38 @@ def breadcrumbs(
         ),
         id=nav_id,
         aria_label=label,
+    )
+
+
+def back_link(label: str | None = None, *, href: Address | None = None) -> Node:
+    """A link to the screen above this one, for ``header_bar(leading=...)``: a chevron pointing
+    back - to the right where the text runs from the right - and the ``label``.
+
+    Parameters
+    ----------
+    label : str | None
+        What the link says, ``None`` being ``back_link_label`` of ``Texts`` (``Back``).
+    href : Address | None
+        Where it leads: an address - a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware. ``None`` is the parent of the declared ``screen`` which serves
+        the request (``screen(path, parent=...)``), its address written from the parameters of the
+        one shown.
+
+    Raises
+    ------
+    MarkupError
+        When ``href`` is not given and there is no parent: the screen has none, or no declared
+        screen serves the request.
+    """
+    return htmx.a(
+        icon("chevron-left", size="small"),
+        accessible_name(
+            state_of(Texts).back_link_label if label is None else label, what="A back link"
+        ),
+        href=address_for(parent_screen() if href is None else href, "get"),
+        # the chevron points back in the direction of the text
+        data={MIRRORED: ""},
+        css=_BACK_LINK,
     )
 
 

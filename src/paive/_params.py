@@ -43,6 +43,7 @@ from paive.binding import (
     FormErrors,
     Preset,
     bind_form,
+    declared_alike,
     field_shapes,
     optional_type,
     shown_text,
@@ -156,6 +157,18 @@ class Parameters:
             ) from exc
 
         called, form = _without_form(function, signature(function), hints, rules)
+        return cls._made(function, called, hints, path, form)
+
+    @classmethod
+    def _made(
+        cls,
+        function: Callable[..., Awaitable[Response]],
+        called: Signature,
+        hints: Mapping[str, Any],
+        path: str,
+        form: FormReader | None,
+        /,
+    ) -> Self:
         kind: type[State] = _record(function, called, hints)
         shapes: Mapping[str, FieldShape] = {shape.name: shape for shape in field_shapes(kind)}
         in_path: Set[str] = _checked_path(kind, called, shapes, path)
@@ -231,7 +244,7 @@ class Parameters:
                 return None
 
             case state:
-                return {name: getattr(state, name) for name in self.signature.parameters}
+                return self._arguments(state)
 
     def reads(self, path: Mapping[str, str], query: QueryParams, /) -> bool:
         """Whether an address with these texts, one for each parameter of the path, is answered."""
@@ -249,17 +262,12 @@ class Parameters:
         """
         try:
             state: State = self.kind(**given)
-            texts: Mapping[str, Sequence[str]] = {
-                key: written
-                for key, shape in self.shapes.items()
-                if (written := _texts(shape, _held(state, shape.name)))
-            }
 
-        except (ValidationError, ValueError, OverflowError) as exc:
-            # not of the type, a number with too many digits, a text which is no unicode, a moment
-            # past the calendar in UTC
-            raise MarkupError(f"{self.name}.at was given a value it cannot write: {exc}") from exc
+        except (ValidationError, ValueError) as exc:
+            raise self._unfit(exc) from exc
 
+        arguments: Mapping[str, Any] = self._arguments(state)
+        texts: Mapping[str, Sequence[str]] = self._written(arguments)
         path: Mapping[str, str] = {key: texts[key][0] for key in self.in_path}
         if not self._is_path(path):
             raise self._unwritable(path)
@@ -268,11 +276,11 @@ class Parameters:
             case FormErrors(fields=fields):
                 raise self._unwritable(fields)
 
-            case again:
+            case read:
                 if changed := [
                     name
-                    for name in self.signature.parameters
-                    if _comparable(getattr(again, name)) != _comparable(getattr(state, name))
+                    for name, value in self._arguments(read).items()
+                    if _comparable(value) != _comparable(arguments[name])
                 ]:
                     raise self._unwritable(changed)
 
@@ -311,6 +319,139 @@ class Parameters:
             }
         )
 
+    def write_path(self, arguments: Mapping[str, Any], /) -> Mapping[str, str]:
+        """The texts of the path of the address which was read as ``arguments``.
+
+        Without its query, which may hold what no address is written with, such as a list cleared.
+
+        Raises
+        ------
+        MarkupError
+            When a value has no text.
+        """
+        texts: Mapping[str, Sequence[str]] = self._written(
+            {name: arguments[name] for name in self.in_path}
+        )
+        return {key: texts[key][0] for key in self.in_path}
+
+    def given_by(self, child: Parameters, /) -> Set[str]:
+        """The parameters an address of this handler cannot do without, each checked in ``child``.
+
+        Those ``write_bare`` refuses to leave out. ``child`` has each of them, declared the same,
+        and in its path when it is in the path here.
+
+        Raises
+        ------
+        TypeError
+            When it does not.
+        """
+        needed: Set[str] = frozenset(filter(self._needs, self.signature.parameters))
+        for name in sorted(needed):
+            if (refusal := self._refusal(child, name)) is not None:
+                raise TypeError(
+                    f"{self.name} cannot be the parent of {child.name}, whose address has to give "
+                    f"its parameter {name!r}: {refusal}"
+                )
+
+        return needed
+
+    def derived(self, names: Set[str], arguments: Mapping[str, Any], /) -> Mapping[str, Any]:
+        """The arguments of the address with those of ``names`` from ``arguments`` and no other.
+
+        They are what the address is read as: what no address holds, such as a fraction of a
+        second, is not in them.
+
+        Raises
+        ------
+        MarkupError
+            When no address is written with them, or it names nothing.
+        """
+        given: Mapping[str, Any] = {name: arguments[name] for name in names}
+        match self._bound(self._written(given), listed=()):
+            case FormErrors(fields=fields):
+                raise self._unwritable(fields)
+
+            case state:
+                return self._arguments(state)
+
+    def _needs(self, name: str, /) -> bool:
+        if self.signature.parameters[name].default is not Parameter.empty:
+            return False
+
+        try:
+            return name in self.in_path or self._alone(name).read({}, QueryParams()) is None
+
+        except ValidationError, ValueError:
+            return True  # a ``State`` which fails without a value, as any address of it does
+
+    def _refusal(self, child: Parameters, name: str, /) -> str | None:
+        # why ``child`` cannot give the parameter ``name`` of this address, ``None`` when it can
+        if name not in child.signature.parameters:
+            return "it has no parameter of that name"
+
+        if not declared_alike(self.kind, child.kind, name):
+            return "declare both with the same type, the limits and the verifiers included"
+
+        default: Any = child.signature.parameters[name].default
+        if default is not Parameter.empty:
+            try:
+                self._alone(name).write({name: default})
+
+            except MarkupError as exc:
+                return f"its default is no value of that one ({exc})"
+
+        if name in self.in_path and not self._path_takes(child, name):
+            return (
+                "a value of its own may be none this path holds: have it in the path of both, "
+                "alone between two '/'"
+            )
+
+        return None
+
+    def _path_takes(self, child: Parameters, name: str, /) -> bool:
+        # whether a text of the path of ``child`` is one of the path here
+        if name not in child.in_path:
+            return False
+
+        segment, rest = self._segment(name)
+        given, given_rest = child._segment(name)
+        # two parameters of one segment may be split otherwise
+        return (segment == given or segment.count("{") == 1) and (rest or not given_rest)
+
+    def _segment(self, name: str, /) -> tuple[str, bool]:
+        # the segment of the path with the parameter, and whether it is a ``{name:path}``
+        placeholder: str = f"{{{name}}}"
+        segment: str = next(part for part in self.template.split("/") if placeholder in part)
+        return segment, f"{{{name}:path}}" in self.route
+
+    def _alone(self, name: str, /) -> Self:
+        # the parameter as the only one of an address, in its query
+        return self._made(
+            self.function,
+            self.signature.replace(parameters=[self.signature.parameters[name]]),
+            get_type_hints(self.kind, include_extras=True),
+            "/",
+            None,
+        )
+
+    def _arguments(self, state: State, /) -> Mapping[str, Any]:
+        return {name: getattr(state, name) for name in self.signature.parameters}
+
+    def _written(self, arguments: Mapping[str, Any], /) -> Mapping[str, Sequence[str]]:
+        # the texts of the ``arguments`` given by their name in the address, none for a blank
+        try:
+            return {
+                key: written
+                for key, shape in self.shapes.items()
+                if shape.name.partition(".")[0] in arguments
+                and (written := _texts(shape, _held(arguments, shape.name)))
+            }
+
+        except (ValueError, OverflowError) as exc:
+            # a number with too many digits, a text which is no unicode, a moment past the calendar
+            # in UTC
+            raise self._unfit(exc) from exc
+
     def _bound(
         self, sent: Mapping[str, Sequence[str]], /, *, listed: Sequence[str]
     ) -> State | FormErrors:
@@ -329,6 +470,9 @@ class Parameters:
         written: str = self.template.format_map(path)
         matched: re.Match[str] | None = self.pattern.match(written)
         return matched is not None and matched.groupdict() == path and not leads_elsewhere(written)
+
+    def _unfit(self, cause: Exception, /) -> MarkupError:
+        return MarkupError(f"{self.name}.at was given a value it cannot write: {cause}")
 
     def _unwritable(self, names: Mapping[str, str] | Sequence[str], /) -> MarkupError:
         return MarkupError(
@@ -477,10 +621,11 @@ def _addressed(kind: type[State], in_path: Set[str], /) -> Mapping[str, FieldSha
     return MappingProxyType(found)
 
 
-def _held(state: State, name: str, /) -> Any:
+def _held(arguments: Mapping[str, Any], name: str, /) -> Any:
     # the value of the field of a dotted name, ``None`` below a ``State`` which is ``None``
-    held: Any = state
-    for part in name.split("."):
+    top, *rest = name.split(".")
+    held: Any = arguments[top]
+    for part in rest:
         held = None if held is None else getattr(held, part)
 
     return held

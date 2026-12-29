@@ -338,6 +338,11 @@ app = application(ServerContext(), routes=declared(home, task_page))
     left out; the handler alone is an address when nothing has to be given. A value no address is
     read back as is a `MarkupError`: a blank text, an empty list where the default has items, a
     `datetime` without a time zone, `"/"`, `"."` or `".."` in the path.
+- `@screen(path, parent=tasks)` names the screen above this one. `ui.nav_list` and `ui.nav_tabs`
+    without `current=` mark the item with the path of the screen being served, else of its nearest
+    ancestor (of more with one path, the one with the same query, or none); `ui.back_link()` leads to
+    the parent. What the parent requires is a parameter of the child of the same name, type and
+    limits, in the path of the child when it is in the path of the parent: else a `TypeError`. A fragment, an action and a plain `Route` mark nothing: give `current=` there.
 - In a test call it: `await task_page(task_id=7)`.
 
 The form of an action is its first parameter, a `Submitted` of the `State` which `bind_form` reads:

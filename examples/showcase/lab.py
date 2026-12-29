@@ -33,11 +33,13 @@ from paive import (
     ServerEvent,
     Target,
     bind_form,
+    current_request,
     event_stream_response,
     fragment_response,
     mount_base,
     read_form_values,
     refusal,
+    screen,
     ui,
     update,
 )
@@ -52,6 +54,7 @@ from paive.components import (
     LazyTab,
     MenuAction,
     MenuLink,
+    NavItem,
     Option,
     Row,
     Selection,
@@ -806,7 +809,10 @@ def sections(base: str) -> Node:
                     controls=True, src=f"{base}{CHIME_PATH}", aria_label="A short chime", id="chime"
                 ),
             ),
-            ui.link("A page which is guarded", href=guarded),
+            ui.flow(
+                ui.link("A page which is guarded", href=guarded),
+                ui.link("The handbook", href=handbook),
+            ),
             title="Text and media",
         ),
         ui.section(
@@ -1574,6 +1580,58 @@ async def examine(request: Request) -> Response:
 async def lab(request: Request) -> Response:
     base = mount_base(request)
     return views.shell(request, "Components", sections(base), current=lab)
+
+
+type Chapter = Literal["colour", "spacing", "motion"]
+CHAPTERS: Mapping[Chapter, tuple[str, str]] = {
+    "colour": ("Colour", "Every colour is a token, with a light and a dark value."),
+    "spacing": ("Spacing", "One gap between the blocks of a page, a smaller one within them."),
+    "motion": ("Motion", "What changes fades, and nothing moves under reduced motion."),
+}
+
+
+def handbook_page(title: str, *content: Node) -> Response:
+    # the item of the page shown is found from the screen which serves the request, else from its
+    # parent: no `current=` is given
+    chapters = ui.nav_list(
+        NavItem(label="All chapters", href=handbook),
+        *(
+            NavItem(label=label, href=chapter_page.at(chapter))
+            for chapter, (label, _) in CHAPTERS.items()
+        ),
+        label="Handbook",
+        orientation="horizontal",
+    )
+    return views.shell(
+        current_request(), title, ui.vstack(chapters, *content, gap="large"), current=lab
+    )
+
+
+@screen("/lab/handbook")
+async def handbook() -> Response:
+    return handbook_page("Handbook", ui.text("How the components are made, in three chapters."))
+
+
+@screen("/lab/handbook/{chapter}", parent=handbook)
+async def chapter_page(chapter: Chapter) -> Response:
+    label, text = CHAPTERS[chapter]
+    return handbook_page(
+        f"Handbook: {label}",
+        # the link leads to the parent of the screen
+        ui.header_bar(label, heading_level=2, leading=ui.back_link()),
+        ui.text(text),
+        ui.link("The words of the chapter", href=words_page.at(chapter)),
+    )
+
+
+@screen("/lab/handbook/{chapter}/words", parent=chapter_page)
+async def words_page(chapter: Chapter) -> Response:
+    label, _ = CHAPTERS[chapter]
+    return handbook_page(
+        f"Words: {label}",
+        ui.header_bar("Words", heading_level=2, leading=ui.back_link(label)),
+        ui.text("No item leads here: the one of the chapter is marked."),
+    )
 
 
 async def view(request: Request) -> Response:

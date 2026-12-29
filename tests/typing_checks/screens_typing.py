@@ -51,6 +51,11 @@ async def task_page(task_id: int, *, tab: Literal["details", "history"] = "detai
     return Response()
 
 
+@screen("/tasks/{task_id}/files/{name}", parent=task_page)
+async def task_file(task_id: int, name: str) -> Response:
+    return Response()
+
+
 @fragment("/tasks/{task_id}/history")
 async def task_history(task_id: int) -> Response:
     return Response()
@@ -96,6 +101,10 @@ async def plain(request: Request) -> Response:
 def accepted() -> None:
     keyed: FragmentHandler[[int]] = task_history
     bare: ActionHandler[[]] = add_task
+    child: ScreenHandler[[int, str]] = task_file
+    child.at(7, "notes")
+    screen("/tasks/archived", parent=tasks)(archived)
+    screen("/tasks/archived", parent=None)(archived)
     handler: Handler = task_page
     target: Address = task_page.at(7)
     assert_type(task_page.at(task_id=7, tab="history"), Endpoint)
@@ -109,6 +118,8 @@ def accepted() -> None:
     address(target)
     ui.link("Task", href=task_page.at(7))
     ui.link("Tasks", href=tasks)
+    ui.back_link()
+    ui.back_link("Tasks", href=tasks)
     ui.lazy(endpoint=task_history.at(task_id=7))
     ui.button("Save", Action(endpoint=save_task.at(task_id=7)))
     ui.button("Add", Action(endpoint=add_task))
@@ -143,6 +154,15 @@ def refused() -> None:
     declared(plain)  # pyright: ignore[reportArgumentType]
     declared("pages")  # pyright: ignore[reportArgumentType]
     action("/x", method="get")  # pyright: ignore[reportArgumentType]
+    screen("/x", parent=task_history)  # pyright: ignore[reportArgumentType]
+    screen("/x", parent=add_task)  # pyright: ignore[reportArgumentType]
+    screen("/x", parent=task_page.at(7))  # pyright: ignore[reportArgumentType]
+    screen("/x", parent="/tasks")  # pyright: ignore[reportArgumentType]
+    screen("/x", parent=plain)  # pyright: ignore[reportArgumentType]
+    screen("/x", tasks)  # pyright: ignore[reportCallIssue]
+    fragment("/x", parent=tasks)  # pyright: ignore[reportCallIssue]
+    action("/x", parent=tasks)  # pyright: ignore[reportCallIssue]
+    ui.back_link(href=7)  # pyright: ignore[reportArgumentType]
     screen("/x")(synchronous)  # pyright: ignore[reportArgumentType]
     screen("/x")(texts)  # pyright: ignore[reportArgumentType]
     task: ScreenHandler[[int]] = save_task  # pyright: ignore[reportAssignmentType]
@@ -174,6 +194,10 @@ def refused_forms(submitted: Submitted[TaskForm]) -> None:
     # a form without a limit is an address which asks for the form: no error where it is declared,
     # but where the address is written
     action("/x")(formed).at()  # pyright: ignore[reportCallIssue]
+
+
+async def archived() -> Response:
+    return Response()
 
 
 async def unformed(value: int) -> Response:

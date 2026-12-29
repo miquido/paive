@@ -110,7 +110,14 @@ from paive.components._lists import list_row, list_view, nav_list, steps
 from paive.components._markdown import markdown
 from paive.components._menus import menu
 from paive.components._model_fields import fields_of, model_form
-from paive.components._navigation import breadcrumbs, load_more, nav_tabs, pagination, tabs
+from paive.components._navigation import (
+    back_link,
+    breadcrumbs,
+    load_more,
+    nav_tabs,
+    pagination,
+    tabs,
+)
 from paive.components._overlays import (
     confirm_dialog,
     dialog,
@@ -163,6 +170,7 @@ class ui:
     accordion = staticmethod(accordion)
     avatar = staticmethod(avatar)
     avatar_group = staticmethod(avatar_group)
+    back_link = staticmethod(back_link)
     badge = staticmethod(badge)
     bar_chart = staticmethod(bar_chart)
     breadcrumbs = staticmethod(breadcrumbs)

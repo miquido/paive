@@ -98,6 +98,7 @@ def test_the_address_parameters_of_the_components_are_found() -> None:
         "ui.form.endpoint",
         "ui.filters.endpoint",
         "ui.link.href",
+        "ui.back_link.href",
         "ui.nav_list.current",
         "ui.nav_tabs.current",
         "ui.field.validate_endpoint",

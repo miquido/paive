@@ -5,7 +5,7 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
-from paive._routing import Address, address, address_for, comparable
+from paive._routing import Address, Link, address, address_for, served_item
 from paive.components._base import (
     NARROW,
     STATE_MOTION,
@@ -351,7 +351,7 @@ class NavSection(State):
     items: Sequence[NavItem]
 
 
-def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
+def _nav_item(item: NavItem, link: Link, current: Link | None) -> Node:
     # in a collapsed side column of a page the link shows its icon alone (base.css)
     return htmx.li(
         htmx.a(
@@ -365,8 +365,8 @@ def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
             )
             if item.badge is not None
             else None,
-            href=link,
-            aria_current="page" if current is not None and comparable(link) == current else None,
+            href=link.address,
+            aria_current="page" if link is current else None,
             data={SIDE_ITEM: ""},
         )
     )
@@ -382,13 +382,20 @@ def nav_list(
 ) -> Node:
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
-    ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a tint and a bold label (600) as well. It is
-    an address, compared as text with the ``href`` of each item as resolved - a handler matches the
-    same handler, or the root-absolute address it resolves to (with mount and root path), and
-    never a relative text address such as ``"tasks"``. The parameter of the language, which the
-    address of a handler carries in a request of a ``Localization`` (see ``address``), is left out
-    of the comparison, so a text address matches there as well. A ``current`` which no item has,
+    The item which leads to the page shown is marked ``aria-current="page"``, by a tint and a bold
+    label (600) as well. While a declared ``screen`` serves the request it is found by itself: the
+    one with the path of the address of the screen, else with the path of its nearest ancestor
+    (``screen(parent=...)``) which an item has; of more with one path, the one with the query of
+    the screen too, or none. Nothing else is marked by itself: a fragment, an action and a handler
+    of a ``Route`` say which item it is.
+
+    ``current`` says so, and wins: the ``href`` of the item. It is an address, compared as text
+    with the ``href`` of each item as resolved - a handler matches the same handler, or the
+    root-absolute address it resolves to (with mount and root path), and never a relative text
+    address such as ``"tasks"``. The parameter of the language, which the address of a handler
+    carries in a request of a ``Localization`` (see ``address``), is left out of the comparison, so
+    a text address matches there as well - unless it is a parameter of its own of a declared
+    handler, a part of its address. A ``current`` which no item has,
     or more than one does, is an error. A ``NavSection`` is a group named by its title, which is
     plain text - a heading would put the entries of a menu into the outline of the page. The group
     is named through the id of its title, ``<id>-section-<index>``, so ``id`` is needed when there
@@ -401,20 +408,23 @@ def nav_list(
         raise MarkupError("A navigation with sections needs an id, which names them")
 
     # each item is resolved once: the address is compared and then written
-    # an address is written as the request carries it, and compared without what it carries
-    links: Sequence[Sequence[str]] = [
+    links: Sequence[Sequence[Link]] = [
         [
-            address_for(item.href, "get")
+            Link.to(item.href, address_for(item.href, "get"))
             for item in (entry.items if isinstance(entry, NavSection) else (entry,))
         ]
         for entry in entries
     ]
-    current_address: str | None = None if current is None else comparable(address(current))
-    if current is not None and current_address is not None:
-        matching: int = sum(
-            comparable(link) == current_address for group in links for link in group
-        )
-        if matching != 1:
+    every: Sequence[Link] = [link for group in links for link in group]
+    marked: Link | None
+    if current is None:
+        found: int | None = served_item([[link] for link in every])
+        marked = None if found is None else every[found]
+
+    else:
+        shown = Link.to(current, address(current))
+        matching: Sequence[Link] = [link for link in every if link.same_as(shown)]
+        if len(matching) != 1:
             hint: str = (
                 relative_hint(
                     current,
@@ -424,16 +434,18 @@ def nav_list(
                         for item in (entry.items if isinstance(entry, NavSection) else (entry,))
                     ],
                 )
-                if matching == 0
+                if not matching
                 else ""
             )
             raise MarkupError(
-                f"{matching} navigation items lead to the current {current_address!r}, not 1{hint}"
+                f"{len(matching)} navigation items lead to the current {str(shown)!r}, not 1{hint}"
             )
+
+        (marked,) = matching
 
     def render(index: int, entry: NavItem | NavSection) -> Node:
         if isinstance(entry, NavItem):
-            return _nav_item(entry, links[index][0], current_address)
+            return _nav_item(entry, links[index][0], marked)
 
         title_id: str = f"{nav_id}-section-{index}"
         return htmx.li(
@@ -445,7 +457,7 @@ def nav_list(
             ),
             htmx.ul(
                 [
-                    _nav_item(item, link, current_address)
+                    _nav_item(item, link, marked)
                     for item, link in zip(entry.items, links[index], strict=True)
                 ],
                 role="list",
