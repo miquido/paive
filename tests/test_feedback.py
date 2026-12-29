@@ -224,6 +224,12 @@ def test_a_progress_with_a_value_draws_its_own_track_and_one_without_keeps_the_b
     sheet = STYLES.stylesheet().replace(": ", ":")
     for pseudo in ("::-webkit-progress-bar", "::-webkit-progress-value", "::-moz-progress-bar"):
         assert pseudo in sheet
+    # forced colours replace a background: the track and the fill have colours of the system there
+    assert "@media (forced-colors:active)" in sheet
+    assert (
+        "forced-color-adjust:none;color:Highlight;background:Canvas;outline:1px solid CanvasText"
+        in sheet
+    )
 
 
 def test_a_meter_draws_the_track_of_a_progress_bar_filled_by_its_tone() -> None:

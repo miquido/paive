@@ -84,23 +84,30 @@ _GAUGE_ICON: Final = htmx.style(
 )
 # the track of 4px is drawn by the pseudo-elements of the bar, which a browser draws on its own
 # until ``appearance`` is taken away: a bar with a value only - one without has no value to draw
-# and keeps the look of the browser, its running stripe, in the colour of the accent
+# and keeps the look of the browser, its running stripe, in the colour of the accent. The track is
+# the background of the element and the fill its colour, so forced colours, where the browser drops
+# both, have them in colours of the system, with an outline of how far the track goes
 _PROGRESS_BAR: Final = htmx.style(
     appearance="none",
     width="100%",
     height="0.25rem",
     overflow="hidden",
+    color="var(--pv-accent-fg)",
     background="var(--pv-border)",
     border=0,
     border_radius=MARK_RADIUS,
-    accent_color="var(--pv-accent-fg)",
     when={
-        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": MARK_RADIUS},
-        "::-webkit-progress-value": {
-            "background": "var(--pv-accent-fg)",
-            "border-radius": MARK_RADIUS,
-        },
-        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": MARK_RADIUS},
+        "::-webkit-progress-bar": {"background": "transparent"},
+        "::-webkit-progress-value": {"background": "currentColor", "border-radius": MARK_RADIUS},
+        "::-moz-progress-bar": {"background": "currentColor", "border-radius": MARK_RADIUS},
+    },
+    media={
+        "(forced-colors: active)": {
+            "forced-color-adjust": "none",
+            "color": "Highlight",
+            "background": "Canvas",
+            "outline": "1px solid CanvasText",
+        }
     },
 )
 _PROGRESS_INDETERMINATE: Final = htmx.style(
