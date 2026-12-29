@@ -715,6 +715,8 @@ def task_form(
                         min=1,
                         max=ESTIMATE_MAX,
                         value=hours_of(sent("estimate")),
+                        min_label="An hour",
+                        max_label="A week",
                         error=errors.get("estimate"),
                     ),
                     ui.date_field(

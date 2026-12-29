@@ -300,7 +300,7 @@ class Profile(State):
     role: Literal["admin", "editor", "viewer"] = "viewer"
     # a default to clear: a list whose every row is removed is saved empty, not as its default
     nicknames: Sequence[str] = ("Sunny",)
-    bio: Annotated[str, Length(max=200), Control(lines=3)] = ""
+    bio: Annotated[str, Length(max=200), Control(lines=3, counter=True)] = ""
     newsletter: bool = False
 
 

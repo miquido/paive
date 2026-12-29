@@ -735,7 +735,14 @@ class Texts(State):
     pagination_status : str
         ``ui.pagination``: where the reader is - ``{number}`` and ``{count}``.
     drop_zone_prompt : str
-        ``ui.drop_zone``: the invitation in the zone; not empty.
+        ``ui.drop_zone``: the invitation in the zone; not empty. ``{browse}`` in it is
+        ``drop_zone_browse_text``, drawn as a link; a text without it is written as it is.
+    drop_zone_browse_text : str
+        ``ui.drop_zone``: the word of the invitation which is drawn as a link; not empty.
+    drop_zone_drop_text : str
+        ``ui.drop_zone``: shown in place of the default invitation while files are held over the
+        zone; not empty. Beside a ``drop_zone_prompt`` of your own the default of this one is not
+        shown, so no zone is worded in two languages: word both.
     drop_zone_remove_label : str
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
@@ -830,6 +837,13 @@ class Texts(State):
         What a chart without data says.
     sparkline_empty : str
         What ``ui.sparkline`` says without values - a dash by default.
+    field_counter_text : str
+        ``ui.field`` and ``ui.text_area`` with a ``counter``: the characters typed and the most of
+        them - ``{count}`` and ``{limit}``, which both have to be in it.
+    field_counter_left_text, field_counter_over_text : str
+        The same: what a screen reader is told as the limit nears - ``{count}`` is how many
+        characters are left - and as it is passed - ``{count}`` is how many are too many; a text
+        which reads right for one and for many.
     json_editor_invalid : str
         ``ui.json_editor``: said while the text is not JSON - ``{reason}``, the message of the
         browser.
@@ -986,7 +1000,9 @@ class Texts(State):
     pagination_status: Annotated[str, Verifier(_template("number", "count"))] = (
         "Page {number} of {count}"
     )
-    drop_zone_prompt: Annotated[str, Verifier(_filled)] = "Drop files here or browse"
+    drop_zone_prompt: Annotated[str, Verifier(_filled)] = "Drop files here or {browse}"
+    drop_zone_browse_text: Annotated[str, Verifier(_filled)] = "browse"
+    drop_zone_drop_text: Annotated[str, Verifier(_filled)] = "Drop to upload"
     drop_zone_remove_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "Remove {name}"
     )
@@ -1065,6 +1081,15 @@ class Texts(State):
     donut_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     donut_chart_empty: str = "No data to show."
     sparkline_empty: str = "-"
+    field_counter_text: Annotated[
+        str, Verifier(_filled_client_template("count", "limit", required={"count", "limit"}))
+    ] = "{count} / {limit}"
+    field_counter_left_text: Annotated[
+        str, Verifier(_filled_client_template("count", required={"count"}))
+    ] = "Characters left: {count}"
+    field_counter_over_text: Annotated[
+        str, Verifier(_filled_client_template("count", required={"count"}))
+    ] = "Characters over the limit: {count}"
     json_editor_invalid: Annotated[str, Verifier(_client_template("reason"))] = (
         "Not valid JSON: {reason}"
     )

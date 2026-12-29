@@ -61,7 +61,7 @@ from paive.components._fields import (
 )
 from paive.components._icons import IconName, icon
 from paive.formatting import Formats, number
-from paive.markup import MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_client_text
 
 _NAME: Final = "name"
@@ -124,11 +124,17 @@ _ZONE: Final = htmx.style(
         ":has(input:disabled)": {**_QUIET, "color": "var(--pv-text-disabled)"},
         ':has(input[aria-disabled="true"])': _QUIET,
         " > svg": {"color": "var(--pv-icon)"},
+        " > span > span": {"color": "var(--pv-accent-fg)", "text-decoration": "underline"},
+        ":has(input:disabled) > span > span": {"color": "inherit"},
         ":has(input:disabled) > svg": {"color": "var(--pv-text-disabled)"},
         " > span": {"max-width": "100%", "overflow-wrap": "anywhere"},
         " > span:empty": {"position": "absolute"},
     },
 )
+# while files are held over the root the invitation makes place for what a drop does
+_DRAGGED: Final = f":is([data-{DROP_ZONE_DRAGGING}] > div > *)"
+_INVITATION: Final = htmx.style(when={_DRAGGED: {"display": "none"}})
+_DROP: Final = htmx.style(display="none", when={_DRAGGED: {"display": "block"}})
 # the root holds the label, the zone and, below it, the lists of the files held and refused: the box
 # takes the edge of the accent, and its icon the accent, while files are dragged over the root, the
 # one element which carries it
@@ -341,6 +347,8 @@ CHIP_NAME: Final = htmx.style(
 STYLES: Final = Styles.of(
     _ZONE,
     _ROOT,
+    _INVITATION,
+    _DROP,
     _INPUT,
     _LIST,
     _ROW,
@@ -431,6 +439,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     hint: str | None = None,
     error: str | None = None,
     prompt: str | None = None,
+    drop_text: str | None = None,
     remove_label: str | None = None,
     cancel_label: str | None = None,
 ) -> Node:
@@ -465,7 +474,11 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     ``disabled``, ``hint`` and ``error`` are as for a ``file_field``; the error, whose element is
     always there, is ``<id>-error``.
 
-    The texts: ``prompt`` is the invitation shown in the zone, ``remove_label`` names the
+    The texts: ``prompt`` is the invitation shown in the zone, in which ``{browse}`` stands for
+    ``drop_zone_browse_text`` of ``Texts``, drawn as a link - a drawing, as the whole zone opens the
+    dialog of the files. ``drop_text`` takes its place while files are held over the zone; ``None``
+    is ``drop_zone_drop_text``, and nothing where the invitation is your own and that text is not.
+    ``remove_label`` names the
     button which removes a file - ``{name}`` stands for the name of the file (``Remove notes.txt``),
     and a text without it is followed by the name - and ``cancel_label`` the button which cancels
     the upload, likewise (``Cancel upload notes.txt``). ``None`` is ``drop_zone_prompt``,
@@ -491,6 +504,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     prompt_text: str = accessible_name(
         texts.drop_zone_prompt if prompt is None else prompt, what="The prompt of a drop zone"
     )
+    dropping: str | None = _drop_text(texts, prompt=prompt, given=drop_text)
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
     remove: str = _remove_label(remove_label)
     cancel: str = _cancel_label(cancel_label)
@@ -524,7 +538,13 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
         field_label(label, control_id, required=required),
         htmx.div(
             icon("upload"),
-            htmx.span(prompt_text, id=prompt_id),
+            htmx.span(
+                _invitation(prompt_text, texts.drop_zone_browse_text),
+                id=prompt_id,
+                css=None if dropping is None else _INVITATION,
+            ),
+            # drawn for who holds the files by the pointer, and nothing to read
+            None if dropping is None else htmx.span(dropping, aria_hidden=True, css=_DROP),
             held.input,
             field_notes(control_id, hint=hint, error=error, error_slot=True),
             css=_ZONE,
@@ -552,6 +572,26 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
         },
         css=_ROOT,
     )
+
+
+_BROWSE: Final = "{browse}"
+
+
+def _invitation(prompt: str, browse: str, /) -> Child:
+    # only the one placeholder is read: any other brace of a prompt is a brace
+    before, placed, after = prompt.partition(_BROWSE)
+    return (before, htmx.span(browse), after) if placed else prompt
+
+
+def _drop_text(texts: Texts, /, *, prompt: str | None, given: str | None) -> str | None:
+    # an application which worded the invitation and not this text is not shown the English one
+    if given is not None:
+        return accessible_name(given, what="The drop text of a drop zone")
+
+    english: Texts = Texts()
+    worded: bool = texts.drop_zone_drop_text != english.drop_zone_drop_text
+    own: bool = prompt is not None or texts.drop_zone_prompt != english.drop_zone_prompt
+    return None if own and not worded else texts.drop_zone_drop_text
 
 
 def _file_button(shape: IconName, label: str, part: str, *look: Style) -> Node:

@@ -38,6 +38,7 @@ from paive.components._fields import (
 )
 from paive.components._forms import error_summary
 from paive.components._inputs import segmented
+from paive.formatting import number
 from paive.markup import MarkupError, Style, render
 from paive.texts import Texts
 from tests._helpers import contrast, scheme_values, styles_of
@@ -1455,3 +1456,64 @@ def test_an_input_of_a_moment_has_an_icon_and_the_focus_of_a_field() -> None:
         r"[^}]*--bar-focus:100%",
         css,
     )
+
+
+@pytest.mark.parametrize("control", [field, text_area])
+def test_a_counter_stands_under_its_control_and_describes_it(control: type) -> None:
+    html = render(control("Bio", name="bio", value="Hi", counter=1200, hint="Short"))
+    assert 'aria-describedby="pv-bio-hint pv-bio-count"' in html
+    assert 'data-counter="pv-bio-count"' in html
+    assert f">2 / {number(1200)}</span>" in html
+    assert 'data-counter-limit="1200"' in html
+    assert 'data-counter-left="Characters left: {count}"' in html
+    assert "maxlength" not in html
+    assert "data-counter-passed" not in html
+    # nothing is said of a page which was only opened
+    assert re.search(r'<span role="status" data-counter-status="" class="[^"]+"></span>', html)
+    assert "counter" not in render(control("Bio", name="bio"))
+
+
+def test_a_counter_which_is_passed_is_marked() -> None:
+    over = render(text_area("Bio", name="bio", value="a\nb\U0001f600", counter=4))
+    assert ">5 / 4</span>" in over
+    assert "data-counter-passed" in over
+    full = render(text_area("Bio", name="bio", value="a\nbc", counter=4))
+    assert "data-counter-passed" not in full
+    for limit in (0, -1):
+        with pytest.raises(MarkupError):
+            field("Bio", name="bio", counter=limit)
+
+
+@pytest.mark.asyncio
+async def test_a_counter_is_worded_and_formatted_by_the_context() -> None:
+    texts = Texts(
+        field_counter_text="{count} z {limit}",
+        field_counter_left_text="Zostało: {count}",
+        field_counter_over_text="Za dużo: {count}",
+    )
+    async with ctx.scope("test", texts, Formats(group_mark=" ")):
+        html = render(field("Bio", name="bio", counter=1200))
+
+    assert ">0 z 1 200</span>" in html
+    assert 'data-counter-mark=" "' in html
+    assert 'data-counter-left="Zostało: {count}"' in html
+    assert 'data-counter-over="Za dużo: {count}"' in html
+    for name in ("field_counter_text", "field_counter_left_text", "field_counter_over_text"):
+        with pytest.raises(ValidationError, match=name):
+            Texts(**{name: "{limit}"})
+
+
+def test_the_ends_of_a_slider_describe_it() -> None:
+    def ends(**given: str | bool | None) -> str:
+        return render(slider("T", name="t", min=0, max=2, **given))  # pyright: ignore[reportArgumentType]
+
+    html = ends(min_label="Precise", max_label="Creative", hint="h")
+    assert 'aria-describedby="pv-t-ends pv-t-hint"' in html
+    assert re.search(
+        r'<div id="pv-t-ends" class="[^"]+"><span>Precise</span> <span>Creative</span></div>', html
+    )
+    # one end alone keeps its place
+    assert "<span></span> <span>Creative</span>" in ends(max_label="Creative")
+    assert "-ends" not in ends()
+    with pytest.raises(MarkupError):
+        ends(min_label=" ")

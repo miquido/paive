@@ -433,6 +433,20 @@ SELECTION_ALL: Final = "all"
 SELECTION_KEPT: Final = "kept"
 SELECTION_CLEAR: Final = "clear"
 
+# the attribute of a text control whose characters are counted: the id of its counter. The counter
+# carries the most characters (``-limit``), the templates the client script fills - its text
+# (``-text``, ``{count}`` and ``{limit}``) and what is said as the limit nears (``-left``) and is
+# passed (``-over``, ``{count}``) -, the mark between the thousands (``-mark``) and, while the text
+# is too long, ``-passed``. The element after it is the polite live region (``-status``)
+COUNTER: Final = "counter"
+COUNTER_LIMIT: Final = f"{COUNTER}-limit"
+COUNTER_TEXT: Final = f"{COUNTER}-text"
+COUNTER_LEFT: Final = f"{COUNTER}-left"
+COUNTER_OVER: Final = f"{COUNTER}-over"
+COUNTER_MARK: Final = f"{COUNTER}-mark"
+COUNTER_PASSED: Final = f"{COUNTER}-passed"
+COUNTER_STATUS: Final = f"{COUNTER}-status"
+
 # the attribute which marks a range input to show its value in the ``output`` of the id it holds
 SLIDER_OUTPUT: Final = "slider-output"
 

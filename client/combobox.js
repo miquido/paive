@@ -192,6 +192,33 @@ const build = (root) => {
   );
 };
 
+// the text of an option with what was typed in bold. The option is named by its whole text then: a
+// text in pieces may be read in pieces. A text whose lower case is of another length (the dotted
+// capital I) is left plain, as a place in the one is not the same place in the other
+const mark = (item, query) => {
+  const text = item.textContent;
+  const lower = text.toLowerCase();
+  if (query === "" || lower.length !== text.length || !lower.includes(query)) {
+    if (item.firstElementChild) {
+      item.textContent = text;
+      item.removeAttribute("aria-label");
+    }
+    return;
+  }
+  // one box in the flex row of the option, so that the spaces between the pieces stay
+  const line = document.createElement("span");
+  let end = 0;
+  for (let at = lower.indexOf(query); at !== -1; at = lower.indexOf(query, end)) {
+    const found = document.createElement("b");
+    found.textContent = text.slice(at, at + query.length);
+    line.append(text.slice(end, at), found);
+    end = at + query.length;
+  }
+  line.append(text.slice(end));
+  item.replaceChildren(line);
+  item.setAttribute("aria-label", text);
+};
+
 const tell = (root, text) => {
   announce(partsOf(root).status, text);
 };
@@ -201,7 +228,8 @@ const tell = (root, text) => {
 // already chosen. The ids the keys need are given here, and the list says when it is empty
 const refresh = (root) => {
   const { input, kind, list } = partsOf(root);
-  const query = typed.has(input) && !hasSuggestions(input) ? input.value.trim().toLowerCase() : "";
+  const words = typed.has(input) ? input.value.trim().toLowerCase() : "";
+  const query = hasSuggestions(input) ? "" : words;
   const chosen = chosenValues(root);
   for (const item of list.querySelectorAll(`[${EMPTY}=client]`)) {
     item.remove();
@@ -213,6 +241,7 @@ const refresh = (root) => {
     item.setAttribute("aria-selected", String(isChosen));
     item.hidden =
       (kind === COMBOBOX_MULTIPLE && isChosen) || !item.textContent.toLowerCase().includes(query);
+    mark(item, words);
   }
   for (const group of list.querySelectorAll(`[${GROUP}]`)) {
     group.hidden = !group.querySelector("[role=option]:not([hidden])");

@@ -533,6 +533,7 @@ async def activity() -> Response:
                 "Export from the file server", endpoint=f"{FILES_ORIGIN}/activity/export?rows=3"
             ),
             ui.download_button("Export a missing file", endpoint=f"{FILES_ORIGIN}/files/missing"),
+            ui.download_button("Export the archive", endpoint=activity_download, disabled=True),
             ui.button(
                 "Export from the file server, answered",
                 Action(
