@@ -18,6 +18,8 @@ const ARRIVED = 150; // px: less than a message of "arrive" adds
 const WHEEL = 100; // px the reader scrolls up
 const LAST = "Here is the export of your recent activity.";
 const EXPORT = /activity\.csv/u;
+const MOMENT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/u;
+const CLOCK = ["2026-12-12T".length, "2026-12-12T14:01".length]; // where a moment has its time
 const ANY = /./u; // an attribute which is there, whatever its value
 
 const open = async (page) => {
@@ -522,4 +524,31 @@ test.describe("with motion, by a press", () => {
     await expect.poll(() => atEnd(log)).toBe(true);
     await expect(newer).toBeHidden();
   });
+});
+
+// today and the time are the ones of the server, UTC in the showcase
+test("the entries of today show their time alone and carry the whole moment", async ({ page }) => {
+  await page.goto("/chat");
+  const times = page.getByRole("log").locator("time");
+  await expect(times.first()).toBeVisible();
+  for (const [text, moment] of await times.evaluateAll((elements) =>
+    elements.map((element) => [element.textContent, element.dateTime]),
+  )) {
+    expect(moment).toMatch(MOMENT);
+    // the minutes of the text are those of the moment
+    expect(text).toBe(moment.slice(...CLOCK));
+  }
+});
+
+test("a step whose words wrap keeps its height in a full log on a phone", async ({ page }) => {
+  await page.setViewportSize({ height: 700, width: 320 });
+  const { log } = await open(page);
+  const step = log.getByText("Checked the delivery status").locator("..");
+  await expect(step).toBeAttached();
+  expect(await log.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  const [height, words] = await step.evaluate((element) => [
+    element.getBoundingClientRect().bottom,
+    Math.max(...[...element.children].map((child) => child.getBoundingClientRect().bottom)),
+  ]);
+  expect(height).toBeGreaterThanOrEqual(words);
 });

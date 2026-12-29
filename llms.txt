@@ -780,11 +780,13 @@ Chat and charts:
     id=None, attachments=(), retry=None)`
     (`status` is `ChatStatus(text=, tone="info")`, the icon of its tone before a tone other than
     `info`, or `ChatPending(text=None)`: still being produced, `aria-busy`, a caret at the end of
-    the bubble; `retry` is an `Action`: a small Retry button named with the start of the message,
+    the bubble; with a status and no content it has no bubble; `retry` is an `Action`: a small Retry button named with the start of the message,
     answered with `update` of the message, which then needs an `id` and is not pending; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
     chips under the bubble - `size` in bytes, `endpoint` saved by the one rule of a download as
     `ui.download_button(endpoint=)`, never a plain link, which stops event streams in WebKit; a
-    message of attachments and no content has no bubble, no thumbnails),
+    message of attachments and no content has no bubble, no thumbnails; `at`, of a step and a notice
+    too, is shown as `14:01` for an entry of today and as `2026-12-12 14:01` else, by the `Formats`,
+    without the zone),
     `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)` (a compact row
     for an action on the way to a reply, never a bubble; `details` open as a native `details`;
     `status` may also be `ChatApproval(prompt=, approve=, reject=, approve_label=None,

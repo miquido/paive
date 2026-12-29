@@ -359,9 +359,8 @@ async def test_the_components_follow_the_context() -> None:
     at = datetime(2026, 1, 31, 8, 5, tzinfo=UTC)
     async with ctx.scope("test", WARSAW):
         message = render(ui.chat_message("Hi", author="Ann", at=at))
-        assert '<time datetime="2026-01-31T08:05:00+00:00">31.01.2026 09:05 UTC+01:00</time>' in (
-            message
-        )
+        # the chat writes no zone
+        assert '<time datetime="2026-01-31T08:05:00+00:00">31.01.2026 09:05</time>' in message
         meter = render(ui.meter("Load", value=1234.5, min=0, max=5000))
         assert "1 234,5" in meter
         assert "1 234.5" not in meter

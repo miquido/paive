@@ -80,7 +80,8 @@ class Formats(State):
     zone_shown : bool
         Whether a moment is followed by its zone: ``UTC`` for UTC, otherwise the offset as
         ``UTC+01:00`` - never an abbreviation (``CET``, ``IST``), which the time zone database does
-        not keep unambiguous nor always spell.
+        not keep unambiguous nor always spell. The short times of the chat components never have
+        it.
     """
 
     time_zone: Annotated[str, Verifier(_verified_time_zone)] = UTC_ZONE

@@ -568,10 +568,12 @@ _SHAPES: Final[Mapping[IconName, Sequence[Node]]] = {
 ICON_NAMES: Final[Sequence[IconName]] = get_args(IconName.__value__)
 
 
-def _drawing(name: IconName, /, *, size: Size, label: str | None) -> Node:
+def drawn(*shapes: Node, size: Size, label: str | None = None) -> Node:
+    """An icon of its shapes on the grid of 24, for ``icon`` and the marks of one component alone
+    (internal)."""
     # decoration is hidden from assistive technology, an icon with a label is an image named so
     return svg.svg(
-        *_SHAPES[name],
+        *shapes,
         view_box=(0, 0, 24, 24),
         width=24,
         height=24,
@@ -590,7 +592,9 @@ def _drawing(name: IconName, /, *, size: Size, label: str | None) -> Node:
 
 # the decorative icons, the common case, are built once
 _DECORATIVE: Final[Mapping[tuple[IconName, Size], Node]] = {
-    (name, size): _drawing(name, size=size, label=None) for name in _SHAPES for size in _ICON_SIZES
+    (name, size): drawn(*shapes, size=size)
+    for name, shapes in _SHAPES.items()
+    for size in _ICON_SIZES
 }
 
 
@@ -618,4 +622,4 @@ def icon(name: IconName, *, label: str | None = None, size: Size = "medium") -> 
         return _DECORATIVE[name, size]
 
     label = accessible_name(label, what="An icon label", hint="leave it out for a decorative icon")
-    return _drawing(name, size=size, label=label)
+    return drawn(*_SHAPES[name], size=size, label=label)

@@ -103,6 +103,12 @@
 - A failed message of a `ui.chat_composer` comes back whole or not at all: once anything was typed
     or attached meanwhile, neither its text nor its files are put back. Its files used to be held
     beside the new text, and were sent with it.
+- `ui.chat_message`, `ui.chat_step` and `ui.chat_notice` show an entry of today by its time alone
+    (`14:01`) and an older one by its date and time (`2026-12-12 14:01`), in the time zone of the
+    `Formats`, which is not written any more. The `datetime` of the `time` is unchanged.
+- The chat has the look of the final design: a file held in the composer has a file icon, an empty
+    log one star, Stop a smaller square; code in an open `ui.chat_step` is 12/18 in the full colour of
+    a text, and the rail of a waiting step and the star are lighter in the dark scheme.
 - A `ui.drop_zone` takes no other file while a request with its files is in flight: its input is
     `aria-disabled` and the zone has the look of a disabled one. A file added meanwhile used to be
     shown as sent, though the request did not carry it.
@@ -142,6 +148,11 @@
     site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
 - So is one whose values the route splits otherwise (`kind="tar.gz"` of `/{name}.{kind}`), which led
     to another page of the application or to none.
+- A long file name no longer makes a `ui.chat_composer` wider than a phone, which moved Send off the
+    screen, nor a message of a `ui.chat_log` wider than the log: it is cut short.
+- A `ui.chat_step` whose words wrap keeps its height in a full log: the next entry lay over it.
+- A `ui.chat_message` with a status and no content (`ui.markdown("")` included) shows the status
+    alone: it had an empty bubble.
 - A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.

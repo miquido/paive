@@ -52,12 +52,12 @@ The conventions are a `Formats` value (`from paive import Formats`):
 | `zone_shown`   | write the zone after a moment                                          | `True`   |
 
 Put one into the context and every function above, with the components which write numbers and times
-(`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the time of
-`ui.chat_message`, the week and the today of the calendar of `ui.date_field`), follows it; a
-`formats=` given to a call wins over the context, and outside a context the defaults apply. The
-defaults write exactly what paive always wrote. For an application in several languages the
-`Formats` belongs to the `Language`, see [Localization](localization.md). The decimal and the group
-mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
+(`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the times of the
+chat, which never write the zone, the week and the today of the calendar of `ui.date_field`),
+follows it; a `formats=` given to a call wins over the context, and outside a context the defaults
+apply. The defaults write exactly what paive always wrote. For an application in several languages
+the `Formats` belongs to the `Language`, see [Localization](localization.md). The decimal and the
+group mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
 numbers of an SVG path are never formatted by it.
 
 A moment is converted to the `time_zone` with the offset of that moment, so both sides of a change
