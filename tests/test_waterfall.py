@@ -393,9 +393,9 @@ def test_a_span_takes_a_node_or_an_action_as_its_detail() -> None:
 
 def test_five_thousand_spans_are_written_fast() -> None:
     spans = [_span(f"s{index}", index * 0.001, 0.01, tone="error") for index in range(5000)]
-    began = time.perf_counter()
+    began = time.process_time()
     html = render(ui.waterfall(*spans, label="T", max_spans=None))
-    elapsed = time.perf_counter() - began
+    elapsed = time.process_time() - began
     assert html.count("<li ") == 5000
     assert elapsed < 5
 

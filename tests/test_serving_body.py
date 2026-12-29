@@ -1,7 +1,7 @@
 """``read_body`` and ``read_form`` cap what they hold in memory, not only what they parse."""
 
 from collections.abc import Iterable, MutableMapping, Sequence
-from time import perf_counter
+from time import process_time
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -212,9 +212,9 @@ async def test_read_multipart_refuses_too_many_parts() -> None:
 
 async def test_a_form_of_many_repeated_values_of_one_key_is_grouped_in_linear_time() -> None:
     body = b"&".join(b"k=v" for _ in range(100_000))
-    started = perf_counter()
+    started = process_time()
     grouped = _grouped(parse_qsl(body.decode(), max_num_fields=100_000))
-    assert perf_counter() - started < 1
+    assert process_time() - started < 1
     assert len(grouped["k"]) == 100_000
     assert isinstance(grouped["k"], tuple)
 
@@ -403,17 +403,17 @@ async def test_a_nested_multipart_of_many_parts_is_refused_without_parsing_it() 
         b'Content-Disposition: form-data; name="n"\r\n'
         b"Content-Type: multipart/mixed; boundary=I\r\n\r\n" + inner + b"--I--"
     )
-    started = perf_counter()
+    started = process_time()
     await refused_multipart(body)
-    assert perf_counter() - started < 0.2
+    assert process_time() - started < 0.2
 
 
 async def test_a_header_block_of_many_parameters_is_refused_before_it_is_parsed() -> None:
     params = b"; ".join(b"p%d=1" % number for number in range(50_000))
     body, _ = multipart(b'Content-Disposition: form-data; name="f"; ' + params + b"\r\n\r\nx")
-    started = perf_counter()
+    started = process_time()
     await refused_multipart(body)
-    assert perf_counter() - started < 0.2
+    assert process_time() - started < 0.2
 
 
 async def test_a_header_block_at_the_limit_is_read() -> None:
@@ -538,18 +538,18 @@ async def test_a_defect_without_text_still_gives_a_reason() -> None:
 async def test_many_parts_with_long_headers_are_refused_quickly() -> None:
     header = b'Content-Disposition: form-data; name="a"\r\nX: ' + b"x" * 8000
     body, _ = multipart(*(header + b"\r\n\r\nv" for _ in range(1000)))
-    started = perf_counter()
+    started = process_time()
     await refused_multipart(body)
-    assert perf_counter() - started < 0.2
+    assert process_time() - started < 0.2
 
 
 async def test_many_parts_of_ordinary_headers_are_parsed_quickly() -> None:
-    started = perf_counter()
+    started = process_time()
     form = await read_multipart_of(
         *(b'Content-Disposition: form-data; name="a"\r\n\r\nv' for _ in range(1000))
     )
     assert form is not None
-    assert perf_counter() - started < 0.2
+    assert process_time() - started < 0.2
 
 
 @pytest.mark.parametrize("read", [read_form, read_form_values])

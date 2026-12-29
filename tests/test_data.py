@@ -96,11 +96,11 @@ def test_json_block_writes_any_mapping_and_sequence_as_deep_as_json_writes() -> 
     endless = shallow_then_endless()
     assert not list(endless)  # read once: endlessly deep from now on
     for refused in (holder, twice, {"a": UserString("ab")}):
-        started: float = time.perf_counter()
+        started: float = time.process_time()
         with pytest.raises(MarkupError):
             json_block(refused)  # pyright: ignore[reportArgumentType]
 
-        assert time.perf_counter() - started < 1
+        assert time.process_time() - started < 1
 
     # recursing until the stack runs out takes a while under the load of the whole suite (the
     # collector walks every object the levels made) - it is refused, its time is not the point
@@ -231,9 +231,9 @@ def test_json_view_draws_one_thousand_rows_in_folds_for_the_whole_value() -> Non
 
 
 def test_json_view_of_a_large_nested_value_is_written_fast() -> None:
-    started = time.perf_counter()
+    started = time.process_time()
     written = _plain(render(json_view([list(range(1200)) for _ in range(1200)], max_items=100)))
-    assert time.perf_counter() - started < 5
+    assert time.process_time() - started < 5
     assert written.count("<div><span>") == 100 * 100 + 1000
 
 

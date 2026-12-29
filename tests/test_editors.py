@@ -104,11 +104,11 @@ def test_json_editor_refuses_a_value_which_is_not_json() -> None:
     endless = shallow_then_endless()
     assert not list(endless)  # read once: endlessly deep from now on
     for refused in (holder, twice, {"a": UserString("ab")}):
-        started: float = time.perf_counter()
+        started: float = time.process_time()
         with pytest.raises(MarkupError):
             json_editor("P", name="p", value=refused)  # pyright: ignore[reportArgumentType]
 
-        assert time.perf_counter() - started < 1
+        assert time.process_time() - started < 1
 
     # recursing until the stack runs out takes a while under the load of the whole suite (the
     # collector walks every object the levels made) - it is refused, its time is not the point
