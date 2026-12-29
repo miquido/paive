@@ -800,6 +800,73 @@ def test_a_text_area_has_the_rows_the_limits_and_the_wiring_of_an_input() -> Non
     assert "<input" in html_of(Review, {"body": "B", "title": "T"})["title"]
 
 
+def test_a_counter_is_shown_only_where_the_control_of_a_field_asks_for_it() -> None:
+    class Counted(State):
+        title: Annotated[str, Length(max=40), Control(counter=True)] = "Hi"
+        body: Annotated[str | None, Length(max=2000), Control(lines=2, counter=True)] = None
+        plain: Annotated[str, Length(max=40)] = ""
+
+    html = html_of(Counted, {"title": "T", "body": "B", "plain": "P"})
+    assert ">2 / 40</span>" in html["title"]
+    assert f">0 / {number(2000)}</span>" in html["body"]
+    assert 'data-counter="pv-body-count"' in html["body"]
+    assert "maxlength" not in html["title"]
+    assert "counter" not in html["plain"]
+
+
+def test_a_counter_counts_as_the_length_of_the_binding() -> None:
+    class Short(State):
+        text: Annotated[str, Length(max=4), Control(lines=2, counter=True)] = ""
+
+    # an emoji is two characters, as in a browser, and a line break of a form one
+    for text, count, taken in (
+        ("\U0001f600ab", 4, True),
+        ("a\r\nbc", 4, True),
+        ("abcde", 5, False),
+        ("\U0001f600\U0001f600a", 5, False),
+    ):
+        fields = ui.fields_of(Short, labels={"text": "T"}, value={"text": [text]})
+        assert f">{count} / 4</span>" in render(fields["text"])
+        assert isinstance(bind_form(Short, {"text": [text]}), Short) is taken
+
+
+def test_a_counter_without_a_limit_or_on_another_control_is_refused() -> None:
+    class Endless(State):
+        value: Annotated[str, Control(counter=True)] = ""
+
+    class Least(State):
+        value: Annotated[str, Length(min=3), Control(counter=True)] = ""
+
+    class Number(State):
+        value: Annotated[int, Control(counter=True)] = 1
+
+    class Flag(State):
+        value: Annotated[bool, Control(counter=True)] = False
+
+    class Choice(State):
+        value: Annotated[Literal["a", "b"], Control(counter=True)] = "a"
+
+    class Secret(State):
+        value: Annotated[str, Sensitive, Length(max=9), Control(counter=True)] = ""
+
+    for kind in (Endless, Least):
+        with pytest.raises(TypeError, match="no Length with a max"):
+            ui.fields_of(kind, labels={"value": "V"})
+
+    for kind in (Number, Flag, Choice, Secret):
+        with pytest.raises(TypeError, match="counter"):
+            ui.fields_of(kind, labels={"value": "V"})
+
+
+def test_the_id_of_a_counter_is_one_the_check_of_duplicates_knows() -> None:
+    class Clash(State):
+        body: Annotated[str, Length(max=9), Control(counter=True)] = ""
+        other: Annotated[str, Alias("body-count")] = ""
+
+    with pytest.raises(MarkupError, match="body-count"):
+        ui.fields_of(Clash, labels={"body": "B", "other": "O"})
+
+
 def test_a_text_area_writes_the_ids_the_check_of_duplicates_knows() -> None:
     class Clash(State):
         body: Annotated[str, Control(lines=2)] = ""
@@ -835,6 +902,7 @@ def test_a_control_has_no_autofocus_which_is_chosen_by_the_call() -> None:
         "lines",
         "autocomplete",
         "picker",
+        "counter",
     ]
     with pytest.raises(TypeError):
         Control(autofocus=True)  # pyright: ignore[reportCallIssue]

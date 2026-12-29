@@ -638,6 +638,7 @@ def download_button(
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     icon: IconName | None = "download",
+    disabled: bool = False,
 ) -> Node:
     """A link which looks like a button and saves a file, without leaving the page.
 
@@ -652,8 +653,24 @@ def download_button(
     is the ``Download`` answer of ``update`` to an ``Action``, which answers a toast instead.
 
     ``icon`` (the download icon by default), ``id`` and ``data`` are as for
-    ``link_button``.
+    ``link_button``. ``disabled`` is for while there is nothing to save yet: a link cannot be
+    disabled, so a disabled ``button`` is written, without the address, which is checked all the
+    same.
     """
+    if disabled:
+        download_address(endpoint)
+        return button(
+            label,
+            None,
+            variant=variant,
+            size=size,
+            block=block,
+            disabled=True,
+            id=id,
+            data=data,
+            icon=icon,
+        )
+
     return download_link(
         None if icon is None else _icons.icon(icon, size="small"),
         plain_name(label, what="A button label"),

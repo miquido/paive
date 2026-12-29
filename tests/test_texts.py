@@ -133,6 +133,12 @@ OUTSIDE_UI = {
     "drop_zone_wrong_type",
     "drop_zone_too_large",
     "drop_zone_too_many",
+    # the word drawn as a link in the prompt of a drop zone, a part of that text
+    "drop_zone_browse_text",
+    # the counter of the characters of a field: said from ``Texts`` alone
+    "field_counter_text",
+    "field_counter_left_text",
+    "field_counter_over_text",
     # the word of a file of a drop zone while its form is sent, which no parameter replaces
     "drop_zone_uploading",
     # the one after it, until the server answers, and the name of the bar of the upload

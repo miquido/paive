@@ -417,9 +417,10 @@ class Control(State):
     one of ``ui.date_field``. What the control of its field cannot take is a ``TypeError`` of
     ``ui.fields_of`` and ``ui.model_form``, which know the control: ``lines`` on anything but a text
     area (a field which ``options`` make a select included), ``autocomplete`` on a checkbox or a
-    group, ``picker`` on anything but the input of a single date. A ``Control`` with nothing set
-    changes nothing. Which control takes the focus is no part of the type: it is the ``autofocus``
-    of the call of ``ui.fields_of`` or ``ui.model_form``.
+    group, ``picker`` on anything but the input of a single date, ``counter`` on anything but the
+    input or the text area of a text with a ``Length`` which has a ``max``. A ``Control`` with
+    nothing set changes nothing. Which control takes the focus is no part of the type: it is the
+    ``autofocus`` of the call of ``ui.fields_of`` or ``ui.model_form``.
 
     A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
 
@@ -433,11 +434,15 @@ class Control(State):
         What the days of a date are chosen from, as the ``picker`` of ``ui.date_field``:
         ``"calendar"``, the one of the library, or ``"native"``, the one of the browser, as when not
         given.
+    counter : bool
+        Whether the characters typed are counted against the ``max`` of the ``Length`` of the field
+        (``62 / 280``), as the ``counter`` of ``ui.field`` and ``ui.text_area``.
     """
 
     lines: Annotated[int | None, Verifier(_rows)] = None
     autocomplete: Annotated[str | None, Verifier(_autocomplete)] = None
     picker: Literal["native", "calendar"] | None = None
+    counter: bool = False
 
 
 # what a field holds, which decides the way its message is worded
@@ -1493,9 +1498,16 @@ def limits_hint(shape: FieldShape, words: BindingText, /) -> str | None:
 _UTF16_UNIT: Final = 2  # bytes of a UTF-16 code unit
 
 
+def text_length(text: str, /) -> int:
+    """The characters of a text as a ``Length`` counts them (internal): as the browser does.
+
+    The UTF-16 code units, a line break of a text area (sent as ``"\\r\\n"``) as one.
+    """
+    return len(text.replace("\r\n", "\n").encode("utf-16-le")) // _UTF16_UNIT
+
+
 def _checked_length(length: Length, text: str, /) -> None:
-    # the browser counts UTF-16 code units, and a line break of a text area (sent as "\r\n") as one
-    count: int = len(text.replace("\r\n", "\n").encode("utf-16-le")) // _UTF16_UNIT
+    count: int = text_length(text)
     if length.min is not None and count < length.min:
         raise _LimitError("too_short", length.min)
 

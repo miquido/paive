@@ -194,7 +194,7 @@ Buttons and menus:
     `action` is an `Action`, `"submit"`, `"reset"` (a native reset button of its form; `button` only)
     or nothing. Variants `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red fill
     for a destructive action which should not shout); sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
-    page. `ui.download_button(label, *, endpoint, ..., icon="download")` saves a file the server names and leaves it.
+    page. `ui.download_button(label, *, endpoint, ..., icon="download", disabled=False)` saves a file the server names and leaves it.
     `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`:
     copies `value` (a text, or a `Target`: the element by id whose text content is copied) to the
     clipboard and announces `copied_label`; without the script it does nothing.
@@ -246,7 +246,8 @@ Forms and fields:
       value=None, validate_endpoint=None, ...)`:
     `type` is a text type (`text`, `password`, `email`, `search`, `url`, `tel`); `pattern`,
     `min_length`, `max_length`, `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
-    `suggestions` (not for a password). It has no `min`, `max` or `step`: numbers, dates and times
+    `suggestions` (not for a password), `counter` (the most characters the server takes, shown with
+    those typed, `62 / 280`: counts as a `Length`, cuts nothing, also on `ui.text_area`). It has no `min`, `max` or `step`: numbers, dates and times
     have fields of their own.
     `ui.password_field(label, *, name, id=None, autocomplete=None, autofocus=False,
     placeholder=None, min_length=None, required=False, disabled=False, hint=None, error=None,
@@ -290,7 +291,7 @@ Forms and fields:
     many options, searched by typing, an enhancement of a native control (`select`, an input with a
     `datalist` for a `custom` combobox, `select multiple`) which owns the value, so without script
     it works as is and a `multi_select` sends a repeated `name` (`read_form_values`). With script: a
-    text input, a listbox popup and (multi) chips. `value`/`values` are texts or `Option` (the label
+    text input, a listbox popup and (multi) chips; the text typed is bold in the options. `value`/`values` are texts or `Option` (the label
     of a value which is none of the options, allowed with `custom=True` or `suggestions`). The input
     shows the label of the option chosen (its value only without a label); a `custom` combobox sends
     the option's value, or the text typed, through a hidden input the script adds (without script
@@ -298,7 +299,7 @@ Forms and fields:
     `Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM`
     (`"query"`), which answers `ui.suggested(*options, empty=None)`; `required` is the mark and
     `aria-required` only, the server checks it,
-    `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
+    `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, min_label=None, max_label=None, ...)`,
     `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`,
     `ui.time_field(...)`, `ui.datetime_field(...)`, `ui.month_field(...)`, `ui.week_field(...)`:
     inputs of type `date`, `time`, `datetime-local`, `month` and `week` with `date`, `time`,
@@ -318,7 +319,7 @@ Forms and fields:
     `Formats.time_zone`,
     `ui.file_field(label, *, name, accept=, multiple=)`,
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
-    disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
+    disabled=, hint=, error=, prompt=None, drop_text=None, remove_label=None, cancel_label=None)`: a real file input
     in a box files are dragged to, listing the files chosen below it with a remove button each, and
     while a request of the form which sends the files is in flight "Uploading", a bar of how much of the request was sent
     (the same for each file; "Processing" and a stripe once all of it was) and a cancel button which aborts that
@@ -335,7 +336,9 @@ Forms and fields:
     field, listing each refused file with its reason and a dismiss button - a help, never a check; a size is written as a `ChatAttachment`'s (the
     `file_size_*_text` words of `Texts`, the marks of the `Formats`); `prompt` and
     `remove_label` and `cancel_label` (`{name}`) default
-    to the `Texts` fields `drop_zone_prompt`, `drop_zone_remove_label` and `drop_zone_cancel_label`,
+    to the `Texts` fields `drop_zone_prompt` (`{browse}` in it is `drop_zone_browse_text`, drawn as a
+    link; `drop_text`, `drop_zone_drop_text`, takes its place while files are held over the zone, and
+    beside a prompt of your own only once it is worded), `drop_zone_remove_label` and `drop_zone_cancel_label`,
     the word of a file being sent is `drop_zone_uploading`, then `drop_zone_processing`, the name of
     its bar `drop_zone_progress_label` (`{name}`), the messages are
     `drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent` and
@@ -907,8 +910,8 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `page_side_label` (`SideCollapse(label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
-(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_processing`, `drop_zone_progress_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent`, `drop_zone_not_received`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_not_received_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`) and the `graph_*` texts (`graph_links_label`,
+(`drop_zone_prompt`, `drop_zone_browse_text`, `drop_zone_drop_text`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_processing`, `drop_zone_progress_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
+`drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent`, `drop_zone_not_received`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_not_received_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`), `field_counter_text` (required `{count}` and `{limit}`), `field_counter_left_text` and `field_counter_over_text` (required `{count}`; a `counter`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`), `calendar` a
@@ -1242,10 +1245,10 @@ async def create(request: Request) -> Response:
     Control, Length` imports the markers, haiway `State`s with keyword-only fields
     (`Length(max=80)`), checked whenever made: a wrong value is haiway's `ValidationError`, neither
     end, `min` above `max` or `Bounds` of different kinds a `ValueError`.
-    `Control(lines=, autocomplete=, picker=)` is the third marker, which `bind_form` and `form_values` do
+    `Control(lines=, autocomplete=, picker=, counter=)` is the third marker, which `bind_form` and `form_values` do
     not read and `ui.fields_of` writes into the control (`lines` a text area, `autocomplete` for an
     input, a text area or a select, `picker="calendar"` for the calendar of `ui.date_field` on a
-    single `date`; a `Control` which does not fit is a `TypeError` of
+    single `date`, `counter=True` to count a text against the `max` of its `Length`; a `Control` which does not fit is a `TypeError` of
     `fields_of`). `strip=True` strips the texts of every `str` field which is not `Sensitive`
     first (the server then counts the stripped text, the browser's `minlength` what was typed).
     `FieldError(message, field=None)` may also come from `__init__` (without a field, or naming

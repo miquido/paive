@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from html.parser import HTMLParser
 from typing import Final
@@ -53,7 +54,9 @@ def test_a_drop_zone_wraps_a_real_file_input() -> None:
     assert f'data-{DROP_ZONE}-not-sent="The files were not sent. Try again."' in html
     not_received = "The answer was not received. Check whether the files were saved."
     assert f'data-{DROP_ZONE}-not-received="{not_received}"' in html
-    assert "Drop files here or browse" in html
+    # the word drawn as a link is a part of the sentence, and a drop has its own while it is due
+    assert "Drop files here or <span>browse</span>" in html
+    assert re.search(r'<span aria-hidden="true" class="[^"]+">Drop to upload</span>', html)
     # the prompt and the hint describe the input, and so does the error, which is always there
     assert 'aria-describedby="pv-docs-prompt pv-docs-hint pv-docs-error"' in html
     assert 'id="pv-docs-error"' in html
@@ -152,6 +155,41 @@ async def test_the_context_words_every_text() -> None:
     assert HOSTILE not in html
 
 
+DROP = "Drop to upload"
+
+
+@pytest.mark.asyncio
+async def test_a_prompt_of_the_application_is_written_as_it_was() -> None:
+    # neither the word drawn as a link nor the English text of a drop comes into it
+    given = render(ui.drop_zone("F", name="f", prompt="Add {files} or browse"))
+    assert '<span id="pv-f-prompt">Add {files} or browse</span>' in given
+    assert DROP not in given
+
+    async with ctx.scope("test", Texts(drop_zone_prompt="Upuść pliki")):
+        worded = render(ui.drop_zone("F", name="f"))
+
+    assert '<span id="pv-f-prompt">Upuść pliki</span>' in worded
+    assert DROP not in worded
+
+
+@pytest.mark.asyncio
+async def test_the_word_of_a_prompt_and_the_text_of_a_drop_are_worded() -> None:
+    texts = Texts(
+        drop_zone_prompt="Upuść lub {browse}!",
+        drop_zone_browse_text="wybierz <b>",
+        drop_zone_drop_text="Puść",
+    )
+    async with ctx.scope("test", texts):
+        html = render(ui.drop_zone("F", name="f"))
+        own = render(ui.drop_zone("F", name="f", prompt="{browse} {browse}", drop_text="Tu"))
+
+    assert ">Upuść lub <span>wybierz &lt;b&gt;</span>!</span>" in html
+    assert ">Puść</span>" in html
+    assert "><span>wybierz &lt;b&gt;</span> {browse}</span>" in own
+    assert ">Tu</span>" in own
+    assert "Puść" not in own
+
+
 def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
     for field, template in (
         ("drop_zone_remove_label", "{limit}"),
@@ -168,6 +206,8 @@ def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
         ("drop_zone_too_many", "{name}"),
         ("drop_zone_too_many", "{limit:>3}"),
         ("drop_zone_prompt", " "),
+        ("drop_zone_browse_text", " "),
+        ("drop_zone_drop_text", " "),
         ("drop_zone_busy", " "),
         ("drop_zone_not_sent", " "),
         ("drop_zone_not_received", " "),
@@ -181,6 +221,7 @@ def test_a_message_which_the_client_cannot_fill_is_refused() -> None:
         {"cancel_label": "{other}"},
         {"cancel_label": " "},
         {"prompt": " "},
+        {"drop_text": " "},
     ):
         with pytest.raises(MarkupError):
             ui.drop_zone("F", name="f", **given)

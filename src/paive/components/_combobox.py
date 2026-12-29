@@ -184,7 +184,8 @@ _CHIP_REMOVE: Final = htmx.style(
 # class: the list styles them, by their role. The one the arrow keys reached or the pointer is over
 # is the ghost hover and is told by an outline as well; the ones chosen are on the soft accent and
 # of weight 500. A disabled one is quiet, and the line which says there is nothing to offer is a
-# paragraph. An option is a flex row for its height, so ``hidden`` (filtered out) is restated
+# paragraph. An option is a flex row for its height, so ``hidden`` (filtered out) is restated. What
+# was typed is a ``b`` in the options which hold it, of weight 600
 _LISTBOX: Final = htmx.style(
     TEXT_STYLES["label-medium"],
     min_width="12rem",
@@ -200,6 +201,7 @@ _LISTBOX: Final = htmx.style(
             "cursor": "pointer",
             "border-radius": "var(--pv-radius-sm)",
         },
+        " [role=option] b": {"font-weight": 600},
         " [role=option]:not(:last-child)": {"margin-bottom": "2px"},
         " [role=option][hidden]": {"display": "none"},
         ' [role=option][aria-selected="true"]': {

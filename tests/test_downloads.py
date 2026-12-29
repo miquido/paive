@@ -478,6 +478,17 @@ async def test_the_button_can_go_without_its_icon_and_takes_the_look_of_a_button
     assert "pv-" in html
 
 
+def test_a_disabled_download_is_a_disabled_button_without_the_address() -> None:
+    button = ui.download_button("Export", endpoint="/export", id="export", disabled=True)
+    assert render(button) == render(
+        ui.button("Export", id="export", icon="download", variant="secondary", disabled=True)
+    )
+    assert "/export" not in render(button)
+    assert "disabled" not in render(ui.download_button("Export", endpoint="/export"))
+    with pytest.raises(MarkupError):
+        ui.download_button("Export", endpoint="javascript:alert(1)", disabled=True)
+
+
 @pytest.mark.asyncio
 async def test_the_button_carries_the_query_of_an_endpoint(serve: Serve) -> None:
     html = await _rendered(

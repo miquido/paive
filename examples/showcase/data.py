@@ -230,7 +230,7 @@ NOTE_RATING = Bounds(min=1, max=5)
 class Note(State):
     """A note of the lab: its form is ``ui.model_form``, which clears itself once saved."""
 
-    title: Annotated[str, NOTE_TITLE, Control(autocomplete="off")]
+    title: Annotated[str, NOTE_TITLE, Control(autocomplete="off", counter=True)]
     rating: Annotated[int, NOTE_RATING] = 3
 
 

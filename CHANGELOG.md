@@ -83,6 +83,19 @@
 - The token `--pv-ok-soft-text`, the text of a success, beside `--pv-bad-soft-text`, now the text of
     every error.
 - `htmx.style(when=)` takes `::-webkit-search-cancel-button`, the button which clears a search.
+- `counter` of `ui.field` and `ui.text_area`: the characters typed and the most the server takes
+    (`62 / 280`), counted as a `Length` of `bind_form` counts them. Nothing is cut; a screen reader is
+    told once as the limit nears and once as it is passed. `Control(counter=True)` shows it in
+    `ui.fields_of` and `ui.model_form`, against the `max` of the `Length`. New texts:
+    `Texts.field_counter_text` (`{count} / {limit}`), `Texts.field_counter_left_text` (`Characters
+    left: {count}`) and `Texts.field_counter_over_text` (`Characters over the limit: {count}`).
+- `min_label` and `max_label` of `ui.slider`: texts at the ends of the track.
+- `disabled` of `ui.download_button`: a disabled button in place of the link, without the address.
+- `{browse}` in the prompt of a `ui.drop_zone` is `Texts.drop_zone_browse_text` (`browse`), drawn as
+    a link, and while files are held over the zone `drop_text`, by default
+    `Texts.drop_zone_drop_text` (`Drop to upload`), takes the place of the prompt. A zone with a prompt
+    of your own is as before until that text is worded too.
+- The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
 
 ### Changed
 
@@ -128,7 +141,7 @@
     application which overrides those has to override these as well.
 - A `ui.drop_zone` has its label above the box, and in it an icon, the invitation and the hint; the
     whole box opens the dialog of the files. The default of `Texts.drop_zone_prompt` is `Drop files
-    here or browse`.
+    here or {browse}`.
 - `ui.tabs` and `ui.nav_tabs` stay on one line: where the tabs do not fit the list scrolls sideways,
     with the chosen tab in view. The count of the chosen tab has the colours of the accent.
 - A combobox and a multi-select have the chevron of a `ui.select`, and the fields of a date and a time

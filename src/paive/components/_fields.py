@@ -12,6 +12,14 @@ from paive._hooks import (
     CHECKBOX_SET,
     CHECKBOX_SET_ALL,
     CHECKBOX_SET_COUNT,
+    COUNTER,
+    COUNTER_LEFT,
+    COUNTER_LIMIT,
+    COUNTER_MARK,
+    COUNTER_OVER,
+    COUNTER_PASSED,
+    COUNTER_STATUS,
+    COUNTER_TEXT,
     ERROR_SUFFIX,
     HINT_SUFFIX,
     LISTS,
@@ -36,6 +44,7 @@ from paive._moments import (
     whole_day,
 )
 from paive._routing import Address
+from paive.binding import text_length
 from paive.components._base import (
     ERROR_PAINT,
     MARK_ACCENT,
@@ -61,6 +70,7 @@ from paive.components._buttons import button_styles, icon_button_styles, live_at
 from paive.components._calendar import calendar
 from paive.components._icons import IconName, icon
 from paive.components._layout import VISUALLY_HIDDEN
+from paive.formatting import Formats, number
 from paive.markup import (
     Child,
     HxAttributes,
@@ -70,7 +80,7 @@ from paive.markup import (
     Styles,
     htmx,
 )
-from paive.texts import Texts, checked_client_text
+from paive.texts import Texts, checked_client_text, client_template
 
 type TextType = Literal["text", "password", "email", "search", "url", "tel"]
 # every type ``labelled_input`` writes: the text ones of ``field``, and the ones of the typed fields
@@ -101,6 +111,18 @@ FIELD_LABEL: Final = htmx.style(
 # technology, so the mark is hidden from it
 _REQUIRED_MARK: Final = htmx.style(color="var(--pv-bad)", margin_left="0.15rem")
 _FIELD_HINT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+# the line under a control whose characters are counted: the hint or the error, and the counter at
+# its end - at its start when it is alone. Over the limit the counter has the colour of an error;
+# without the script, which keeps it in step, it would soon be wrong and is not shown
+_COUNTER_LINE: Final = htmx.style(display="flex", justify_content="space-between", gap="1rem")
+_COUNTER: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    flex="none",
+    color="var(--pv-muted)",
+    font_variant_numeric="tabular-nums",
+    when={f"[data-{COUNTER_PASSED}]": {"color": ERROR_PAINT.text, "font-weight": 500}},
+    media={"(scripting: none)": {"display": "none"}},
+)
 # the focus bar grows from the centre in 200ms and hides in 50ms - twice and half the fast duration,
 # so both are 0s under reduced motion
 _BAR_GROW: Final = "background-size calc(var(--pv-duration-fast) * 2) cubic-bezier(0, 0, 0.2, 1)"
@@ -685,6 +707,18 @@ _SLIDER_HEAD: Final = htmx.style(
 )
 # the label of a slider is drawn as a label of a choice, at the weight of a button
 _SLIDER_LABEL: Final = htmx.style({**TEXT_STYLES["label-medium"], "font-weight": 500})
+# the texts at the ends of the track, on the line under it
+_SLIDER_ENDS: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    display="flex",
+    justify_content="space-between",
+    gap="1rem",
+    color="var(--pv-muted)",
+    when={
+        ":is(:disabled ~ *)": {"color": "var(--pv-text-disabled)"},
+        " > :last-child": {"text-align": "end"},
+    },
+)
 _SLIDER_VALUE: Final = htmx.style(TEXT_STYLES["code-medium"], font_variant_numeric="tabular-nums")
 
 # a slider: a 4px track filled up to the thumb, a 1.25rem thumb with a 5px ring of the mark. Firefox
@@ -794,6 +828,8 @@ STYLES: Final = Styles.of(
     _REQUIRED_MARK,
     VISUALLY_HIDDEN,
     _FIELD_HINT,
+    _COUNTER_LINE,
+    _COUNTER,
     FIELD_INPUT,
     FIELD_MONOSPACE,
     FILE_INPUT,
@@ -827,6 +863,7 @@ STYLES: Final = Styles.of(
     _END_BOX,
     _END_BUTTON,
     _SLIDER_HEAD,
+    _SLIDER_ENDS,
     _SLIDER_LABEL,
     _SLIDER_VALUE,
     _SLIDER,
@@ -943,17 +980,23 @@ def hint_id(control_id: str, *, hint: str | None, error: str | None) -> str | No
 
 
 def described(
-    control_id: str, *, hint: str | None, error: str | None, error_slot: bool = False
+    control_id: str,
+    *,
+    hint: str | None,
+    error: str | None,
+    error_slot: bool = False,
+    counted: bool = False,
 ) -> str | None:
     """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``.
 
     An ``error`` replaces the hint (see ``hint_id``). With ``error_slot`` the error is named
     also while there is none: its element is written empty (see ``error_note``), for a script to
-    fill.
+    fill. ``counted`` names the counter of its characters too.
     """
     ids: Sequence[str | None] = (
         hint_id(control_id, hint=hint, error=error),
         f"{control_id}{ERROR_SUFFIX}" if error or error_slot else None,
+        counter_id(control_id) if counted else None,
     )
     return " ".join(note for note in ids if note) or None
 
@@ -1000,6 +1043,56 @@ def field_notes(
         hint_note(control_id, hint=hint, error=error),
         error_note(control_id, error=error, live=live, error_slot=error_slot),
     )
+
+
+def counter_id(control_id: str, /) -> str:
+    """The id of the counter of the characters of a control."""
+    return f"{control_id}-count"
+
+
+def _counted_notes(
+    notes: Child, control_id: str, *, value: str | None, counter: int | None
+) -> Child:
+    # the hint and the error with the counter of the characters beside them. The status which tells
+    # of the limit is there from the start and empty: a live region added later is not announced
+    # reliably; the counter is no live region, as it changes with every key
+    if counter is None:
+        return notes
+
+    texts: Texts = state_of(Texts)
+    limit: str = number(counter)
+    count: int = text_length(value or "")
+    return htmx.div(
+        notes,
+        htmx.span(
+            texts.field_counter_text.format(count=number(count), limit=limit),
+            id=counter_id(control_id),
+            data={
+                COUNTER_LIMIT: str(counter),
+                COUNTER_TEXT: client_template(
+                    texts.field_counter_text, frozenset({"count", "limit"})
+                ),
+                COUNTER_LEFT: client_template(texts.field_counter_left_text, frozenset({"count"})),
+                COUNTER_OVER: client_template(texts.field_counter_over_text, frozenset({"count"})),
+                COUNTER_MARK: state_of(Formats).group_mark,
+                **({COUNTER_PASSED: ""} if count > counter else {}),
+            },
+            css=_COUNTER,
+        ),
+        htmx.span(role="status", data={COUNTER_STATUS: ""}, css=VISUALLY_HIDDEN),
+        css=_COUNTER_LINE,
+    )
+
+
+def _counting(control_id: str, counter: int | None, /) -> Mapping[str, str] | None:
+    # what the script finds the counter of a control by
+    if counter is None:
+        return None
+
+    if counter < 1:
+        raise MarkupError(f"The counter of a field counts to 1 or more, not to {counter!r}")
+
+    return {COUNTER: counter_id(control_id)}
 
 
 def field_label(label: str, control_id: str, *, required: bool) -> Node:
@@ -1143,6 +1236,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     autocapitalize: Literal["off"] | None = None,
     autocorrect: Literal["off"] | None = None,
     end: Child = None,
+    counter: int | None = None,
 ) -> Node:
     # the one writer of a labelled input, with its values as text: the public fields write theirs
     # and check what their control takes; ``fields_of`` gives the text which was submitted, which
@@ -1170,8 +1264,9 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         readonly=readonly,
         disabled=disabled,
         list=suggestions_id if suggestions else None,
-        aria_describedby=described(control_id, hint=hint, error=error),
+        aria_describedby=described(control_id, hint=hint, error=error, counted=counter is not None),
         aria_invalid=True if error else None,
+        data=_counting(control_id, counter),
         css=FIELD_INPUT,
         spellcheck=spellcheck,
         autocapitalize=autocapitalize,
@@ -1204,7 +1299,12 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         )
         if suggestions
         else None,
-        field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+        _counted_notes(
+            field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+            control_id,
+            value=value,
+            counter=counter,
+        ),
         id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )
@@ -1226,6 +1326,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     error: str | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
+    counter: int | None = None,
     pattern: str | None = None,
     input_mode: InputMode | None = None,
     readonly: bool = False,
@@ -1250,6 +1351,14 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     of a phone. ``suggestions`` are offered by the browser (a ``datalist``) while any text may still
     be typed.
 
+    ``counter`` is the most characters the server takes, shown with the number typed under the input
+    (``62 / 280``) and kept in step by the client script. It counts as ``bind_form`` does for a
+    ``Length``: UTF-16 code units, as the browser, so an emoji is two or more - and with the
+    whitespace around the text, which ``bind_form(strip=True)`` does not count. It only tells: a
+    longer text can be typed and is not cut, and the server refuses it. A screen reader hears the
+    counter with the input, and once each as the limit nears and as it is passed, when the typing
+    pauses.
+
     ``validate_endpoint`` is the endpoint which checks the value live, once it is committed
     (``change``, never while typing, so a screen reader is not interrupted): an address - a path, or
     a handler or ``Endpoint`` resolved through the ``routing()`` middleware. The field then has the
@@ -1266,7 +1375,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     Raises
     ------
     MarkupError
-        When a password is given ``suggestions``.
+        When a password is given ``suggestions``, or ``counter`` is below 1.
     """
     # a list of suggestions is not offered for a password: the browser would show a secret
     if suggestions and type == "password":
@@ -1286,6 +1395,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
         error=error,
         max_length=max_length,
         min_length=min_length,
+        counter=counter,
         pattern=pattern,
         input_mode=input_mode,
         readonly=readonly,
@@ -2092,6 +2202,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     error: str | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
+    counter: int | None = None,
     placeholder: str | None = None,
     readonly: bool = False,
     disabled: bool = False,
@@ -2102,7 +2213,8 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
 
     The ``id`` of the input is ``id``, or ``pv-<name>`` when not given - give an ``id`` when the
     same ``name`` appears twice in a page. ``min_length`` and ``max_length`` limit the text the
-    browser accepts - they write no hint, give the ``hint`` from the same constant. With
+    browser accepts - they write no hint, give the ``hint`` from the same constant. ``counter``
+    counts the characters typed against the most the server takes, as for a ``field``. With
     ``autogrow`` the area grows with its text, between 4.5rem and 24rem, where the browser
     supports ``field-sizing`` (the others keep ``rows``). ``autocomplete`` (``"street-address"``,
     ``"off"``) and ``autofocus`` are written to the text area, as ``field`` writes them to its
@@ -2122,6 +2234,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
         error=error,
         max_length=max_length,
         min_length=min_length,
+        counter=counter,
         placeholder=placeholder,
         readonly=readonly,
         disabled=disabled,
@@ -2145,6 +2258,7 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     error: str | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
+    counter: int | None = None,
     placeholder: str | None = None,
     readonly: bool = False,
     disabled: bool = False,
@@ -2182,8 +2296,15 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             readonly=readonly,
             disabled=disabled,
             spellcheck=False if mono else None,
-            aria_describedby=described(control_id, hint=hint, error=error, error_slot=error_slot),
+            aria_describedby=described(
+                control_id,
+                hint=hint,
+                error=error,
+                error_slot=error_slot,
+                counted=counter is not None,
+            ),
             aria_invalid=True if error else None,
+            data=_counting(control_id, counter),
             css=[
                 FIELD_INPUT,
                 _TEXT_AREA,
@@ -2192,12 +2313,17 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             ],
             **live_validation(validate_endpoint, control_id),
         ),
-        field_notes(
+        _counted_notes(
+            field_notes(
+                control_id,
+                hint=hint,
+                error=error,
+                live=validate_endpoint is not None,
+                error_slot=error_slot,
+            ),
             control_id,
-            hint=hint,
-            error=error,
-            live=validate_endpoint is not None,
-            error_slot=error_slot,
+            value=value,
+            counter=counter,
         ),
         id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
@@ -2735,6 +2861,8 @@ def slider(
     step: int | float | Literal["any"] | None = None,
     value: int | float | None = None,
     id: str | Target | None = None,  # noqa: A002
+    min_label: str | None = None,
+    max_label: str | None = None,
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
@@ -2745,6 +2873,10 @@ def slider(
     from the input); it is no live region, as a slider announces its value itself. ``value`` is
     the middle of the range, rounded to a step, when not given. The ``id`` is as for a ``field``,
     the output has ``<id>-output``.
+
+    ``min_label`` and ``max_label`` say what the ends mean (``Precise``, ``Creative``): they stand
+    under the track, each at its end, and describe the slider. On a right-to-left page the ends are
+    swapped, as the track is.
     """
     if not (isfinite(min) and isfinite(max)) or min > max:
         raise MarkupError("A slider needs a finite min which is not above its max")
@@ -2759,6 +2891,13 @@ def slider(
 
     control_id: str = field_id(id, name)
     output_id: str = f"{control_id}-output"
+    ends_id: str = f"{control_id}-ends"
+    ends: Sequence[str | None] = [
+        None if text is None else accessible_name(text, what="An end label of a slider")
+        for text in (min_label, max_label)
+    ]
+    labelled: bool = any(ends)
+    notes: str | None = described(control_id, hint=hint, error=error)
     return htmx.div(
         htmx.div(
             htmx.label(
@@ -2778,11 +2917,15 @@ def slider(
             step=step,
             value=_plain(value),
             disabled=disabled,
-            aria_describedby=described(control_id, hint=hint, error=error),
+            aria_describedby=" ".join(filter(None, (ends_id if labelled else None, notes))) or None,
             aria_invalid=True if error else None,
             data={SLIDER_OUTPUT: output_id},
             css=_SLIDER,
         ),
+        # the space keeps the two texts apart in the description; a missing one keeps its place
+        htmx.div(htmx.span(ends[0]), " ", htmx.span(ends[1]), id=ends_id, css=_SLIDER_ENDS)
+        if labelled
+        else None,
         field_notes(control_id, hint=hint, error=error),
         css=FIELD,
     )

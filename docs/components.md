@@ -341,15 +341,15 @@ ui.icon("warning", label="Late")
 
 ## Actions
 
-| Component                                                                                                                     | Purpose                                                                                                              |
-| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `button(label, action=None, *, variant="primary", size="medium", block=False, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits (`"submit"`) or resets (`"reset"`) its form, or does nothing itself        |
-| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
-| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                           | A button which copies a text, or the text of an element, to the clipboard                                            |
-| `copy_value(value, *, label=None, copied_label=None, id=None)`                                                                | A value in monospace with an icon button beside it which copies it                                                   |
-| `link_button(label, *, href, variant="secondary", size="medium", block=False, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
-| `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
-| `button_group(*buttons, label)`                                                                                               | Buttons which belong together, in a row, as a named group                                                            |
+| Component                                                                                                                                   | Purpose                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `button(label, action=None, *, variant="primary", size="medium", block=False, id=None, data=None, disabled=False, icon=None)`               | A button which sends an `Action`, submits (`"submit"`) or resets (`"reset"`) its form, or does nothing itself        |
+| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", id=None, data=None, disabled=False)`                              | A square button which shows an icon alone, named by `label`                                                          |
+| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                         | A button which copies a text, or the text of an element, to the clipboard                                            |
+| `copy_value(value, *, label=None, copied_label=None, id=None)`                                                                              | A value in monospace with an icon button beside it which copies it                                                   |
+| `link_button(label, *, href, variant="secondary", size="medium", block=False, id=None, data=None, icon=None)`                               | A link which looks like a button, for leaving the page                                                               |
+| `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download", disabled=False)` | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
+| `button_group(*buttons, label)`                                                                                                             | Buttons which belong together, in a row, as a named group                                                            |
 
 Variants are `primary`, `secondary`, `ghost`, `danger` and `subtle-danger` (a soft red fill with red
 text drawn toward the page text - darker in the light scheme, lighter in the dark one - for a
@@ -386,8 +386,9 @@ Accessibility and behaviour:
     names the file (`download_response`). A refusal behind a link is not shown to the user, so link
     only to what the page has just listed; an export which has to be validated is an `Action` whose
     handler answers `update(..., navigate=Download(...))`, see [Downloads](frontend.md#downloads).
-    The `endpoint` is of this site, or an absolute address of an origin listed in `DownloadSources`,
-    which the page saves through a hidden frame, see
+    `disabled=True`, for while there is nothing to save, writes a disabled button without the
+    address. The `endpoint` is of this site, or an absolute address of an origin listed in
+    `DownloadSources`, which the page saves through a hidden frame, see
     [Files of other origins](frontend.md#files-of-other-origins)
 - `icon=` (on `button` and `link_button`) puts a decorative [icon](#icons) before the label, which
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
@@ -982,7 +983,7 @@ Fields:
 | `field(label, *, name, type="text", ...)`                                                                    | A labelled input of text; see below for its type and options                                                                                                                                                                                |
 | `password_field(label, *, name, autocomplete=None, autofocus=False, placeholder=None, min_length=None, ...)` | A password input with a button which reveals what was typed                                                                                                                                                                                 |
 | `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                               | A number input, with `int` or `float` values                                                                                                                                                                                                |
-| `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                         | Multi-line text                                                                                                                                                                                                                             |
+| `text_area(label, *, name, rows=4, mono=False, autogrow=False, counter=None, ...)`                           | Multi-line text                                                                                                                                                                                                                             |
 | `select(label, *, name, options, value=None, placeholder=None, ...)`                                         | One of the `options`                                                                                                                                                                                                                        |
 | `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`                 | Sends `value` only while checked                                                                                                                                                                                                            |
 | `switch(label, *, name, checked=False, value="true", required=False, disabled=False, action=None, ...)`      | A checkbox with `role="switch"`, for a setting which applies at once; with an `action`, a `GET` or `DELETE` sends the switch alone (only while it is on), a `POST`, `PUT` or `PATCH` the form around it, or the switch alone outside of one |
@@ -993,7 +994,7 @@ Fields:
 | `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`                   | Any number of many options, shown as chips                                                                                                                                                                                                  |
 | `value_list(label, *, name, values=(), type="text", ..., add_label=None, remove_label=None, item_text=None)` | A list of values, one input for each, which the user adds to and removes from                                                                                                                                                               |
 | `suggested(*options, empty=None)`                                                                            | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
-| `slider(label, *, name, min, max, step=None, value=None, ...)`                                               | A range input with its value shown beside the label                                                                                                                                                                                         |
+| `slider(label, *, name, min, max, step=None, value=None, min_label=None, max_label=None, ...)`               | A range input with its value shown beside the label                                                                                                                                                                                         |
 | `date_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`                | A date input, with `date` values                                                                                                                                                                                                            |
 | `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A time of day input, with `time` values                                                                                                                                                                                                     |
 | `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                             | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
@@ -1017,6 +1018,19 @@ its control has. Limits are what the browser accepts: they write no hint, so giv
 the same constant (the controls of a form built from a `State` are different: they write a default
 hint from the limits it declares, see the markers of `bind_form` below). `layout` of a group is
 `stack` or `inline`.
+
+`counter` of a `field` and a `text_area` is the most characters the server takes, and shows them
+under the control with those typed (`62 / 280`, `field_counter_text` of `Texts`), in step with the
+typing. It counts as `bind_form` does for a `Length`: UTF-16 code units, as browsers do, so an emoji
+is two or more, and a line break as one. The whitespace around the text counts too, which
+`bind_form(strip=True)` leaves out. A counter only tells: nothing is cut while typing or pasting, a
+count over the limit takes the colour of an error, and the server refuses the text. A screen reader
+reads the counter with the control, and is told once, when the typing pauses, that the limit is near
+(the last tenth of it, at most 20 characters: `field_counter_left_text`) and that it is passed
+(`field_counter_over_text`). Without the client script there is no counter.
+
+`min_label` and `max_label` of a `slider` say what its ends mean ("Precise", "Creative"). They stand
+under the track, swapped with it on a right-to-left page, and describe the slider.
 
 `password_field` takes `id`, `autocomplete` (`"current-password"`, `"new-password"`), `autofocus`,
 `placeholder`, `min_length`, `required`, `disabled`, `hint`, `error`, `reveal_label` and
@@ -1408,17 +1422,20 @@ async def signup(request):
     `time` with a time zone; a `Control` with `lines` below 1 or not whole, a blank `autocomplete`
     or an unknown `picker`). What spans fields is a `ValueError`: a `Length` or `Bounds` with
     neither end, a `min` above the `max`, `Bounds` of different kinds
-- `Control(lines=None, autocomplete=None, picker=None)` is the third marker, for how the control of
-    `ui.fields_of` is written where that is no word: `lines` makes a single `str` which is not
-    `Sensitive` a text area of that many rows, `autocomplete` goes to an input (a text, a password,
-    a `UUID`, a number, a date, a time or a datetime), a text area and a select, and
+- `Control(lines=None, autocomplete=None, picker=None, counter=False)` is the third marker, for how
+    the control of `ui.fields_of` is written where that is no word: `lines` makes a single `str`
+    which is not `Sensitive` a text area of that many rows, `autocomplete` goes to an input (a text,
+    a password, a `UUID`, a number, a date, a time or a datetime), a text area and a select, and
     `picker="calendar"` gives the input of a single `date` the
-    [calendar of `ui.date_field`](#the-calendar-of-a-date-field). `Control()` with nothing set
-    changes nothing. A `Control` on a field which cannot take it - `lines` on anything but a text
-    area (a select made by `options` too), `autocomplete` on a checkbox or a group of checkboxes,
-    `picker` on anything but the input of a single `date` - is a `TypeError` of `ui.fields_of` and
-    `ui.model_form`, which choose the control; `bind_form` and `form_values` do not read a `Control`
-    at all. Which control takes the focus is not a marker: it is the `autofocus` of the call
+    [calendar of `ui.date_field`](#the-calendar-of-a-date-field), and `counter=True` counts the
+    characters of a text against the `max` of its `Length` (the [counter](#forms-and-validation) of
+    `ui.field` and `ui.text_area`). `Control()` with nothing set changes nothing. A `Control` on a
+    field which cannot take it - `lines` on anything but a text area (a select made by `options`
+    too), `autocomplete` on a checkbox or a group of checkboxes, `picker` on anything but the input
+    of a single `date`, `counter` on anything but a text input or a text area with such a `max` - is
+    a `TypeError` of `ui.fields_of` and `ui.model_form`, which choose the control; `bind_form` and
+    `form_values` do not read a `Control` at all. Which control takes the focus is not a marker: it
+    is the `autofocus` of the call
 - `FieldError(message, field=None)` may also be raised by the `__init__` of the `State`, for a check
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
@@ -1817,6 +1834,9 @@ async def people(request: Request) -> Response:
     chip; with `custom=True` `Enter` adds the text typed when it is none of the options (the same
     text as an option, in any case, chooses that option), and a chosen option is not offered again.
     The focus never leaves the input: the option reached is named by `aria-activedescendant`.
+- **What was typed is bold** in the options which hold it, in any case, also in those a
+    `suggestions` endpoint answers. The option keeps its whole text as its name, so a screen reader
+    does not read it in pieces.
 - **Accessibility.** The input has `role="combobox"`, `aria-expanded`, `aria-controls` and
     `aria-autocomplete="list"`, the list is a `listbox` named by the label; the chips are a list,
     each with a remove button named by `remove_label`; additions, removals and an empty list are
@@ -2090,17 +2110,22 @@ ui.form(
     the dialog of the files; it has the focus ring of the zone and the invitation describes it
     (`aria-describedby`), and the remove buttons are named by `remove_label`, the cancel buttons by
     `cancel_label`
-- Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation in the zone, `remove_label`
-    (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
-    file, and a text without it is followed by the name; `cancel_label` (`drop_zone_cancel_label`,
-    `Cancel upload {name}`) names the button which cancels the upload, likewise. The word of a file
-    being sent is `drop_zone_uploading`, once all was sent `drop_zone_processing`, and its bar is
-    named by `drop_zone_progress_label` (`Upload of {name}`), likewise. The messages of a refused
-    file are `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
-    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. A file added
-    during an upload is told by `drop_zone_busy`, an upload without an answer by
-    `drop_zone_not_sent`, one whose answer broke off by `drop_zone_not_received`. `None` is the
-    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+- Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation in the zone. `{browse}` in it is
+    `drop_zone_browse_text`, drawn as a link, though the whole zone opens the dialog of the files; a
+    text without it is written as it is. While files are held over the zone `drop_text`
+    (`drop_zone_drop_text`, "Drop to upload") takes the place of the invitation. A zone with an
+    invitation of your own keeps it until that text is worded too, so that no zone is in two
+    languages. `remove_label` (`drop_zone_remove_label`) names the button which removes a file -
+    `{name}` is the name of the file, and a text without it is followed by the name; `cancel_label`
+    (`drop_zone_cancel_label`, `Cancel upload {name}`) names the button which cancels the upload,
+    likewise. The word of a file being sent is `drop_zone_uploading`, once all was sent
+    `drop_zone_processing`, and its bar is named by `drop_zone_progress_label` (`Upload of {name}`),
+    likewise. The messages of a refused file are `drop_zone_wrong_type` (`{name}`),
+    `drop_zone_too_large` (`{name}`, `{limit}`) and `drop_zone_too_many` (`{limit}`); `{limit}` is
+    the size, or the number of files. A file added during an upload is told by `drop_zone_busy`, an
+    upload without an answer by `drop_zone_not_sent`, one whose answer broke off by
+    `drop_zone_not_received`. `None` is the field of `Texts`, a given text wins. The wrapper has the
+    hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and

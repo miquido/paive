@@ -43,6 +43,7 @@ from paive.components._fields import (
     calendar_of,
     checkbox,
     checkbox_group,
+    counter_id,
     field_id,
     labelled_input,
     password_field,
@@ -242,13 +243,20 @@ def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
 
 
 def _single_line(
-    kind: type[State], shape: FieldShape, control: str, /, *, dated: bool = False
+    kind: type[State],
+    shape: FieldShape,
+    control: str,
+    /,
+    *,
+    dated: bool = False,
+    counted: bool = False,
 ) -> str | None:
     # the ``autocomplete`` the ``Control`` of a field gives a ``control`` which has no rows - an
     # input, a password, a select. Whether a ``Control`` fits is decided only here and in
     # ``_unmarked`` (which also refuses the ``autofocus`` of the call), where the control is chosen:
     # the words of the field choose it too. Every control but those of ``_unmarked`` takes the
-    # focus. ``dated`` is the input of a date, the one control which takes a ``picker``
+    # focus. ``dated`` is the input of a date, the one control which takes a ``picker``, and
+    # ``counted`` the input of a text, which with a text area takes a ``counter``
     if shape.control is None:
         return None
 
@@ -258,12 +266,26 @@ def _single_line(
     if not dated:
         _unpicked(kind, shape, control)
 
+    if not counted and shape.control.counter:
+        raise _refused(kind, shape, f"has a Control with counter, which {control} does not take")
+
     return shape.control.autocomplete
 
 
 def _unpicked(kind: type[State], shape: FieldShape, control: str, /) -> None:
     if shape.control is not None and shape.control.picker is not None:
         raise _refused(kind, shape, f"has a Control with picker, which {control} does not take")
+
+
+def _counter(kind: type[State], shape: FieldShape, /) -> int | None:
+    # what the counter of the characters counts to: the ``max`` ``bind_form`` holds the text to
+    if shape.control is None or not shape.control.counter:
+        return None
+
+    if shape.length is None or shape.length.max is None:
+        raise _refused(kind, shape, "has a Control with counter, and no Length with a max")
+
+    return shape.length.max
 
 
 def _unmarked(kind: type[State], shape: FieldShape, control: str, /, *, focus: bool) -> None:
@@ -436,10 +458,18 @@ def _input(
             hint=words.hint,
             error=error,
             min_length=min_length,
+            counter=_counter(kind, shape),
             placeholder=words.placeholder,
         )
 
-    autocomplete: str | None = _single_line(kind, shape, "an input", dated=shape.kind == "date")
+    text_input: bool = shape.kind == "text"
+    autocomplete: str | None = _single_line(
+        kind,
+        shape,
+        "an input",
+        dated=shape.kind == "date",
+        counted=text_input,
+    )
     if shape.kind in _INPUT_TYPES:
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a date or a time, which has no placeholder")
@@ -483,6 +513,7 @@ def _input(
         min=None if low is None else shown_text(shape, low),
         max=None if high is None else shown_text(shape, high),
         min_length=min_length,
+        counter=_counter(kind, shape) if text_input else None,
         hint=words.hint,
         error=error,
     )
@@ -571,6 +602,9 @@ def _derived_ids(
     if shape.many and not shape.sensitive and (shape.kind == "choice" or words.options is not None):
         count: int = len(resolved_options(_choices(kind, shape, words)))
         ids = [*ids, *(f"{cid}-{index}" for index in range(count))]
+
+    if shape.control is not None and shape.control.counter:
+        ids = [*ids, counter_id(cid)]
 
     if _has_calendar(shape):
         ids = [*ids, *calendar_ids(cid)]
