@@ -1503,6 +1503,19 @@ async def test_a_role_which_is_refused_is_the_editor_again_with_the_error(
     assert list(roles.ROLES) == ["admin", "editor", "reviewer", "viewer", "auditor"]
 
 
+@pytest.mark.parametrize(
+    "target", ["", "/new", "/bindings", "/effective", "/roles/editor", "/roles/nothing"]
+)
+@pytest.mark.asyncio
+async def test_every_page_of_the_authorization_marks_its_item_of_the_navigation(
+    showcase: Starlette, target: str
+) -> None:
+    _, _, answer = await request(showcase, "GET", f"/authorization{target}")
+    item = re.search(r'<a href="/authorization"[^>]*>', answer)
+    assert item is not None
+    assert 'aria-current="page"' in item[0]
+
+
 @pytest.mark.asyncio
 async def test_a_role_may_keep_its_own_name(showcase: Starlette) -> None:
     status, _, _ = await request(
