@@ -18,6 +18,9 @@ BUSY: Final = "busy"
 # whose text area sends on Enter
 CHAT_LOG: Final = "chat-log"
 CHAT_COMPOSER: Final = "chat-composer"
+# marks an outgoing message: the client script tells the reader's own message from a reply by it,
+# when the stream which placed it broke off
+CHAT_OWN: Final = "chat-own"
 # marks a chat item which is still being produced (aria-busy says it to assistive technology)
 CHAT_PENDING: Final = "chat-pending"
 # the parts of a pending item which the client script ends when the stream which placed it ends
@@ -49,7 +52,8 @@ CHAT_FILLED: Final = "chat-filled"
 # the attribute of the form of a composer whose value is what its error says of a send which got
 # no answer at all (the connection failed)
 CHAT_NOT_SENT: Final = "chat-not-sent"
-# likewise, of a send whose answer began and broke off, so the server may have taken the message
+# likewise, of a send whose answer began and broke off, so the server may have taken the message -
+# of a stream, before anything but the reader's own message was placed
 CHAT_NOT_RECEIVED: Final = "chat-not-received"
 # the first item of a log, which loads the earlier messages once it is scrolled into view: the log
 # is marked busy meanwhile, and the reader keeps their place in it

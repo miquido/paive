@@ -28,6 +28,7 @@ from paive._hooks import (
     CHAT_NEW,
     CHAT_NOT_RECEIVED,
     CHAT_NOT_SENT,
+    CHAT_OWN,
     CHAT_PENDING,
     CHAT_PENDING_LINE,
     CHAT_RETRY,
@@ -1147,7 +1148,10 @@ def chat_message(
         ),
         id=message_id,
         aria_busy=True if pending else None,
-        data={CHAT_PENDING: ""} if pending else None,
+        data={
+            **({CHAT_OWN: ""} if side == "outgoing" else {}),
+            **({CHAT_PENDING: ""} if pending else {}),
+        },
         css=[_MESSAGE, *picked(_SIDES, side, "chat message side")],
     )
     if retry is not None and message_id is None:
@@ -1587,12 +1591,13 @@ def chat_composer(
     the mark. One whose answer began and broke off, which the server may have taken, says
     ``Texts.chat_composer_not_received_text`` ("The answer was not received. Check whether the
     message was sent."). A failed send (any answer but a ``2xx``, one which broke off, or none)
-    puts the sent text back, only into an area which is still empty - what was typed meanwhile is
-    left alone - with the caret at its end. An out-of-band element of a refusal is processed as in
-    any answer, so a ``toast`` can come with it, as ``htmx.fragment("Write a message first.",
-    ui.toast(...))`` - the toast is taken out of the body, the error is what is left. So is the
-    answer of ``server_error`` to a failure of the server: it is a toast alone, which is shown, and
-    the error is left empty.
+    gives the message back whole, its text with the caret at its end and its files, only into a
+    composer which is still empty: once anything was typed or attached meanwhile, that is left
+    alone and neither the old text nor the old files come back. An out-of-band element of a refusal
+    is processed as in any answer, so a ``toast`` can come with it, as
+    ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out of the
+    body, the error is what is left. So is the answer of ``server_error`` to a failure of the
+    server: it is a toast alone, which is shown, and the error is left empty.
 
     An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
     request of the form. While it streams, the client script shows a Stop button
@@ -1601,7 +1606,11 @@ def chat_composer(
     sees the connection close) and the items of the stream still pending show they were stopped
     (see ``ChatPending``). At the end of the stream Send is back, and the focus goes back to the
     area from Stop. A stream which placed no item - it failed or was stopped first, or had nothing
-    to say - puts the sent text back, as a refusal does, since nothing of the message was shown.
+    to say - gives the message back, as a refusal does, since nothing of it was shown. A stream
+    which broke off before any message arrived, or after only the reader's own (``outgoing``) one,
+    says ``Texts.chat_composer_not_received_text``; in the second case the composer stays empty, as
+    the message is in the log. ``event_stream_response`` ends a stream with ``STREAM_END``: one
+    which ends without it, and was not stopped, cancelled or replaced, is taken for a broken one.
     An answer which does not stream never shows Stop.
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
@@ -1629,12 +1638,11 @@ def chat_composer(
     (``Texts.drop_zone_uploading``) over a bar which shows how much of the message was sent, then,
     until the answer comes, that it is processed (``Texts.drop_zone_processing``), and their button
     cancels the whole message (``Texts.drop_zone_cancel_label``): the request is aborted and the
-    text is put back, the files are still held. Meanwhile the composer takes no other file. Once
-    the answer comes the files leave the composer - unless it is a refusal, which leaves them held -
-    and a send which placed nothing puts them back, as the text, only into a composer which holds
-    none meanwhile. Enter sends a message with files and a blank text. The server decides what it
-    accepts: the names and types of the files are those the browser sent, never to be trusted, and
-    their sizes are known only once they are read.
+    message is given back. Meanwhile the composer takes no other file. Once the answer comes the
+    files leave the composer. After a send which failed or placed nothing they are held again with
+    the text put back, never without it. Enter sends a message with files and a blank text. The
+    server decides what it accepts: the names and types of the files are those the browser sent,
+    never to be trusted, and their sizes are known only once they are read.
     """
     texts: Texts = state_of(Texts)
     send_label = accessible_name(

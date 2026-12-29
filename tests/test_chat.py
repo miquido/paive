@@ -22,6 +22,7 @@ from paive._hooks import (
     CHAT_NEW,
     CHAT_NOT_RECEIVED,
     CHAT_NOT_SENT,
+    CHAT_OWN,
     CHAT_PENDING_LINE,
     CHAT_RETRY,
     CHAT_STOP,
@@ -145,6 +146,9 @@ def test_the_two_sides_differ_in_style_and_both_are_valid() -> None:
     outgoing = render(chat_message("a", author="x", side="outgoing"))
     assert incoming == render(chat_message("a", author="x", side="incoming"))
     assert incoming != outgoing
+    # the client script tells the reader's own message from a reply by it
+    assert f'data-{CHAT_OWN}=""' in outgoing
+    assert CHAT_OWN not in incoming
     sheet = STYLES.stylesheet()
     assert "align-self:flex-start" in sheet
     assert "align-self:flex-end" in sheet

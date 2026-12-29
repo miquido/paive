@@ -708,7 +708,7 @@ class Texts(State):
         ``ui.chat_composer``: its error after a send which got no answer at all; not empty.
     chat_composer_not_received_text : str
         ``ui.chat_composer``: its error after a send whose answer began and broke off, so the server
-        may have taken the message; not empty.
+        may have taken the message - of a stream, before a reply was begun; not empty.
     chat_composer_wrong_type, chat_composer_too_large, chat_composer_too_many : str
         ``ui.chat_composer`` with ``ChatAttachments``: the word on the chip of a file which is
         refused - of a type it does not take, too large, one too many; not empty. The reason in

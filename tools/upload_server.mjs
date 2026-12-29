@@ -45,6 +45,8 @@ const uploadOf = (request, response) => {
     },
     // the connection is dropped, as a network which failed
     cut: () => request.socket.destroy(),
+    // the end of an answer which is an event stream, as the server ends it
+    end: () => response.end(),
     // settled once the browser gave the request up. A closed connection is noticed only when what
     // was sent before is read
     gone: () => {

@@ -74,7 +74,10 @@
 - A message of a `ui.chat_composer` whose answer began and broke off, or whose time ran out while it
     was read, is given back with its files, and the composer says so, as the server may have taken
     it. It was gone without a word. New text: `Texts.chat_composer_not_received_text` (`The answer was
-    not received. Check whether the message was sent.`).
+    not received. Check whether the message was sent.`). An answer which is an event stream says the
+    same when it broke off before anything but the reader's own message was shown; the composer then
+    stays empty if that message is in the log. A stream of your own, not written by
+    `event_stream_response`, ends with the event `STREAM_END`, or it is taken for a broken one.
 - `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
     says of an attempt to add a file while its files are sent.
 
@@ -94,6 +97,9 @@
     application replaced does not see it. One whose `ctx.fetch` a listener set, or with an
     `hx_config` option only `fetch` has, or to another origin, is sent as before. A proxy which
     buffers the body of a request makes the measure run ahead of the server.
+- A failed message of a `ui.chat_composer` comes back whole or not at all: once anything was typed
+    or attached meanwhile, neither its text nor its files are put back. Its files used to be held
+    beside the new text, and were sent with it.
 - A `ui.drop_zone` takes no other file while a request with its files is in flight: its input is
     `aria-disabled` and the zone has the look of a disabled one. A file added meanwhile used to be
     shown as sent, though the request did not carry it.

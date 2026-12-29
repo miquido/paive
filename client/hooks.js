@@ -4,6 +4,7 @@
 export const BUSY = "busy";
 export const CHAT_LOG = "chat-log";
 export const CHAT_COMPOSER = "chat-composer";
+export const CHAT_OWN = "chat-own";
 export const CHAT_PENDING = "chat-pending";
 export const CHAT_PENDING_LINE = "chat-pending-line";
 export const CHAT_END = "chat-end";
@@ -245,5 +246,6 @@ export const LEAVING = "pv-leaving-";
 export const READY = "pv:ready";
 export const RELEASE = "pv:release";
 export const SHOW = "pv:show";
+export const STREAM_END = "pv:end";
 export const DOWNLOAD = "pv:download";
 export const DIALOG_CLOSE = "pv:dialog-close";
