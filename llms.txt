@@ -324,7 +324,7 @@ Forms and fields:
     (the same for each file; "Processing" and a stripe once all of it was) and a cancel button which aborts that
     request; meanwhile the zone takes no other file (the input is `aria-disabled`, still sent; an attempt is told
     in the error, `drop_zone_busy`), a request which gets no answer (network, timeout; not a cancel) is told there
-    (`drop_zone_not_sent`), and the htmx `timeout` (60 s) starts again whenever more was sent, so it ends a stalled
+    (`drop_zone_not_sent`), as is one whose answer broke off (`drop_zone_not_received`), and the htmx `timeout` (60 s) starts again whenever more was sent, so it ends a stalled
     upload, not a long one (a request left to `fetch` keeps the one limit)
     (it is sent by an `XMLHttpRequest`, which a replaced `window.fetch` does not see; a proxy which
     buffers the request makes the measure run ahead of the server); without script it is the
@@ -338,7 +338,8 @@ Forms and fields:
     to the `Texts` fields `drop_zone_prompt`, `drop_zone_remove_label` and `drop_zone_cancel_label`,
     the word of a file being sent is `drop_zone_uploading`, then `drop_zone_processing`, the name of
     its bar `drop_zone_progress_label` (`{name}`), the messages are
-    `drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`, `drop_zone_busy` and `drop_zone_not_sent`; the hook is
+    `drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent` and
+    `drop_zone_not_received`; the hook is
     `DROP_ZONE`; `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
     `id` when a `name` appears twice in a page. The label is connected by `for`, `hint` and `error`
@@ -901,7 +902,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `page_side_label` (`SideCollapse(label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_processing`, `drop_zone_progress_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent`, `drop_zone_not_received`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`), `calendar` a

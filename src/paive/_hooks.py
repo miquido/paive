@@ -211,10 +211,11 @@ DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
 DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
 DROP_ZONE_ADDED: Final = f"{DROP_ZONE}-added"
 # what a ``drop_zone`` says of its upload in the error of its input: files cannot be added
-# meanwhile, and it ended without an answer. A zone without them (the composer of a chat, which
-# disables its input and has a report of its own) says neither
+# meanwhile, it ended without an answer, or its answer broke off. A zone without them (the composer
+# of a chat, which disables its input and has a report of its own) says none of them
 DROP_ZONE_BUSY: Final = f"{DROP_ZONE}-busy"
 DROP_ZONE_NOT_SENT: Final = f"{DROP_ZONE}-not-sent"
+DROP_ZONE_NOT_RECEIVED: Final = f"{DROP_ZONE}-not-received"
 # the short word a refused file shows in place of its reason, by the cause, where the zone gives
 # one (the chips of a chat composer): the reason is said in full in the error of the input
 DROP_ZONE_WRONG_TYPE_WORD: Final = f"{DROP_ZONE}-wrong-type-word"

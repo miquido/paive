@@ -372,6 +372,7 @@ POLISH = Language(
         drop_zone_progress_label="Wysyłanie pliku {name}",
         drop_zone_busy="Pliki można dodać po zakończeniu wysyłania.",
         drop_zone_not_sent="Pliki nie zostały wysłane. Spróbuj ponownie.",
+        drop_zone_not_received="Nie otrzymano odpowiedzi. Sprawdź, czy pliki zostały zapisane.",
         breadcrumbs_more_label="Pokaż ukryte poziomy",
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",

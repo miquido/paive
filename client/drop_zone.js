@@ -14,12 +14,12 @@
 // until the request ends. Meanwhile a zone with the text of it (DROP_ZONE_BUSY, not the composer,
 // which disables its input) takes no file: its input is aria-disabled, not disabled, as another
 // request of the form still has to carry the files, and an attempt is told in the error element. A
-// request which ends without an answer is told there too (DROP_ZONE_NOT_SENT). Files the
-// browser puts back in an input (a page restored from the back-forward cache, a form restored on
-// reload) are listed and checked like a choice when a zone appears and on "pageshow". Without this
-// script the zone is a plain file input. A chat composer with attachments is such a zone too, whose
-// files chat.js takes out, puts back and adds to through the functions exported here, so the
-// files held have this module as their one owner. A zone with a text of files added (the composer)
+// request which ends without an answer is told there too (DROP_ZONE_NOT_SENT), and one whose answer
+// broke off (DROP_ZONE_NOT_RECEIVED). Files the browser puts back in an input (a page restored from
+// the back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
+// appears and on "pageshow". Without this script the zone is a plain file input. A chat composer
+// with attachments is such a zone too, whose files chat.js takes out, puts back and adds to through
+// the functions exported here, so the files held have this module as their one owner. A zone with a text of files added (the composer)
 // says it in its status of the files a drop, a paste or a putting back adds, by their names: only
 // those, not the whole list again.
 import { announce, part as domPart, filled, onContent } from "./dom.js";
@@ -44,6 +44,7 @@ import {
   DROP_ZONE_MEGABYTE,
   DROP_ZONE_MEGABYTES_TEXT,
   DROP_ZONE_NAME,
+  DROP_ZONE_NOT_RECEIVED,
   DROP_ZONE_NOT_SENT,
   DROP_ZONE_NOTICE,
   DROP_ZONE_PART,
@@ -76,6 +77,8 @@ const THOUSANDS = /\B(?=(?:\d{3})+$)/gu;
 const LAST_CHARACTER = -1;
 const FIRST = 0;
 const NOT_FOUND = -1;
+// the reason htmx aborts a request by whose time ran out
+const TIMED_OUT = "timeout";
 
 // the files each input holds, as the script left them: choosing again in the dialog replaces
 // "files" of the input, so what was held before is kept here
@@ -688,12 +691,19 @@ const uploaded = (ctx, told) => {
   }
 };
 
-// a request which got no answer at all: the connection failed, its time ran out or the browser
-// stopped it. One which was cancelled or replaced is not reported
+// a request which got no answer at all, or one whose body broke off, so nothing of it was placed: the
+// connection failed, its time ran out or the browser stopped it. One which was cancelled or replaced
+// is not told, which its signal says: Chromium gives the body of an XMLHttpRequest (transport.js) which
+// was aborted the error of a failed network. An answer which was read whole (its text is known) failed
+// in something else, and a stream ended the upload as it opened
 const onError = (event) => {
   const { ctx } = event.detail;
-  if (ctx && !ctx.response) {
-    uploaded(ctx, DROP_ZONE_NOT_SENT);
+  if (!ctx) {
+    return;
+  }
+  const { aborted, reason } = ctx.request.signal;
+  if (ctx.text === undefined && !(aborted && reason !== TIMED_OUT)) {
+    uploaded(ctx, ctx.response ? DROP_ZONE_NOT_RECEIVED : DROP_ZONE_NOT_SENT);
   }
 };
 
