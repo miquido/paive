@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
-from paive._hooks import DIALOG_LOAD, POPOVER, TOOLTIP
+from paive._hooks import DIALOG_LOAD, POPOVER, TOAST_REGION, TOOLTIP
 from paive._routing import Address
 from paive.components import _icons
 from paive.components._base import (
@@ -105,6 +105,15 @@ _SHEET_OPEN: Final[Mapping[str, Mapping[str, str | int]]] = {
     **_SCRIM,
     "[open]": {"display": "flex", "flex-direction": "column"},
 }
+# While a sheet is open the client script holds the toasts in it. At the bottom they would cover the
+# buttons which end its form, so they are at the top, the next ones under the first, so none moves
+# as another comes: below the header (of one line) of a side panel, whose close button stays free,
+# and at the edge of the page over a sheet from the bottom, which leaves room there
+_SHEET_TOASTS: Final = f" > [data-{TOAST_REGION}]"
+_PANEL_OPEN: Final[Mapping[str, Mapping[str, str | int]]] = {
+    **_SHEET_OPEN,
+    _SHEET_TOASTS: {"inset-block": "3.5rem auto"},
+}
 _SHEETS: Final[Mapping[SheetSide, Style]] = {
     "end": htmx.style(
         _SHEET,
@@ -116,7 +125,7 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         margin_inline="auto 0",
         border_start_start_radius="var(--pv-radius-lg)",
         border_end_start_radius="var(--pv-radius-lg)",
-        when=_SHEET_OPEN,
+        when=_PANEL_OPEN,
         media=_FORCED_EDGE,
     ),
     "start": htmx.style(
@@ -129,7 +138,7 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         margin_inline="0 auto",
         border_start_end_radius="var(--pv-radius-lg)",
         border_end_end_radius="var(--pv-radius-lg)",
-        when=_SHEET_OPEN,
+        when=_PANEL_OPEN,
         media=_FORCED_EDGE,
     ),
     "bottom": htmx.style(
@@ -141,7 +150,7 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         margin_block="auto 0",
         border_start_start_radius="var(--pv-radius-lg)",
         border_start_end_radius="var(--pv-radius-lg)",
-        when=_SHEET_OPEN,
+        when={**_SHEET_OPEN, _SHEET_TOASTS: {"inset-block": "0.5rem auto"}},
         media=_FORCED_EDGE,
     ),
 }

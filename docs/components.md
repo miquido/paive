@@ -639,9 +639,10 @@ toast appeared, else to the page's `main`.
 
 While a modal dialog is open (`dialog`, `sheet`, `confirm_dialog`) the client script holds the
 region in the topmost one, as the browser makes the rest of the page inert: the toasts are above the
-backdrop and can be used, and they go on after the dialog closed. The region is then the last child
-of the `dialog`, or of the `body` afterwards, so find it by its `id`, not by where it stands. An
-alert which was announced loses its `role` as it moves, so that it is not announced twice.
+backdrop and can be used, and they go on after the dialog closed. In a `sheet` they are at the top,
+off its close button and the buttons at its end. The region is then the last child of the `dialog`,
+or of the `body` afterwards, so find it by its `id`, not by where it stands. An alert which was
+announced loses its `role` as it moves, so that it is not announced twice.
 
 Endpoint contract: a toast may be sent next to the fragment it belongs to. `update` passes a toast
 on with the other changes, or alone: `update(ui.toast(...))` leaves the element which sent the
