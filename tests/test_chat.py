@@ -20,7 +20,9 @@ from paive._hooks import (
     CHAT_FILLED,
     CHAT_INTERRUPTED,
     CHAT_NEW,
+    CHAT_NOT_RECEIVED,
     CHAT_NOT_SENT,
+    CHAT_OWN,
     CHAT_PENDING_LINE,
     CHAT_RETRY,
     CHAT_STOP,
@@ -144,6 +146,9 @@ def test_the_two_sides_differ_in_style_and_both_are_valid() -> None:
     outgoing = render(chat_message("a", author="x", side="outgoing"))
     assert incoming == render(chat_message("a", author="x", side="incoming"))
     assert incoming != outgoing
+    # the client script tells the reader's own message from a reply by it
+    assert f'data-{CHAT_OWN}=""' in outgoing
+    assert CHAT_OWN not in incoming
     sheet = STYLES.stylesheet()
     assert "align-self:flex-start" in sheet
     assert "align-self:flex-end" in sheet
@@ -241,12 +246,19 @@ async def test_the_composer_tells_the_keys_in_place_of_its_hint_while_it_holds_a
 
 
 @pytest.mark.asyncio
-async def test_the_composer_carries_what_it_says_of_a_send_which_got_no_answer() -> None:
+async def test_the_composer_carries_what_it_says_of_a_send_which_got_no_answer_or_lost_it() -> None:
     html = render(chat_composer(endpoint="/s", target="#log"))
     assert f'data-{CHAT_NOT_SENT}="Not sent. Check the connection and try again."' in html
-    async with ctx.scope("test", Texts(chat_composer_not_sent_text='Nie wysłano "<b>"')):
+    lost = "The answer was not received. Check whether the message was sent."
+    assert f'data-{CHAT_NOT_RECEIVED}="{lost}"' in html
+    texts = Texts(
+        chat_composer_not_sent_text='Nie wysłano "<b>"',
+        chat_composer_not_received_text='Bez odpowiedzi "<b>"',
+    )
+    async with ctx.scope("test", texts):
         html = render(chat_composer(endpoint="/s", target="#log"))
     assert f'data-{CHAT_NOT_SENT}="Nie wysłano &quot;&lt;b&gt;&quot;"' in html
+    assert f'data-{CHAT_NOT_RECEIVED}="Bez odpowiedzi &quot;&lt;b&gt;&quot;"' in html
 
 
 def test_the_composer_buttons_grow_with_their_label() -> None:

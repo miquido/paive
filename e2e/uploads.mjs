@@ -12,6 +12,8 @@ import { test as base, contrast } from "./fixtures.mjs";
 // before the server reads it (Linux lets a connection hold up to 32 MB), so its upload stands still
 // wherever the server stops reading, in the first third of it
 const LARGE = 64_000_000; // bytes
+// as htmx logs it: the reason of the abort, or the error WebKit gives a fetch aborted for any
+const TIMED_OUT = /^htmx: htmx:error: (?:timeout\b|Fetch is aborted)/u;
 const NOTHING = 0.1; // the share of a large file read to have its upload begin
 
 const ZONE = `[data-${DROP_ZONE}]`;
@@ -196,6 +198,7 @@ export {
   names,
   STAGE,
   sendMessage,
+  TIMED_OUT,
   test,
   traceOf,
   upload,

@@ -419,6 +419,9 @@ POLISH = Language(
         chat_message_retry_label="Ponów",
         chat_composer_keys_text="Enter wysyła, Shift+Enter dodaje wiersz",
         chat_composer_not_sent_text="Nie wysłano. Sprawdź połączenie i spróbuj ponownie.",
+        chat_composer_not_received_text=(
+            "Nie otrzymano odpowiedzi. Sprawdź, czy wiadomość została wysłana."
+        ),
         chat_composer_wrong_type="Nieobsługiwany",
         chat_composer_too_large="Za duży",
         chat_composer_too_many="Za dużo",

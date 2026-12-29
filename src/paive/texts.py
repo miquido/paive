@@ -706,6 +706,9 @@ class Texts(State):
         files - what Enter and Shift+Enter do; not empty.
     chat_composer_not_sent_text : str
         ``ui.chat_composer``: its error after a send which got no answer at all; not empty.
+    chat_composer_not_received_text : str
+        ``ui.chat_composer``: its error after a send whose answer began and broke off, so the server
+        may have taken the message - of a stream, before a reply was begun; not empty.
     chat_composer_wrong_type, chat_composer_too_large, chat_composer_too_many : str
         ``ui.chat_composer`` with ``ChatAttachments``: the word on the chip of a file which is
         refused - of a type it does not take, too large, one too many; not empty. The reason in
@@ -950,6 +953,9 @@ class Texts(State):
     )
     chat_composer_not_sent_text: Annotated[str, Verifier(_filled)] = (
         "Not sent. Check the connection and try again."
+    )
+    chat_composer_not_received_text: Annotated[str, Verifier(_filled)] = (
+        "The answer was not received. Check whether the message was sent."
     )
     chat_composer_wrong_type: Annotated[str, Verifier(_filled)] = "Not supported"
     chat_composer_too_large: Annotated[str, Verifier(_filled)] = "Too large"

@@ -67,7 +67,7 @@ import {
   ERROR_SUFFIX,
   HINT_SUFFIX,
 } from "./hooks.js";
-import { tellProgress } from "./transport.js";
+import { lossOf, tellProgress } from "./transport.js";
 
 const ROOT = `[data-${DROP_ZONE}]`;
 const PART = `data-${DROP_ZONE_PART}`;
@@ -77,8 +77,6 @@ const THOUSANDS = /\B(?=(?:\d{3})+$)/gu;
 const LAST_CHARACTER = -1;
 const FIRST = 0;
 const NOT_FOUND = -1;
-// the reason htmx aborts a request by whose time ran out
-const TIMED_OUT = "timeout";
 
 // the files each input holds, as the script left them: choosing again in the dialog replaces
 // "files" of the input, so what was held before is kept here
@@ -691,19 +689,11 @@ const uploaded = (ctx, told) => {
   }
 };
 
-// a request which got no answer at all, or one whose body broke off, so nothing of it was placed: the
-// connection failed, its time ran out or the browser stopped it. One which was cancelled or replaced
-// is not told, which its signal says: Chromium gives the body of an XMLHttpRequest (transport.js) which
-// was aborted the error of a failed network. An answer which was read whole (its text is known) failed
-// in something else, and a stream ended the upload as it opened
-const onError = (event) => {
-  const { ctx } = event.detail;
-  if (!ctx) {
-    return;
-  }
-  const { aborted, reason } = ctx.request.signal;
-  if (ctx.text === undefined && !(aborted && reason !== TIMED_OUT)) {
-    uploaded(ctx, ctx.response ? DROP_ZONE_NOT_RECEIVED : DROP_ZONE_NOT_SENT);
+// a request which got no answer at all, or one whose body broke off; a stream ended the upload as it
+// opened
+const onError = ({ detail: { ctx } }) => {
+  if (ctx) {
+    uploaded(ctx, lossOf(ctx, DROP_ZONE_NOT_SENT, DROP_ZONE_NOT_RECEIVED));
   }
 };
 

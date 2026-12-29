@@ -2615,15 +2615,17 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     answer, which is the new `chat_message`s, is placed at the end of `target` (a CSS selector such
     as `"#chat"`, or the `Target` of the `chat_log`; `beforeend`). The same holds for any request or
     poll which answers with `chat_message`s. The text is cleared as soon as it is sent, so the next
-    message can be typed meanwhile, and put back - with the caret at its end - when the request
-    fails (a `4xx`, a `5xx` or no answer), only into an area which is still empty: what was typed
-    meanwhile is kept. The focus stays in the area. The client script sends on Enter and writes a
-    new line on Shift+Enter, except while an input method is composing a character; a composer which
-    holds no message (a blank text and no file) sends nothing, by Enter or by Send. The Send button
-    is never disabled: it is secondary while the composer holds no message and primary as soon as it
-    does. While the area holds a text, the keys are told under it in place of the `hint`
-    (`chat_composer_keys_text` of `Texts`, `Enter sends, Shift+Enter adds a line`): the `hint` is
-    for what the composer takes, not for the keys
+    message can be typed meanwhile. When the request fails (a `4xx`, a `5xx`, no answer or one which
+    broke off) the message is given back whole, its text with the caret at its end and its files,
+    only into a composer which is still empty: once anything was typed or attached meanwhile, that
+    is kept and neither the old text nor the old files come back. The focus stays in the area. The
+    client script sends on Enter and writes a new line on Shift+Enter, except while an input method
+    is composing a character; a composer which holds no message (a blank text and no file) sends
+    nothing, by Enter or by Send. The Send button is never disabled: it is secondary while the
+    composer holds no message and primary as soon as it does. While the area holds a text, the keys
+    are told under it in place of the `hint` (`chat_composer_keys_text` of `Texts`,
+    `Enter sends, Shift+Enter adds a line`): the `hint` is for what the composer takes, not for the
+    keys
 - The composer is one row, at most 720px wide: the field (the attach button and the chips of the
     files inside it) and Send beside it, at the bottom of the row. `label` names the area for
     assistive technology only (`chat_composer_label` of `Texts` when `None`); `autofocus=True` gives
@@ -2633,7 +2635,15 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
 - A request which gets no answer at all (the connection failed, not a stop) shows
     `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the
     hook `CHAT_NOT_SENT`) in the error element of the area and marks it `aria-invalid`; the text and
-    the files are put back as after a refusal
+    the files are put back as after a refusal. One whose answer began and broke off, or whose time
+    ran out while it was read, may have been taken, so it shows `chat_composer_not_received_text`
+    (`The answer was not received. Check whether the message was sent.`, the hook
+    `CHAT_NOT_RECEIVED`), with the text and the files put back too. An answer which is an event
+    stream says the same when it broke off before any message arrived, and when it broke off after
+    only the reader's own message (an `outgoing` one): the composer then stays empty, as the message
+    is in the log. Nothing is said of a stream which had begun a reply, which was stopped, cancelled
+    or replaced, or which the server ended: `event_stream_response` ends one with `STREAM_END`, and
+    a stream which ends without that event is taken for a broken one
 - A refusal is answered with a `4xx` status and the text of the error as the body. The body of any
     answer of a `4xx` or `5xx` status is put into the error element of the text area
     (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into `target` -
@@ -2774,8 +2784,8 @@ async def send(request: Request) -> Response:
     request is aborted and its text and files are back in the composer. The limit of time of such a
     message starts again as it is sent, as that of a `drop_zone`. The chips go when the answer comes
     (`2xx`, or the stream opens) and are files held again when the send fails (an answer which is
-    not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a
-    composer which holds none meanwhile
+    not `2xx`, no answer, or a stream which placed no item), with the text put back. When anything
+    was typed or attached meanwhile the message is not given back, and its files go
 - A file the script refuses is a chip with a red edge, its name and one word of its cause
     (`chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many` of `Texts`:
     `Not supported`, `Too large`, `Too many`) and a button which dismisses it; the reason in full is
@@ -2864,8 +2874,9 @@ async def send(request: Request) -> Response:
     page and new for each reply (a later item is morphed over the element of its id wherever it is).
     Cleanup of `items` must not await unshielded, as an `await` in its `finally` is cancelled again.
     Enter sends nothing while the reply streams, and what is typed stays in the area. A stream which
-    placed no item (it failed, was stopped first or had nothing to say) puts the sent text back, as
-    a refusal does: yield the message sent first
+    placed no item (it failed, was stopped first or had nothing to say) gives the message back, as a
+    refusal does: yield the message sent first. One whose connection broke before a reply was begun
+    is told in the error of the composer (`chat_composer_not_received_text`)
 - An item still pending when the stream ends is finished by the client script: the pending line and
     `aria-busy` go and the item says `chat_stopped_text` of `Texts` (`Stopped`, in the warning tone)
     after Stop, else `chat_interrupted_text` (`Interrupted`, in the error tone) - the stream broke,

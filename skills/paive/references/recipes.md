@@ -769,7 +769,7 @@ The log keeps the reader's place: it follows new messages only while they are at
 goes to its end when the reader sends one. The
 composer's text area has its own id (`id=`) when two composers share a page; the text area is
 cleared as soon as the request is built, and put back when the request fails (an answer which is
-not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
+not 2xx, one which broke off, or none) while the composer is still empty; the body of such an answer is the error of the
 composer, shown under the text area, and the text is kept.
 
 ## A chat with files
@@ -837,8 +837,9 @@ async def send(request: Request) -> Response:
     )
 ```
 
-The files are taken out of the composer when the message is sent and put back when the send fails
-(an answer which is not 2xx, or a stream which placed no item), as the text is; Enter sends files
+The files are taken out of the composer when the message is sent and put back with the text when the
+send fails (an answer which is not 2xx, or a stream which placed no item), unless anything was typed
+or attached meanwhile; Enter sends files
 with a blank text. A chip has a button only with an `endpoint`, a `GET` route answering with
 `download_response` (saved by the one rule of a download, as `ui.download_button(endpoint=)`, never
 a plain link: it stops event streams in WebKit). A message of files alone has no bubble, and there
@@ -898,7 +899,8 @@ async def send(request: Request) -> Response:
 - An item still pending when the stream ends (Stop, an error of `answer`, a lost connection) is
     ended by the page: it says "Stopped" after Stop, else "Interrupted", and is no longer busy. An
     error of `answer` also adds an "Interrupted" notice to the log; a stream which placed no item
-    gives the sent text back to the composer, so yield the message sent first
+    gives the message back to the composer, so yield the message sent first, with
+    `side="outgoing"`: a connection lost before a reply was begun is then told under the field
 - An item without an `id` is a `MarkupError`. For a log which reconnects (`live_endpoint=`) yield
     new items only, as a connection which starts again adds the items it knows a second time
 

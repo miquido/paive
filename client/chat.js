@@ -2,8 +2,8 @@
 // which arrive while the reader is scrolled up and loads its earlier messages in place; the
 // composer turns Send primary while it holds a message, sends nothing blank, is cleared once its
 // request is built and sends on Enter, keeps the files it sends as uploading chips, says when a
-// send got no answer, and an answer streamed to it can be stopped; its items left pending say how
-// it ended.
+// send got no answer or lost it, gives a failed message back whole or not at all, and an answer
+// streamed to it can be stopped; its items left pending say how it ended.
 
 // a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
@@ -27,7 +27,9 @@ import {
   CHAT_LOG,
   CHAT_NEW,
   CHAT_NEW_COUNT,
+  CHAT_NOT_RECEIVED,
   CHAT_NOT_SENT,
+  CHAT_OWN,
   CHAT_PENDING,
   CHAT_PENDING_LINE,
   CHAT_RETRY,
@@ -38,11 +40,14 @@ import {
   DROP_ZONE,
   ERROR_SUFFIX,
   SHOW,
+  STREAM_END,
 } from "./hooks.js";
+import { lossOf } from "./transport.js";
 
 const LOG = `[data-${CHAT_LOG}]`;
 const COMPOSER = `[data-${CHAT_COMPOSER}]`;
 const PENDING = `[data-${CHAT_PENDING}]`;
+const OWN = `[data-${CHAT_OWN}]`;
 const APPROVAL = `[data-${CHAT_APPROVAL}]`;
 const RETRY = `[data-${CHAT_RETRY}]`;
 const EARLIER = `[data-${CHAT_EARLIER}]`;
@@ -265,9 +270,9 @@ const onScroll = (event) => {
 // followed), "owed", whether a scroll to the end was held back, "arrived", the messages which came
 // in, and "watch", which ends its listeners. A smooth scroll on its way stops at the press, and is
 // owed: Chromium draws it ahead of what the script reads, up to a hundred pixels, and moves the log
-// there a frame after it was stopped, so it is put back where it was pressed. At the release the log
-// goes to its end if it is owed that and the reader did not scroll up meanwhile. The record is on
-// the log and the listeners on the window, as the pressed element may be swapped out.
+// there a frame after it was stopped, so it is put back where it was pressed. At the release the
+// log goes to its end if it is owed that and the reader did not scroll up meanwhile. The record is
+// on the log and the listeners on the window, as the pressed element may be swapped out.
 const hold = (log) => {
   const top = log.scrollTop;
   const held = {
@@ -366,9 +371,11 @@ const onNewClick = (event) => {
 // a request, after the swap. An answer which is not 2xx (4xx, 5xx) was put into the error element
 // of the area (hx-status of the form, "<area id>-error", which the area is described by): the
 // area is marked invalid - unless nothing was put there (an answer which swaps nothing and shows a
-// toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
-// failed (no response at all), the sent text is put back - only into an area which is still
-// empty; what was typed meanwhile is left alone - with the caret at its end.
+// toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, the
+// request failed (no response at all, or one which broke off) or its stream placed nothing, the
+// message is given back, its text with the caret at its end and its files - only whole, into a
+// composer which holds nothing: once anything was typed or attached meanwhile neither comes back,
+// so a file never joins a message it was not chosen for.
 const composerForm = (source) =>
   source instanceof Element && source.matches("form") && source.closest(COMPOSER) ? source : null;
 
@@ -447,8 +454,8 @@ const controlsOf = (form) => form?.querySelector(STOP)?.parentElement ?? null;
 // The files sent stay in the composer as chips, which drop_zone.js shows uploading, with a button
 // which cancels the request (htmx:abort at the form): the input takes no other file meanwhile (it
 // is disabled), so they are the files of this message. Once the answer comes the upload is over:
-// an answer of 2xx takes them out of the composer, one of an error leaves them; a request which
-// ends without an answer (cancelled, failed) leaves them where they are.
+// an answer of 2xx takes them out of the composer. After one of an error, or none (cancelled,
+// failed), they stay with the text put back, or go when the message is not given back.
 const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
   const area = composerArea(ctx.sourceElement);
@@ -481,21 +488,25 @@ const onBeforeRequest = (event) => {
   }
 };
 
-// the files of a composer were sent, and the answer is coming: they leave it - its input is disabled
-// while they are sent, and only then. The chips go, and a focus on one of their buttons goes to the
-// text area
-const sentFiles = (form) => {
-  const input = fileInputOf(form);
-  if (!input?.disabled) {
-    return;
-  }
+// takes files out of a composer, all but those to keep: their chips go, and a focus on one of their
+// buttons goes to the text area
+const keepFiles = (form, kept) => {
   const files = filesOf(form);
   const chips = files.contains(document.activeElement) && document.activeElement.closest("li");
-  input.disabled = false;
-  holdFiles(files, []);
+  holdFiles(files, kept);
   mark(form);
   if (chips) {
     form.querySelector("textarea")?.focus();
+  }
+};
+
+// the files of a composer were sent, and the answer is coming: they leave it - its input is
+// disabled while they are sent, and only then
+const sentFiles = (form) => {
+  const input = fileInputOf(form);
+  if (input?.disabled) {
+    input.disabled = false;
+    keepFiles(form, []);
   }
 };
 
@@ -509,12 +520,11 @@ const onBeforeResponse = (event) => {
   }
 };
 
-// a send which got no answer at all (the connection failed, or the request timed out): htmx
-// reports it as an error with no response, while a request which was aborted is not reported
-const onError = (event) => {
-  const { ctx } = event.detail;
-  if (ctx && composerForm(ctx.sourceElement) && !ctx.response) {
-    ctx.pvNotSent = true;
+// a send which got no answer at all, or one which broke off: the text of the form which says so is
+// kept until the end of the request
+const onError = ({ detail: { ctx } }) => {
+  if (ctx && composerForm(ctx.sourceElement)) {
+    ctx.pvLoss = lossOf(ctx, CHAT_NOT_SENT, CHAT_NOT_RECEIVED);
   }
 };
 
@@ -540,12 +550,42 @@ const showAnswer = (area, status) => {
   }
 };
 
-// the error of a composer whose send got no answer: what CHAT_NOT_SENT of the form says
-const notSent = (form, area) => {
+// the error of a composer whose send was lost: what the text of the form named by the loss says
+const sayLoss = (form, area, loss) => {
   const slot = document.getElementById(`${area.id}${ERROR_SUFFIX}`);
   if (slot) {
-    slot.textContent = form.getAttribute(`data-${CHAT_NOT_SENT}`) ?? "";
+    slot.textContent = form.getAttribute(`data-${loss}`) ?? "";
     area.setAttribute("aria-invalid", "true");
+  }
+};
+
+// a stream which broke off (see onStreamOpen) is told when nothing in the log shows it: a reply
+// which was begun is marked interrupted, or is whole, while the reader's own message says nothing
+// of one
+const streamLoss = (ctx, controls) =>
+  controls?.pvStream?.cut && !ctx.pvChatReplied ? CHAT_NOT_RECEIVED : null;
+
+// takes the files of a message which failed out of its composer, where they may still be
+const takeOut = (form, sent) => {
+  const held = sendable(form);
+  const others = held.filter((file) => !sent.includes(file));
+  if (others.length < held.length) {
+    keepFiles(form, others);
+  }
+};
+
+// gives a message which failed back to its composer: whole, or not at all when the composer holds
+// anything else by now
+const giveBack = (form, area, text, sent) => {
+  const held = sendable(form);
+  if (area.value !== "" || held.some((file) => !sent.includes(file))) {
+    takeOut(form, sent);
+    return;
+  }
+  area.value = text;
+  area.setSelectionRange(text.length, text.length);
+  if (held.length < sent.length) {
+    holdFiles(filesOf(form), sent);
   }
 };
 
@@ -555,11 +595,11 @@ const onFinallyRequest = (event) => {
   const area = composerArea(ctx.sourceElement);
   const text = ctx.pvComposerText;
   const sent = ctx.pvComposerFiles ?? [];
-  const unanswered = ctx.pvNotSent;
+  const lost = ctx.pvLoss;
   const [from, id, address] = ctx.pvComposerFrom ?? [];
   ctx.pvComposerText = null;
   ctx.pvComposerFiles = null;
-  ctx.pvNotSent = null;
+  ctx.pvLoss = null;
   ctx.pvComposerFrom = null;
   if (!area) {
     return;
@@ -571,26 +611,22 @@ const onFinallyRequest = (event) => {
   }
   // a composer which became another one meanwhile is not told of this send, nor given it back
   if (area !== from || area.id !== id || form.getAttribute("hx-post") !== address) {
+    takeOut(form, sent);
     mark(form);
     return;
   }
   showAnswer(area, ctx.response?.raw?.status ?? 0);
-  if (unanswered) {
-    notSent(form, area);
+  // the end of a stream is read before it is handled below
+  const controls = controlsOf(form);
+  const loss = lost ?? streamLoss(ctx, controls);
+  if (loss) {
+    sayLoss(form, area, loss);
   }
-  // a stream which placed no item (it failed or was stopped first) sent nothing of the message:
-  // its text is put back as for a refusal. Read before the end of the stream is handled below
-  const streamedNothing =
-    controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM) && !ctx.pvChatPlaced?.size;
-  const failed = !ctx.response?.raw?.ok || streamedNothing;
-  if (text && failed && area.value === "") {
-    area.value = text;
-    area.setSelectionRange(text.length, text.length);
-  }
-  // the files likewise, only into a composer which holds none: those chosen meanwhile stay
-  const files = filesOf(ctx.sourceElement);
-  if (files && sent.length > 0 && failed && heldFiles(files).length === 0) {
-    holdFiles(files, sent);
+  // a stream which placed no item (it failed or was stopped first) sent nothing of the message: it
+  // is given back as after a refusal
+  const streamedNothing = controls?.hasAttribute(STREAM) && !ctx.pvChatPlaced?.size;
+  if (lost || !ctx.response?.raw?.ok || streamedNothing) {
+    giveBack(form, area, text, sent);
   }
   mark(form);
 };
@@ -675,12 +711,35 @@ const onDrop = (event) => {
 
 // an answer of a chat composer which is an event stream (ui.chat_stream): Stop and the end of its
 // items. The focus is in the text area already (see onBeforeRequest); at the end it goes back
-// from Stop, hidden in turn, to the text area.
+// from Stop, hidden in turn, to the text area. A stream which ends without STREAM_END, by which the
+// server ends one it finished or failed, was cut on its way. The extension closes the connection of
+// every stream which ended by aborting it: that call is where one which was aborted before - it was
+// stopped, cancelled or replaced - is still told from one which was cut.
 const onStreamOpen = (event) => {
   const form = composerForm(event.target);
-  controlsOf(form)?.setAttribute(STREAM, CHAT_STREAMING);
+  const controls = controlsOf(form);
+  if (controls) {
+    controls.setAttribute(STREAM, CHAT_STREAMING);
+    const stream = { cut: false, done: false };
+    controls.pvStream = stream;
+    const { connection } = event.detail;
+    const { abort, signal } = connection.abortController;
+    const close = () => {
+      stream.cut = !(stream.done || signal.aborted);
+      abort();
+    };
+    connection.abortController = { abort: close, signal };
+  }
   if (form) {
     sentFiles(form);
+  }
+};
+
+// the last message of a stream which the server ended itself
+const onStreamDone = (event) => {
+  const stream = controlsOf(composerForm(event.target))?.pvStream;
+  if (stream) {
+    stream.done = true;
   }
 };
 
@@ -697,22 +756,25 @@ const onStopClick = (event) => {
 
 // The ids of the items a stream placed, kept on the context of its request (one for all its
 // messages): the top-level elements of a message swapped into the target, the targets of the
-// partials which morph an item. Only once the stream is open - a plain answer ends nothing.
+// partials which morph an item. pvChatReplied says that one of them, or one without an id, is an
+// item of the log which is not the reader's own message. Only once the stream is open - a plain
+// answer ends nothing.
 const onStreamSwap = (event) => {
   const { ctx, tasks } = event.detail;
   if (!controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM)) {
     return;
   }
   ctx.pvChatPlaced ??= new Set();
-  for (const task of tasks ?? []) {
-    const main = task.type === "main" ? [...(task.fragment?.children ?? [])] : [];
+  for (const { fragment, target, type } of tasks ?? []) {
+    const main = type === "main" ? [...(fragment?.children ?? [])] : [];
     // a partial whose id matches nothing has no target
-    const placed = task.type === "partial" ? [task.target] : main;
-    for (const element of placed) {
-      if (element instanceof Element && element.id) {
-        ctx.pvChatPlaced.add(element.id);
-      }
+    const partial = type === "partial" && target instanceof Element ? [target] : [];
+    for (const { id } of [...main, ...partial].filter((element) => element.id)) {
+      ctx.pvChatPlaced.add(id);
     }
+    // what a partial places elsewhere, as a toast, is no reply
+    const items = [...main, ...partial.filter((element) => element.closest(LOG))];
+    ctx.pvChatReplied ||= items.some((element) => !element.matches(OWN));
   }
 };
 
@@ -754,6 +816,7 @@ const onStreamEnd = (event) => {
     form.querySelector("textarea")?.focus();
   }
   controls.removeAttribute(STREAM);
+  controls.pvStream = null;
 };
 
 // A morph puts the "open" of a details back to the HTML of the server. Of the chat items a
@@ -869,6 +932,7 @@ export const install = () => {
   document.addEventListener("dragover", onDragOver);
   document.addEventListener("drop", onDrop);
   document.addEventListener("htmx:sse:after:connection", onStreamOpen);
+  document.addEventListener(STREAM_END, onStreamDone);
   document.addEventListener("click", onStopClick);
   document.addEventListener("htmx:before:swap", onStreamSwap);
   document.addEventListener("htmx:before:swap", onBeforeItemSwap);

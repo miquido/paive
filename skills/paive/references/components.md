@@ -682,9 +682,15 @@ def editing(value: str, error: str | None = None) -> Node:
     and a Send button beside it, secondary while the composer holds no message and primary once it
     does, never disabled; `label` names the area for assistive technology only. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
-    the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
-    fails (4xx, 5xx, no answer), only while the area is still empty; no answer at all also shows
-    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`). Enter sends,
+    the log; `swap="beforeend"`). The text area is cleared as soon as the request is built. A message
+    which failed (4xx, 5xx, no answer, one which broke off) is given back whole, its text with the
+    caret at its end and its files, only into a composer which is still empty: once anything was
+    typed or attached meanwhile, neither comes back. No answer at all also shows
+    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`), and an answer which
+    broke off `Texts.chat_composer_not_received_text` (hook `CHAT_NOT_RECEIVED`), as the server may
+    have the message. A stream which broke off before a reply was begun says that too, and leaves the
+    composer empty when the reader's own `side="outgoing"` message was shown; one which ends without
+    `STREAM_END` (`event_stream_response` writes it) counts as broken. Enter sends,
     Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
     nothing. While the area holds a text the keys are told under it in place of `hint`
     (`Texts.chat_composer_keys_text`): do not write them in `hint`. The server refuses a message (an empty one) with a 4xx and the error text as the
@@ -706,8 +712,8 @@ def editing(value: str, error: str | None = None) -> Node:
     a bar of how much was sent, then `Texts.drop_zone_processing` until the answer comes, no other
     file is taken meanwhile, and the cancel button of a chip
     (`Texts.drop_zone_cancel_label`) aborts the whole message and gives its text and files back;
-    they go when the answer comes and are put back when it fails (not 2xx, no answer, or a stream
-    which placed no item), as the text is. A refused file is a red-edged chip with one word of its
+    they go when the answer comes and are put back with the text when it fails (not 2xx, no answer,
+    or a stream which placed no item). A refused file is a red-edged chip with one word of its
     cause (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`),
     the reason in full under the field. The file input is `<area id>-attachments`, its client
     error `<area id>-attachments-error`. A size, of a file held and of a sent chip alike, is

@@ -9,6 +9,7 @@ import {
   names,
   STAGE,
   sendMessage,
+  TIMED_OUT,
   test,
   upload,
   ZONE,
@@ -28,8 +29,6 @@ const NOT_RECEIVED = "The answer was not received. Check whether the files were 
 const NOT_TAKEN = "run.exe is not a type of file this field takes.";
 const HINT = /only the names are kept/u;
 const NO_MESSAGE = /^\s*$/u;
-// as htmx logs it: the reason of the abort, or the error WebKit gives a fetch aborted for any
-const TIMED_OUT = /^htmx: htmx:error: (?:timeout\b|Fetch is aborted)/u;
 const LATE = { name: "late.txt", text: "late", type: "text/plain" };
 const PROGRAM = { name: "run.exe", text: "x", type: "application/x-msdownload" };
 const UNKNOWN = 999;
