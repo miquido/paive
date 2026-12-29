@@ -715,22 +715,28 @@ CHAT_EARLIER_PAGES = 3
 
 
 @fragment("/chat/earlier")
-async def chat_earlier(page: int = 1) -> Response:
+async def chat_earlier(page: str = "1") -> Response:
     """The messages before those shown: another ``chat_earlier`` first while more remain."""
-    page = min(max(page, 1), CHAT_EARLIER_PAGES)
+    try:
+        # read here, as an unreadable page is the first one and not a refusal
+        shown = min(max(int(page), 1), CHAT_EARLIER_PAGES)
+
+    except ValueError:
+        shown = 1
+
     return fragment_response(
         htmx.fragment(
             (
-                ui.chat_earlier(endpoint=chat_earlier.at(page=page + 1))
-                if page < CHAT_EARLIER_PAGES
+                ui.chat_earlier(endpoint=chat_earlier.at(page=str(shown + 1)))
+                if shown < CHAT_EARLIER_PAGES
                 else ui.chat_notice("This is the start of the conversation.")
             ),
             *(
                 ui.chat_message(
-                    f"An earlier message, {page}.{number}.",
+                    f"An earlier message, {shown}.{number}.",
                     author="Support" if number % 2 else "You",
                     side="incoming" if number % 2 else "outgoing",
-                    id=f"chat-earlier-{page}-{number}",
+                    id=f"chat-earlier-{shown}-{number}",
                 )
                 for number in (2, 1)
             ),
