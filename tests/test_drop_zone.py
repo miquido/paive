@@ -346,10 +346,9 @@ def test_a_zone_whose_files_are_sent_has_the_quiet_look_of_a_disabled_one() -> N
     # its prompt stays readable
     assert ";color:" not in f";{_rule(box, sending)}"
     assert _rule(box, f"{sending} label") == _rule(box, ":has(input:disabled) label")
-    # the input as ``FILE_INPUT`` draws a disabled one
+    # and so is its input, which is not disabled itself
     for part in ("", "::file-selector-button"):
-        disabled = _rule(FILE_INPUT, f":disabled{part}")
-        assert _rule(zone._INPUT, f'[aria-disabled="true"]{part}') == disabled
+        assert _rule(FILE_INPUT, f':is(:disabled, [aria-disabled="true"]){part}')
 
 
 def test_a_composer_says_nothing_of_its_upload_in_the_error_of_its_files() -> None:
@@ -533,7 +532,9 @@ def test_a_file_input_is_drawn_as_a_secondary_button_and_a_muted_name() -> None:
     assert "color:var(--pv-muted)" in _rule(FILE_INPUT, "")
     assert "background:var(--pv-fill-hover)" in _rule(FILE_INPUT, ":hover::file-selector-button")
     assert "background:var(--pv-fill-pressed)" in _rule(FILE_INPUT, ":active::file-selector-button")
-    disabled = _rule(FILE_INPUT, ":disabled::file-selector-button")
+    # disabled, or shown so by a drop zone whose files are sent
+    off = ':is(:disabled, [aria-disabled="true"])'
+    disabled = _rule(FILE_INPUT, f"{off}::file-selector-button")
     assert "background:var(--pv-fill-disabled)" in disabled
     assert "color:var(--pv-text-disabled)" in disabled
     assert FILE_INPUT.name in render(ui.file_field("File", name="doc"))

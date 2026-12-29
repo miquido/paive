@@ -23,7 +23,7 @@
 // back to what had it) would find anything to work with. So a click of the user on a control which
 // is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
 // :focus-visible stays false after a pointer click. A click by script is left alone.
-import { FOCUSABLE, focusMain, focusScripted, isHidden } from "./dom.js";
+import { FOCUSABLE, focused, focusMain, focusScripted, isHidden } from "./dom.js";
 import { AUTOFOCUS, LOAD_MORE } from "./hooks.js";
 import { revealsFocused } from "./password.js";
 
@@ -162,8 +162,7 @@ const beside = (ctx) => {
 
 const onAfterSwap = (event) => {
   const { ctx } = event.detail;
-  const active = document.activeElement;
-  if (!(ctx?.pvSourceHadFocus && ctx.pvFocusHeld) || (active && active !== document.body)) {
+  if (!(ctx?.pvSourceHadFocus && ctx.pvFocusHeld) || focused()) {
     return;
   }
   if (ctx.target === document.body) {
@@ -172,7 +171,7 @@ const onAfterSwap = (event) => {
   const swapped = [...(ctx.pvHeld ?? []), ...(ctx.pvSwapped ?? [])];
   if (swapped.length === 0) {
     focusTarget(ctx, swapped);
-    if (document.activeElement === document.body || !document.activeElement) {
+    if (!focused()) {
       focusMain();
     }
     return;
@@ -180,10 +179,10 @@ const onAfterSwap = (event) => {
   // what the content wants it for, then what is enabled beside a disabled control which took the
   // place of the source, then the first control
   (wanted(swapped) ?? beside(ctx))?.focus();
-  if (document.activeElement === document.body || !document.activeElement) {
+  if (!focused()) {
     within(swapped, FOCUSABLE)?.focus();
   }
-  if (document.activeElement === document.body || !document.activeElement) {
+  if (!focused()) {
     focusTarget(ctx, swapped);
   }
 };

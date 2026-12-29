@@ -10,7 +10,7 @@
 // back, and an alert which was announced loses its role, which has done its work. A toast placed
 // just before the move (by the answer which closes or opens the dialog too) was not announced yet:
 // it is taken out and placed again a moment later, as `announce` does, in a region which is there.
-import { ANNOUNCE_DELAY } from "./dom.js";
+import { ANNOUNCE_DELAY, focused } from "./dom.js";
 import { TOAST_HELD } from "./hooks.js";
 import { MODAL, NOTICE, REGION, retime } from "./toasts.js";
 
@@ -75,11 +75,10 @@ const placeAgain = (layer, toast) => {
 // the focus a toast had goes back to it when it can take it: it cannot behind a dialog which a swap
 // is yet to take out, so it is tried again once the swap is done
 const giveBack = (layer) => {
-  const { focused } = layer;
-  if (document.activeElement === document.body) {
-    focused?.focus({ preventScroll: true });
+  if (!focused()) {
+    layer.focused?.focus({ preventScroll: true });
   }
-  if (document.activeElement !== document.body) {
+  if (focused()) {
     layer.focused = null;
   }
 };

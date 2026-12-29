@@ -193,6 +193,18 @@ const createTasks = async (page, prefix, count) => {
   return { common, titles };
 };
 
+/** Holds the requests of an address with a method back until the returned function is called. */
+const hold = async (page, address, method) => {
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route(address, async (route) => {
+    if (route.request().method() === method) {
+      await promise;
+    }
+    await route.fallback();
+  });
+  return resolve;
+};
+
 // what a colour gives to the contrast of WCAG 2.2: its relative luminance
 const luminance = (color) => {
   const [red, green, blue] = color
@@ -216,6 +228,7 @@ export {
   DESKTOP,
   guard,
   HTTP,
+  hold,
   LOAD_MORE,
   MISSING,
   PAGES,

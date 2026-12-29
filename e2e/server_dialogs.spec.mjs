@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { DIALOG_OPENED } from "../client/hooks.js";
 import { add, asking, button, opening, replacing, serve } from "./answers.mjs";
-import { createTask, HTTP, scan, test, uniqueTitle } from "./fixtures.mjs";
+import { createTask, HTTP, hold, scan, test, uniqueTitle } from "./fixtures.mjs";
 
 // Dialogs an answer opens and closes (`update(Open(...))`, `update(Close(...))`). The contact of
 // the lab is the flow of an application; what it has no use for is answered by a button a test
@@ -29,18 +29,6 @@ const editContact = async (page) => {
     record,
     save: dialog.getByRole("button", { name: "Save contact" }),
   };
-};
-
-// holds the requests of an address back until the returned function is called
-const hold = async (page, address, method) => {
-  const { promise, resolve } = Promise.withResolvers();
-  await page.route(address, async (route) => {
-    if (route.request().method() === method) {
-      await promise;
-    }
-    await route.fallback();
-  });
-  return resolve;
 };
 
 test("a dialog of an answer opens modally with the focus inside, and leaves once closed", async ({

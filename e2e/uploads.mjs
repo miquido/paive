@@ -45,6 +45,17 @@ const holdFiles = (zone, names, size = LARGE) =>
     [names, Math.ceil(size / names.length), `data-${DROP_ZONE_MAX_SIZE}`],
   );
 
+/** A small file of text, as `setInputFiles` takes it, which holds its name unless a text is given. */
+const file = (name, text = name) => ({
+  buffer: Buffer.from(text),
+  mimeType: "text/plain",
+  name,
+});
+
+/** The names of the files an input holds. */
+const names = (input) =>
+  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
+
 /** The value of the first bar of a zone, `null` while it has none. */
 const measureOf = (zone) =>
   zone
@@ -137,6 +148,17 @@ const upload = async (page, uploads, { names: given = ["large.txt"], prepare, si
   return { list: page.locator("#pv-attachments-files"), sent: await uploads.next(), zone };
 };
 
+/** The page of the chat with a message of a large file sent, whose upload stands still at its start. */
+const sendMessage = async (page, uploads, text, query = "") => {
+  await page.goto(`${uploads.origin}/chat${query}`);
+  const zone = page.locator("[data-chat-composer]").locator(ZONE);
+  const area = page.locator("#pv-message");
+  await area.fill(text);
+  await holdFiles(zone, ["large.txt"]);
+  await area.press("Enter");
+  return { area, log: page.getByRole("log"), sent: await uploads.next(), zone };
+};
+
 /** Expects the files of a zone listed as before their upload. */
 const atRest = async (zone, name = "large.txt") => {
   await expect(zone).not.toHaveAttribute(STAGE);
@@ -167,10 +189,13 @@ export {
   contrastOf,
   drawnOf,
   drop,
+  file,
   holdFiles,
   measureOf,
   NOTHING,
+  names,
   STAGE,
+  sendMessage,
   test,
   traceOf,
   upload,

@@ -5,7 +5,7 @@
 // the region is the container of the toasts (TOAST_REGION; a status toast sits one level deeper, in
 // its polite child), else the parent of the toast. A toast is found by its TOAST attribute,
 // whatever its role; one which stays has a dismiss button.
-import { focusMain, focusScripted, isHidden } from "./dom.js";
+import { focused, focusMain, focusScripted, isHidden } from "./dom.js";
 import { TOAST, TOAST_DISMISS, TOAST_FADE, TOAST_REGION } from "./hooks.js";
 
 export const NOTICE = `[data-${TOAST}]`;
@@ -24,8 +24,8 @@ const onFocusIn = (event) => {
 
 const hadFocus = (notice) => {
   // on the body the focus is where Safari leaves it after a click on a button
-  const active = document.activeElement;
-  return (notice?.contains(active) ?? false) || !active || active === document.body;
+  const active = focused();
+  return !active || (notice?.contains(active) ?? false);
 };
 
 const moveFocus = (button, notice) => {

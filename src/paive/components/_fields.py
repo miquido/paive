@@ -179,6 +179,8 @@ FIELD_ERROR: Final = htmx.style(
     when={":not(:empty)::before": {"content": '""', **ERROR_ICON}},
 )
 FIELD_MONOSPACE: Final = htmx.style(TEXT_STYLES["code-medium"])
+# disabled, or shown so by a drop zone while its files are on their way
+_FILE_DISABLED: Final = ':is(:disabled, [aria-disabled="true"])'
 # the native file input drawn as the secondary button of the boards and the name of the file in the
 # muted text beside it - the box of a field has no place for a button. The focus is the field's
 # (``_FILE_FIELD``) or the one of the box the input stands in (a drop zone)
@@ -203,8 +205,8 @@ FILE_INPUT: Final = htmx.style(
         },
         ":hover::file-selector-button": {"background": "var(--pv-fill-hover)"},
         ":active::file-selector-button": {"background": "var(--pv-fill-pressed)"},
-        ":disabled": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
-        ":disabled::file-selector-button": {
+        _FILE_DISABLED: {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
+        f"{_FILE_DISABLED}::file-selector-button": {
             "color": "var(--pv-text-disabled)",
             "background": "var(--pv-fill-disabled)",
             "cursor": "not-allowed",

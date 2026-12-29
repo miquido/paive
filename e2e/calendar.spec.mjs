@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { DIALOG_OPENED } from "../client/hooks.js";
-import { guard, PHONE, scan, test } from "./fixtures.mjs";
+import { contrast, guard, hold, PHONE, scan, test } from "./fixtures.mjs";
 
 // The calendar of the date field of the lab. A test gives the field the values it needs; the days
 // are read by their dates, never by the order of the segments of the input, which differs.
@@ -632,11 +632,7 @@ const elsewhere = (modifiers = "") => ({
 
 test("a dialog an answer opens closes the calendar, which stays closed", async ({ page }) => {
   await visit(page, { value: VALUE });
-  const { promise, resolve } = Promise.withResolvers();
-  await page.route("**/lab/contact?*", async (route) => {
-    await promise;
-    await route.fallback();
-  });
+  const release = await hold(page, "**/lab/contact?*", "GET");
   await page.evaluate(() => {
     globalThis.swaps = 0;
     document.addEventListener("htmx:finally:swap", () => {
@@ -646,7 +642,7 @@ test("a dialog an answer opens closes the calendar, which stays closed", async (
   await page.getByRole("button", { name: "Edit contact" }).click();
   await button(page).click();
   await expect(day(page, VALUE)).toBeFocused();
-  resolve();
+  release();
   const dialog = page.getByRole("dialog", { name: "Edit the contact" });
   await expect(dialog).toBeVisible();
   await page.waitForFunction(() => globalThis.swaps > 0);
@@ -1196,18 +1192,6 @@ for (const colorScheme of ["light", "dark"]) {
   });
 }
 
-// the relative luminance of a colour as WCAG 2.2 defines it, and the contrast of two
-const luminance = (color) => {
-  const [red, green, blue] = color.match(/[\d.]+/gu).map((part) => {
-    const share = Number(part) / 255;
-    return share <= 0.040_45 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-};
-const contrast = (one, other) => {
-  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
-  return (light + 0.05) / (dark + 0.05);
-};
 // the contrast of what is not text
 const VISIBLE = 3;
 

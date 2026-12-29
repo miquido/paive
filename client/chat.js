@@ -12,7 +12,7 @@
 // reader sends takes the log to its end first. Smooth scrolling is left out for a user who asks
 // for less motion. While a pointer is pressed in the log nothing scrolls it: the button under the
 // pointer would move away before the release, and get no click (see onPress).
-import { composing, filled, focusScripted } from "./dom.js";
+import { composing, filled, focused, focusScripted } from "./dom.js";
 import { addFiles, hasFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
   BUSY,
@@ -467,8 +467,8 @@ const onBeforeRequest = (event) => {
     }
     mark(ctx.sourceElement);
     // on the body is where Safari leaves the focus after a click on a button
-    const active = document.activeElement;
-    if (!active || active === document.body || ctx.sourceElement.contains(active)) {
+    const active = focused();
+    if (!active || ctx.sourceElement.contains(active)) {
       area.focus();
     }
     // the reader's own message is no news to them: the log goes to its end, so the message and
@@ -768,8 +768,8 @@ const onStreamEnd = (event) => {
 const focusDecided = (id) => {
   const step = document.getElementById(id);
   const summary = step?.querySelector(":scope > summary");
-  const active = document.activeElement;
-  const lost = !active || active === document.body || !active.isConnected || active === step;
+  const active = focused();
+  const lost = !active?.isConnected || active === step;
   if (summary && lost) {
     summary.focus();
   }
@@ -781,8 +781,8 @@ const focusDecided = (id) => {
 // message itself, by script.
 const focusRetried = (id) => {
   const message = document.getElementById(id);
-  const active = document.activeElement;
-  const lost = !active || active === document.body || !active.isConnected;
+  const active = focused();
+  const lost = !active?.isConnected;
   if (message && lost) {
     const retry = message.querySelector(RETRY);
     if (retry) {

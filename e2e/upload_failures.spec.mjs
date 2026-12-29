@@ -1,6 +1,18 @@
 import { expect } from "@playwright/test";
 import { HTTP, scan } from "./fixtures.mjs";
-import { atRest, cancelOf, drop, holdFiles, STAGE, test, upload, ZONE } from "./uploads.mjs";
+import {
+  atRest,
+  cancelOf,
+  drop,
+  file,
+  holdFiles,
+  names,
+  STAGE,
+  sendMessage,
+  test,
+  upload,
+  ZONE,
+} from "./uploads.mjs";
 
 // What a drop zone says and refuses around its upload, and the limit of time of an upload. The
 // server of these tests reads an upload as far as a test says, and the test answers it
@@ -28,9 +40,6 @@ const partsOf = (page) => ({
   list: page.locator("#pv-attachments-files"),
 });
 
-const names = (input) =>
-  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
-
 const save = (page) => page.getByRole("button", { name: "Save" }).click();
 
 // an attempt to add a file is told, the message of the one before taken away first, and the input
@@ -46,7 +55,7 @@ const refused = async (page, attempt) => {
 const takesFiles = async (page) => {
   const { hint, input } = partsOf(page);
   await expect(input).not.toHaveAttribute("aria-disabled");
-  await input.setInputFiles({ buffer: Buffer.from("next"), mimeType: "text/plain", name: "n.txt" });
+  await input.setInputFiles(file("n.txt"));
   await expect.poll(() => names(input)).toEqual(["large.txt", "n.txt"]);
   await expect(hint).toBeVisible();
 };
@@ -89,9 +98,7 @@ for (const { share, stage } of [
         document.addEventListener(kind, () => globalThis.changes.push(kind));
       }
     });
-    await refused(page, () =>
-      input.setInputFiles({ buffer: Buffer.from("x"), mimeType: "text/plain", name: "late.txt" }),
-    );
+    await refused(page, () => input.setInputFiles(file("late.txt")));
     expect(await page.evaluate(() => globalThis.changes)).toEqual([]);
     expect(dialogs).toEqual([]);
 
@@ -417,20 +424,9 @@ test("an upload which failed is not told while another of the zone goes on", asy
   expect(await saidOf(page)).toEqual([]);
 });
 
-// the page of the chat with a message of a large file being sent
-const sendMessage = async (page, uploads) => {
-  await page.goto(`${uploads.origin}/chat`);
-  const zone = page.locator("[data-chat-composer]").locator(ZONE);
-  const area = page.locator("#pv-message");
-  await area.fill("With a file");
-  await holdFiles(zone, LARGE_ALONE);
-  await area.press("Enter");
-  return { sent: await uploads.next(), zone };
-};
-
 test("a composer whose upload failed shows its own message only", async ({ page, uploads }) => {
   page.tolerateNetworkFailure();
-  const { sent, zone } = await sendMessage(page, uploads);
+  const { sent, zone } = await sendMessage(page, uploads, "With a file");
   await sent.read(PART);
   sent.cut();
   await expect(page.locator("#pv-message-error")).toHaveText(
@@ -620,7 +616,7 @@ test("a stream which answers an upload is not cut by the limit, whatever is told
 }) => {
   await listen(page);
   await page.clock.install();
-  const { sent, zone } = await sendMessage(page, uploads);
+  const { sent, zone } = await sendMessage(page, uploads, "With a file");
   await sent.read(1);
   await expect(zone).toHaveAttribute(STAGE, PROCESSING);
   sent.stream(":\n\n");

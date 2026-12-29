@@ -9,9 +9,11 @@ import {
   contrastOf,
   drawnOf,
   drop,
+  file,
   holdFiles,
   measureOf,
   NOTHING,
+  names,
   STAGE,
   test,
   traceOf,
@@ -30,8 +32,6 @@ const OVER_A_MEGABYTE = 1_000_001;
 const ALMOST_A_MEGABYTE = 999_950;
 const GROUPED = 123_450;
 const TEXT = "text/plain";
-
-const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
 
 // the list 0.5rem under the zone, its files 0.25rem apart
 const BELOW_THE_ZONE = 8;
@@ -69,9 +69,6 @@ const holdTheForm = async (page) => {
   });
   return { release: () => held.resolve(), sent: sent.promise };
 };
-
-const names = (input) =>
-  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
 
 test("files chosen in the input are listed with their size", async ({ page }) => {
   const { input, list } = await open(page);
