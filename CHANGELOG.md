@@ -108,6 +108,7 @@
     backdrop and out of reach. It goes on after the dialog closed, with the time it had left, and a
     toast sent with a `Close` or an `Open` is placed so that it is announced once. The page script
     holds the toast region in the topmost dialog meanwhile, and at the end of the `body` afterwards.
+    In a `ui.sheet` the toasts are at the top, off its close button and the buttons at its end.
 
 ## 0.8.0
 

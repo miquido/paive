@@ -57,6 +57,7 @@ from paive.components import (
     Option,
     Row,
     Selection,
+    SheetSide,
     Tab,
     Term,
     WaterfallMark,
@@ -353,6 +354,22 @@ class Contact(State):
 CONTACT_LABELS: Mapping[str, str | FieldText] = {"name": "Full name", "phone": "Phone"}
 CONTACT_EDITOR = Target(id="lab-contact-editor")
 CONTACT_REMOVAL = Target(id="lab-contact-removal")
+SHEET_SIDES: Sequence[SheetSide] = ("end", "start", "bottom")
+PREFERENCES = Target(id="lab-preferences")
+# enough of them to fill a sheet, which scrolls behind its buttons
+PREFERENCE_LABELS: Mapping[str, str] = {
+    "display_name": "Display name",
+    "pronouns": "Pronouns",
+    "job": "Job title",
+    "team": "Team",
+    "office": "Office",
+    "building": "Building",
+    "desk": "Desk",
+    "extension": "Extension",
+    "website": "Website",
+    "backup": "Who stands in",
+    "signature": "Signature",
+}
 
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "name": FieldText(
@@ -1205,6 +1222,21 @@ def sections(base: str) -> Node:
             description="Asked for when needed, closed by the answer which saves",
         ),
         ui.section(
+            ui.toolbar(
+                *(
+                    ui.button(
+                        f"Preferences, {side}",
+                        Action(endpoint=Endpoint(edit_preferences, query={"side": side})),
+                        variant="secondary",
+                    )
+                    for side in SHEET_SIDES
+                ),
+                label="Sheets",
+            ),
+            title="Sheets opened by an answer",
+            description="Docked to an edge; the toasts are at the top meanwhile, off the buttons",
+        ),
+        ui.section(
             ui.date_field(
                 "Review day",
                 name="review",
@@ -1369,6 +1401,44 @@ async def add_note(request: Request) -> Response:
         case saved:
             NOTES.append(saved)
             return update(notes_view(), note_form())
+
+
+async def edit_preferences(request: Request) -> Response:
+    """Open the sheet of the preferences at the side asked for."""
+    asked: str = request.query_params.get("side", "end")
+    sides: Mapping[str, SheetSide] = {each: each for each in SHEET_SIDES}
+    side: SheetSide = sides.get(asked, "end")
+    return update(
+        Open(
+            dialog=ui.sheet(
+                ui.form(
+                    *(ui.field(label, name=name) for name, label in PREFERENCE_LABELS.items()),
+                    ui.form_actions(
+                        ui.button("Save preferences", "submit"), align="end", sticky=True
+                    ),
+                    endpoint=save_preferences,
+                    label="Preferences",
+                ),
+                id=PREFERENCES,
+                title="Preferences",
+                side=side,
+            )
+        )
+    )
+
+
+async def save_preferences(request: Request) -> Response:
+    """Refuse without a signature, by a toast over the sheet, which stays; else close the sheet."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    if not "".join(values.get("signature", ())).strip():
+        return update(
+            ui.toast("Enter a signature to save the preferences.", tone="error"), status_code=422
+        )
+
+    return update(Close(target=PREFERENCES), ui.toast("Preferences saved.", tone="success"))
 
 
 async def edit_contact(request: Request) -> Response:

@@ -118,6 +118,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/contact", lab.save_contact, methods=["POST"]),
         Route("/lab/contact", lab.delete_contact, methods=["DELETE"]),
         Route("/lab/contact/removal", lab.ask_to_delete_contact),
+        Route("/lab/preferences", lab.edit_preferences),
+        Route("/lab/preferences", lab.save_preferences, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST"]),
         Route("/lab/notice/action", lab.notice_with_action, methods=["POST"]),

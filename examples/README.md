@@ -60,7 +60,8 @@ once and the main features of the library:
     age), and the notes form, a `ui.model_form` whose
     saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`,
     and a contact edited in a dialog an answer opens (`Open`), which the answer of a saved form closes
-    (`Close`), with a `confirm_dialog` opened above it
+    (`Close`), with a `confirm_dialog` opened above it, and a `sheet` at each side whose refused form
+    answers with a toast
 - the pages and what they ask for (`pages.py`) are declared: `@screen` with its `parent=`, from which
     the side navigation marks its item, and `@fragment`, their parameters typed (the query of the
     list is the `State` `data.Query`) and their addresses written with `.at(...)`

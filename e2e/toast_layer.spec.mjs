@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { TOAST_FADE } from "../client/hooks.js";
 import { add, asking, button, opening, serve } from "./answers.mjs";
-import { HTTP, scan, test } from "./fixtures.mjs";
+import { DESKTOP, HTTP, PHONE, scan, test } from "./fixtures.mjs";
 
 // The toasts while a modal dialog is open: the region is in the topmost one, as all else is inert
 // and under the backdrop, and goes back once the last one closed.
@@ -419,3 +419,52 @@ test("a page which takes the place of one with an open dialog has its own region
   await expect(page.locator(REGION)).toHaveCount(1);
   await expect(region(page, "body")).toHaveCount(1);
 });
+
+// a toast is in the bottom corner of the page, but at the top in a sheet, whose form ends in buttons
+const MARGIN = 16;
+const LAST_ROW = 80;
+const placeOf = async (page) => {
+  const { height, width, x, y } = await page.locator(TOAST).last().boundingBox();
+  const size = page.viewportSize();
+  return { bottom: size.height - y - height, left: x, right: size.width - x - width, top: y };
+};
+
+for (const [side, viewport, direction] of ["end", "start", "bottom"].flatMap((each) => [
+  [each, DESKTOP, "ltr"],
+  [each, PHONE, "ltr"],
+  [each, DESKTOP, "rtl"],
+])) {
+  test(`the toasts leave the buttons of a sheet free: ${side}, ${viewport.width}px, ${direction}`, async ({
+    page,
+  }) => {
+    page.tolerate(HTTP.unprocessable);
+    await page.setViewportSize(viewport);
+    await page.goto("/lab");
+    await page.evaluate((dir) => {
+      document.documentElement.dir = dir;
+    }, direction);
+    await button(page, `Preferences, ${side}`).click();
+    const sheet = page.getByRole("dialog", { name: "Preferences" });
+    const save = sheet.getByRole("button", { name: "Save preferences" });
+    // the buttons are at the end of the sheet, where the toasts of a page are
+    expect((await save.boundingBox()).y).toBeGreaterThan(viewport.height - LAST_ROW);
+    await save.click();
+    const refusals = page.locator(TOAST).filter({ hasText: "Enter a signature" });
+    await expect(refusals).toHaveCount(1);
+    expect(await isReached(refusals)).toBe(true);
+    const first = await refusals.boundingBox();
+    // the toast stays, and the button is pressed again: another comes under it, which does not move
+    await save.click();
+    await expect(refusals).toHaveCount(2);
+    expect(await refusals.first().boundingBox()).toEqual(first);
+    const { bottom, left, right } = await placeOf(page);
+    expect(bottom).toBeGreaterThan(viewport.height / 2);
+    expect(direction === "rtl" ? left : right).toBeCloseTo(MARGIN, 0);
+
+    // the close button of the header is free as well
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(refusals).toHaveCount(2);
+    expect((await placeOf(page)).bottom).toBeCloseTo(MARGIN, 0);
+  });
+}

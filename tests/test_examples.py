@@ -942,6 +942,22 @@ async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
 
 
 @pytest.mark.asyncio
+async def test_the_sheet_of_an_answer_stays_open_when_refused_and_closes_once_saved(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await request(showcase, "GET", "/lab/preferences?side=bottom")
+    assert (status, 'id="lab-preferences"' in answer) == (200, True)
+    status, headers, answer = await request(
+        showcase, "POST", "/lab/preferences", headers=FORM, body=form_of(signature=" ")
+    )
+    assert (status, 'role="alert"' in answer, "hx-trigger" in headers) == (422, True, False)
+    status, headers, _ = await request(
+        showcase, "POST", "/lab/preferences", headers=FORM, body=form_of(signature="Ada")
+    )
+    assert (status, "lab-preferences" in headers["hx-trigger"]) == (200, True)
+
+
+@pytest.mark.asyncio
 async def test_a_contact_is_edited_and_deleted_in_dialogs_the_answers_open(
     showcase: Starlette,
 ) -> None:
