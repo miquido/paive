@@ -714,7 +714,10 @@ _SLIDER_ENDS: Final = htmx.style(
     justify_content="space-between",
     gap="1rem",
     color="var(--pv-muted)",
-    when={":is(:disabled ~ *)": {"color": "var(--pv-text-disabled)"}},
+    when={
+        ":is(:disabled ~ *)": {"color": "var(--pv-text-disabled)"},
+        " > :last-child": {"text-align": "end"},
+    },
 )
 _SLIDER_VALUE: Final = htmx.style(TEXT_STYLES["code-medium"], font_variant_numeric="tabular-nums")
 

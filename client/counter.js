@@ -61,13 +61,17 @@ const sync = (control) => {
   return { counter, left, now: standing(left, limit) };
 };
 
+const statusOf = (counter) => counter.parentElement.querySelector(`[data-${COUNTER_STATUS}]`);
+
 const tell = (control) => {
-  const at = sync(control);
+  pauses.delete(control);
+  // an answer may have replaced the control meanwhile, and its counter has the same id
+  const at = control.isConnected ? sync(control) : null;
   if (!at || at.now === (told.get(control) ?? FAR)) {
     return;
   }
   told.set(control, at.now);
-  const status = at.counter.parentElement.querySelector(`[data-${COUNTER_STATUS}]`);
+  const status = statusOf(at.counter);
   if (at.now === FAR) {
     // what was said is no longer so
     status.textContent = "";
@@ -94,24 +98,31 @@ const onInput = ({ target }) => {
   );
 };
 
-// what nobody typed is not told: a new control, one the browser gave its text back, a reset form
+// what nobody typed is not told: a new control, one the browser gave its text back, a reset form.
+// What was said before of another text is no longer so
 const settle = (control) => {
   const at = sync(control);
-  if (at) {
-    told.set(control, at.now);
+  if (!at) {
+    return;
   }
+  if (at.now !== (told.get(control) ?? at.now)) {
+    statusOf(at.counter).textContent = "";
+  }
+  told.set(control, at.now);
 };
 
 const onReset = (form) => {
   for (const control of form.querySelectorAll(COUNTED)) {
     clearTimeout(pauses.get(control));
+    pauses.delete(control);
     settle(control);
   }
 };
 
 const syncAll = () => {
   for (const control of document.querySelectorAll(COUNTED)) {
-    if (told.has(control)) {
+    // the pause of what was just typed is still to end, and tells of it then
+    if (pauses.has(control)) {
       sync(control);
     } else {
       settle(control);

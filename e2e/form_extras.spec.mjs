@@ -99,6 +99,10 @@ test("the server refuses what the counter shows as too long, and counts the same
   await send.click();
   await expect(title).toHaveValue("");
   await expect(counterOf(page, NOTE_TITLE)).toHaveText(`0 / ${TITLE_LIMIT}`);
+  // and still once the pause after the typing in the form before it has ended
+  await page.waitForTimeout(PAUSE * 2);
+  await expect(counterOf(page, NOTE_TITLE)).toHaveText(`0 / ${TITLE_LIMIT}`);
+  await expect(statusOf(page, NOTE_TITLE)).toBeEmpty();
 });
 
 test("a screen reader hears of the limit once as it nears and once as it is passed", async ({
@@ -138,6 +142,12 @@ test("a reset brings the counter back, and says nothing", async ({ page }) => {
   await expect(counterOf(page, "pv-bio")).not.toHaveAttribute("data-counter-passed");
   await page.waitForTimeout(PAUSE * 2);
   expect(await heard()).toEqual([]);
+
+  // what was said before a reset does not stay
+  await input.fill("x".repeat(LIMIT + 1));
+  await expect.poll(heard).toEqual([OVER_1]);
+  await input.evaluate((element) => element.form.reset());
+  await expect(statusOf(page, "pv-bio")).toBeEmpty();
 });
 
 test("the ends of a slider stand under its track and describe it", async ({ page }) => {

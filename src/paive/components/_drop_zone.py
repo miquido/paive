@@ -126,6 +126,7 @@ _ZONE: Final = htmx.style(
         " > svg": {"color": "var(--pv-icon)"},
         " > span > span": {"color": "var(--pv-accent-fg)", "text-decoration": "underline"},
         ":has(input:disabled) > span > span": {"color": "inherit"},
+        ':has(input[aria-disabled="true"]) > span > span': {"color": "inherit"},
         ":has(input:disabled) > svg": {"color": "var(--pv-text-disabled)"},
         " > span": {"max-width": "100%", "overflow-wrap": "anywhere"},
         " > span:empty": {"position": "absolute"},
