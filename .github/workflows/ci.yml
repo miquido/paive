@@ -50,11 +50,12 @@ jobs:
         run: uv build
 
   # one job per browser, each well inside its time; the showcase keeps its data in memory, so the
-  # two jobs share nothing
+  # two jobs share nothing. The limit covers a slow package mirror as well: installing the system
+  # packages of WebKit once took 14 minutes
   browser:
     name: browser (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
