@@ -772,6 +772,9 @@ const enhance = (root) => {
     return;
   }
   enhanced.add(root);
+  // on the widget, not on the document as the others: WebKit on Linux sends no click for a touch of
+  // what takes no focus, as an option, unless something below the document listens to it
+  root.addEventListener("click", onClick);
   if (kind === COMBOBOX_INPUT_KIND) {
     datalists.set(input, document.getElementById(input.getAttribute("list")));
     // the text shows the label of the value, and a hidden input sends the value in its place; it
@@ -855,7 +858,6 @@ const onReset = (form) => {
 export const install = () => {
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("input", onInput);
-  document.addEventListener("click", onClick);
   document.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("mousedown", onMouseDown);
   document.addEventListener("mouseout", onMouseOut);

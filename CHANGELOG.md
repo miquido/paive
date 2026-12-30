@@ -275,6 +275,8 @@ charts and data. Changes which need work in an application are marked **Breaking
 - A field with a `validate_endpoint` which was checked counts as an unsaved change still, and a
     reset of the form (`reset=True` after a success too) empties it: the value which was checked
     became what the form goes back to. An answer which comes after a reset no longer undoes it.
+- A touch of an option of a `ui.combobox` or a `ui.multi_select` chooses it in WebKit on Linux too,
+    which sent no click for it.
 - The details of a row of `ui.waterfall` are indented on the right side of a right-to-left page.
 - The control which shows the data of a chart has the focus ring of the other controls.
 - A long title of a chart, or name in its legend, without a place to break no longer widens the
