@@ -102,13 +102,18 @@ _ROW: Final = htmx.style(
     padding="0 0.5rem",
     border_radius="var(--pv-radius-sm)",
 )
+# a pressed row is quieter than a pressed ghost button: 6% in the light scheme, a third of the way
+# from the fill under the pointer to the one of the button
+_PRESSED: Final = (
+    "color-mix(in srgb, var(--pv-fill-ghost-hover), var(--pv-fill-ghost-pressed) calc(100% / 3))"
+)
 # an openable row is a ``details``: its summary is the row, a chevron stands in the place which a
 # plain row keeps free, so every name starts at the same place
 _DETAILS: Final = htmx.style(
     when={
         " > summary": {"cursor": "pointer", "list-style": "none", "transition": STATE_MOTION},
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
-        " > summary:active": {"background": "var(--pv-fill-ghost-pressed)"},
+        " > summary:active": {"background": _PRESSED},
         " > summary:focus-visible": {**focus_ring(-2)},
         " > summary > :first-child::before": {
             "color": "var(--pv-muted)",
@@ -133,7 +138,7 @@ _BUTTON: Final = htmx.style(
     transition=STATE_MOTION,
     when={
         ":hover": {"background": "var(--pv-fill-ghost-hover)"},
-        ":active": {"background": "var(--pv-fill-ghost-pressed)"},
+        ":active": {"background": _PRESSED},
         ":focus-visible": {**focus_ring(-2)},
     },
 )
@@ -150,6 +155,8 @@ _NAME: Final = htmx.style(
             "box-sizing": "border-box",
             "width": "0.5rem",
             "height": "0.5rem",
+            # the place of an icon of 1rem, 0.25rem before the name
+            "margin-inline": "0.25rem 0",
         }
     },
 )
@@ -301,7 +308,8 @@ _MARK_INNER: Final = htmx.style(
 _CONTENT: Final = htmx.style(
     # code and values in the details stand off their fill in the dark scheme
     {PANEL_GROUND: "light-dark(var(--pv-bg), var(--pv-surface))"},
-    margin="0 0.5rem 0.25rem 3.75rem",
+    margin_block="0 0.25rem",
+    margin_inline="3.75rem 0.5rem",
     padding="0.75rem 1rem",
     background=PANEL_FILL,
     border_radius="var(--pv-radius-md)",
@@ -574,12 +582,15 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
     )
     return svg.svg(
         # every span starts with a tick, a running one too: a bar shorter than its fade is nearly
-        # clipped away, the tick keeps its start whole - one of no length yet is the tick alone
+        # clipped away, the tick keeps its start whole - one of no length yet is the tick alone.
+        # Its corners are as high as those of the bar, for the bar to start round
         svg.rect(
             x=_percent(begin),
             y=_BAR_TOP,
             width=_TICK_WIDTH,
             height=_BAR_HEIGHT,
+            rx=_TICK_WIDTH / 2,
+            ry=2,
             fill="currentColor",
         ),
         *(
@@ -588,7 +599,7 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
                 y=_BAR_TOP,
                 width=_percent(extent),
                 height=_BAR_HEIGHT,
-                rx=None if running else 2,
+                rx=2,
                 fill="currentColor",
                 css=part,
             )

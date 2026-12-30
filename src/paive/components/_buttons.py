@@ -7,6 +7,7 @@ from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
+    NARROW,
     PANEL_BACKGROUND,
     SPINNER,
     STATE_MOTION,
@@ -47,14 +48,17 @@ def pending_rules(within: str = "", /) -> Mapping[str, Mapping[str, str]]:
     """
     flight: str = f'[class~="htmx-request"]{within}'
     return {
-        flight: {"cursor": "progress"},
+        # the ring stands before the label, also of a button of a label alone (``_BUTTON``)
+        flight: {"cursor": "progress", "--button-flow": "row", "--button-across": "center"},
         f"{flight} > svg": {"display": "none"},
         f"{flight}::before": {
             "content": '""',
             "box-sizing": "border-box",
             "flex": "none",
-            "width": "1rem",
-            "height": "1rem",
+            # 14px in the place of an icon, for a button with one to keep its width
+            "width": "0.875rem",
+            "height": "0.875rem",
+            "margin": "0.0625rem",
             "border": "2px solid currentcolor",
             "border-right-color": "transparent",
             "border-radius": "50%",
@@ -88,6 +92,12 @@ _BUTTON: Final = htmx.style(
         "font-weight": 500,
         # the spinner of a request in flight
         "--button-spin": f"{SPIN} {SPINNER}",
+        # what it may shrink to in an ``hstack``: the automatic minimum, its content
+        "--pvi-item-min": "auto",
+        # a label alone, on a phone, lies across a column: as an item of a row it would be as wide
+        # as its longest word also where the button is narrower
+        "--button-flow": "column",
+        "--button-across": "stretch",
     },
     display="inline-flex",
     align_items="center",
@@ -110,6 +120,26 @@ _BUTTON: Final = htmx.style(
         ":focus-visible": focus_ring(2),
         **_when_disabled({"cursor": "not-allowed"}),
         **pending_rules(),
+        # beside an icon the label is an item of a row
+        ":has(> *)": {"--button-flow": "row", "--button-across": "center"},
+    },
+    # on a phone a label longer than its container wraps, within a word too, and the button grows:
+    # it would widen the page. In a row of others it keeps the width of its label, up to that of the
+    # container
+    media={
+        NARROW: {
+            "flex-direction": "var(--button-flow, row)",
+            "align-items": "var(--button-across, center)",
+            "flex-shrink": "var(--pvi-button-shrink, 0)",
+            "max-width": "100%",
+            "height": "auto",
+            "min-height": "2rem",
+            "padding-block": "0.25rem",
+            "text-align": "center",
+            # not in a table, whose columns would take the width from the buttons first
+            "white-space": "var(--pvi-button-wrap, normal)",
+            "overflow-wrap": "var(--pvi-button-break, anywhere)",
+        }
     },
 )
 # a state "a step or two darker" than the fill it starts from is that fill mixed with black, so the
@@ -187,11 +217,18 @@ _BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
         min_height="24px",
         gap="0.25rem",
         padding="0 calc(0.5rem - 1px)",
+        media={
+            NARROW: {
+                "height": "auto",
+                "min-height": "max(1.5rem, 24px)",
+                "padding-block": "0.125rem",
+            }
+        },
     ),
 }
 _BUTTON_BLOCK: Final = htmx.style(display="flex", width="100%")
 # a button of an icon alone: a square as high as the button is
-_ICON_BUTTON: Final = htmx.style(padding="0", width="2rem")
+_ICON_BUTTON: Final = htmx.style(padding="0", width="2rem", flex="none")
 _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     # the minimum width keeps the target at 24px whatever the root size is

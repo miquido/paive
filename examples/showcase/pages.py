@@ -158,10 +158,9 @@ async def dashboard() -> Response:
                 heading_level=2,
             ),
             ui.card(
-                ui.grouped_bar_chart(
+                ui.bar_chart(
                     "Reviews being counted",
-                    labels=[name.split()[0] for name in ASSIGNEES],
-                    series=ChartPending(),
+                    data=ChartPending(labels=[name.split()[0] for name in ASSIGNEES]),
                     orientation="horizontal",
                 ),
                 title="Loading",

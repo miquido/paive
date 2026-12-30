@@ -344,6 +344,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.file_field
       show_root_full_path: false
 
+::: paive.components._forms.filter_button
+    options:
+      heading: ui.filter_button
+      show_root_full_path: false
+
 ::: paive.components._forms.filters
     options:
       heading: ui.filters

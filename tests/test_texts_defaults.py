@@ -146,6 +146,7 @@ def choices() -> Mapping[str, str]:
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
         "suggested empty": render(ui.suggested()),
+        "filter_button": render(ui.filter_button("F", name="f", options=["a"], value="a")),
         "drop_zone": render(ui.drop_zone("D", name="d")),
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
@@ -345,6 +346,11 @@ def bound() -> Mapping[str, str]:
         limited = bind_form(Limited, sent)
         if not isinstance(limited, Limited):
             written.update({f"{name} {key}": text for key, text in limited.fields.items()})
+
+    for name, sent in (("no date", {"moment-time": "8:05"}), ("no time", {"moment-date": "x"})):
+        half = bind_form(Probe, sent)
+        if not isinstance(half, Probe):
+            written[f"{name} moment"] = half.fields["moment"]
 
     return written
 

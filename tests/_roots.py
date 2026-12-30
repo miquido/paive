@@ -60,6 +60,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "field": lambda: ui.field("L", name="n"),
     "fieldset": lambda: ui.fieldset("L", "x"),
     "file_field": lambda: ui.file_field("L", name="n"),
+    "filter_button": lambda: ui.filter_button("L", name="n", options=OPTIONS),
     "flow": lambda: ui.flow("x"),
     "form": lambda: ui.form("x", endpoint="/f", method="post"),
     "graph": lambda: ui.graph(

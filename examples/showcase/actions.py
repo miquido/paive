@@ -5,10 +5,12 @@ import re
 from collections import UserDict
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
+from http import HTTPStatus
 from typing import Annotated, Any
 from uuid import uuid4
 
 from haiway import State, ValidationError, ctx
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from examples.showcase import data, pages, views
@@ -126,12 +128,30 @@ async def export_elsewhere(origin: str = "") -> Response:
     return update(ui.toast("Export ready", tone="success"), navigate=answer)
 
 
-@action("/tasks", limit=UPLOAD_LIMIT, messages=TITLE_MISSING)
+async def upload_refused(exc: HTTPException) -> Response | None:
+    """The answer to a form which was not read: a too large one is told beside its files."""
+    if exc.status_code != HTTPStatus.CONTENT_TOO_LARGE:
+        return None  # the standard one
+
+    # the files alone, as nothing of the form is known: what was typed stays in the page
+    return update(
+        views.attachments_field("The files are too large. Choose smaller ones."),
+        status_code=exc.status_code,
+    )
+
+
+@action("/tasks", limit=UPLOAD_LIMIT, messages=TITLE_MISSING, refused=upload_refused)
 async def create_task(submitted: Submitted[TaskForm]) -> Response:
     return saved_task(None, submitted)
 
 
-@action("/tasks/{task_id}", method="put", limit=UPLOAD_LIMIT, messages=TITLE_MISSING)
+@action(
+    "/tasks/{task_id}",
+    method="put",
+    limit=UPLOAD_LIMIT,
+    messages=TITLE_MISSING,
+    refused=upload_refused,
+)
 async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
     task = data.TASKS.get(task_id)
     return no_such_task() if task is None else saved_task(task, submitted)

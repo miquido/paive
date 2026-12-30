@@ -3,10 +3,11 @@
 // reads it first without a listener here; this script handles only the clicks on its links:
 // a link of an error summary focuses the control it points at instead of only scrolling to it,
 // and brings its label (the legend of a group) into view. The id of a group is its fieldset,
-// which takes its first enabled control. A control in a hidden tab panel is revealed first: its
+// which takes its first enabled control; the one of a date and a time (DATETIME) takes the one of the
+// two which is invalid. A control in a hidden tab panel is revealed first: its
 // tab is selected, as a click on it would.
 
-import { ERROR_SUMMARY } from "./hooks.js";
+import { DATETIME, ERROR_SUMMARY } from "./hooks.js";
 import { selectTab } from "./tabs.js";
 
 const CONTROLS =
@@ -47,7 +48,10 @@ const decoded = (value) => {
 const onClick = (event) => {
   const link = event.target.closest?.(`[data-${ERROR_SUMMARY}] a[href^='#']`);
   const target = link && document.getElementById(decoded(link.hash.slice(1)));
-  const control = target?.matches(CONTROLS) ? target : target?.querySelector(CONTROLS);
+  const control = target?.matches(CONTROLS)
+    ? target
+    : (target?.querySelector(`[data-${DATETIME}] [aria-invalid=true]:enabled`) ??
+      target?.querySelector(CONTROLS));
   if (control) {
     event.preventDefault();
     reveal(control);

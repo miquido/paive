@@ -7,9 +7,9 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import pytest
-from haiway import Sensitive, State, Verifier, ctx
+from haiway import Alias, Sensitive, State, Verifier, ctx
 
-from paive import FieldError, FieldMessage, Formats, FormErrors, bind_form, form_values, ui
+from paive import Bounds, FieldError, FieldMessage, Formats, FormErrors, bind_form, form_values, ui
 from paive.binding import field_shapes
 from paive.components import FieldText
 from paive.markup import htmx, render
@@ -257,8 +257,6 @@ def test_validation_error_with_field_error_cause_takes_the_path() -> None:
 
 
 def test_alias_is_the_form_key() -> None:
-    from haiway import Alias
-
     class Person(State):
         full_name: Annotated[str, Alias("fullName")]
 
@@ -564,11 +562,118 @@ async def test_the_datetime_field_and_bind_form_round_trip() -> None:
     at = datetime(2026, 7, 1, 8, 30, tzinfo=UTC)
     async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
         html = render(ui.datetime_field("At", name="at", value=at))
-        assert 'value="2026-07-01T10:30"' in html
-        result = bind_form(Moments, {"at": "2026-07-01T10:30"})
+        assert 'name="at-date" type="date" value="2026-07-01"' in html
+        assert 'name="at-time" type="time" value="10:30"' in html
+        result = bind_form(Moments, {"at-date": "2026-07-01", "at-time": "10:30"})
 
     assert isinstance(result, Moments)
     assert result.at == at
+
+
+def test_a_moment_is_read_from_a_date_and_a_time() -> None:
+    sent = {"at-date": [" 2026-01-31 "], "at-time": ["", "08:05:09"], "later-date": "", "x": "1"}
+    assert bind_form(Moments, sent) == Moments(at=datetime(2026, 1, 31, 8, 5, 9, tzinfo=UTC))
+    # one text is read as before, and the two win over it
+    assert bind_form(Moments, {"at": "2026-01-31T08:05", "at-date": "2026-02-01"}) == FormErrors(
+        fields={"at": "Enter the time too"}
+    )
+
+
+@pytest.mark.parametrize("blank", [{}, {"at-date": ""}, {"at-date": "", "at-time": " "}])
+def test_both_halves_blank_are_a_blank_field(blank: Mapping[str, str]) -> None:
+    assert bind_form(Moments, blank) == FormErrors(fields={"at": "Enter a value"})
+
+    class Optional(State):
+        at: datetime | None = datetime(2026, 1, 1, tzinfo=UTC)
+
+    assert bind_form(Optional, blank) == Optional()
+
+
+@pytest.mark.parametrize("dropped", [True, False])
+def test_one_half_of_a_moment_is_refused_and_says_which_one_is_missing(dropped: bool) -> None:
+    def sent(**values: str) -> Mapping[str, str]:
+        # as the readers of a form give it, without the blank values and with them
+        return {
+            name.replace("_", "-"): value for name, value in values.items() if value or not dropped
+        }
+
+    only_date = sent(at_date="2026-01-31", at_time="", later_date="", later_time="08:05")
+    assert bind_form(Moments, only_date) == FormErrors(
+        fields={"at": "Enter the time too", "later": "Enter the date too"}
+    )
+    assert bind_form(Moments, only_date, messages={"at": "When?", "later": "Which day?"}) == (
+        FormErrors(fields={"at": "When?", "later": "Which day?"})
+    )
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [{"at-date": "31.01.2026", "at-time": "08:05"}, {"at-date": "2026-02-30", "at-time": "8"}],
+)
+def test_halves_which_are_no_date_and_time_are_refused(sent: Mapping[str, str]) -> None:
+    assert bind_form(Moments, sent) == FormErrors(fields={"at": "Enter a date and time"})
+
+
+@pytest.mark.asyncio
+async def test_the_two_halves_are_checked_against_the_clocks_and_the_bounds() -> None:
+    class Bounded(State):
+        at: Annotated[datetime, Bounds(min=datetime(2026, 1, 1, 8, 0, tzinfo=UTC))]
+
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw", zone_shown=False)):
+        for day, clock, message in (
+            ("2026-10-25", "02:30", "This time occurs twice on that day"),
+            ("2026-03-29", "02:30", "This time does not exist on that day"),
+            ("2026-01-01", "08:59", "Enter 2026-01-01 09:00 or later"),
+        ):
+            refused = bind_form(Bounded, {"at-date": day, "at-time": clock})
+            assert isinstance(refused, FormErrors)
+            assert refused.fields["at"].startswith(message)
+
+        bound = bind_form(Bounded, {"at-date": "2026-01-01", "at-time": "09:00"})
+        assert isinstance(bound, Bounded)
+        assert bound.at == datetime(2026, 1, 1, 8, 0, tzinfo=UTC)
+
+
+def test_the_moments_of_a_list_are_one_text_each() -> None:
+    at = {"at": "2026-01-31T08:05"}
+    assert bind_form(Moments, {**at, "several-date": "", "several-time": ""}) == bind_form(
+        Moments, at
+    )
+    # not dropped without a word
+    assert bind_form(
+        Moments, {**at, "several-date": ["2026-01-31"], "several-time": ["08:05"]}
+    ) == FormErrors(fields={"several": "Enter a date and time"})
+
+
+class Visit(State):
+    at: datetime
+    note: str = ""
+
+
+class Trip(State):
+    visit: Annotated[Visit, Alias("stop")]
+    back: Visit | None = None
+
+
+def test_a_nested_moment_is_sent_under_its_dotted_key() -> None:
+    stop = {"stop.at-date": "2026-01-31", "stop.at-time": "08:05"}
+    visit = Visit(at=datetime(2026, 1, 31, 8, 5, tzinfo=UTC))
+    assert bind_form(Trip, stop) == Trip(visit=visit)
+    # blank halves leave an optional one out, a half does not
+    blank = {"back.at-date": "", "back.at-time": ""}
+    assert bind_form(Trip, {**stop, **blank}) == Trip(visit=visit)
+    assert bind_form(Trip, {**stop, **blank, "back.at-time": "08:05"}) == FormErrors(
+        fields={"back.at": "Enter the date too"}
+    )
+
+
+def test_a_field_sent_as_a_half_of_a_moment_is_refused() -> None:
+    class Clash(State):
+        at: datetime
+        day: Annotated[str, Alias("at-date")] = ""
+
+    with pytest.raises(TypeError, match="under the same key: at-date"):
+        bind_form(Clash, {})
 
 
 def test_an_invalid_datetime_is_still_refused() -> None:
@@ -885,8 +990,6 @@ def test_form_values_leave_out_what_a_form_does_not_send() -> None:
 
 
 def test_form_values_are_keyed_by_the_alias() -> None:
-    from haiway import Alias
-
     class Person(State):
         full_name: Annotated[str, Alias("fullName")]
 
@@ -1052,8 +1155,6 @@ def test_a_choice_which_a_form_sends_as_a_blank_is_refused() -> None:
 
 
 def test_a_field_is_named_by_its_name_or_its_key_but_not_both() -> None:
-    from haiway import Alias
-
     class Person(State):
         full_name: Annotated[str, Alias("fullName")]
 

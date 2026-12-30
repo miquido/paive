@@ -58,7 +58,8 @@ _MAX_JSON_DEPTH: Final = 40
 # reach beyond the region and widen the scroll of the whole page
 TABLE_WRAP: Final = htmx.style(position="relative", overflow_x="auto", max_width="100%")
 TABLE: Final = htmx.style(
-    TEXT_STYLES["paragraph-medium"],
+    # the label of a button in a cell does not wrap on a phone: the table scrolls
+    {**TEXT_STYLES["paragraph-medium"], "--pvi-button-wrap": "nowrap"},
     width="100%",
     border_collapse="collapse",
     when={

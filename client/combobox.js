@@ -224,10 +224,10 @@ const tell = (root, text) => {
 };
 
 // the options shown: those the text matches - where the options are the page's own; what an
-// endpoint answers is already what the text asks for - and, in a multi-select, not the ones
-// already chosen. The ids the keys need are given here, and the list says when it is empty
+// endpoint answers is already what the text asks for. The ids the keys need are given here, and the
+// list says when it is empty
 const refresh = (root) => {
-  const { input, kind, list } = partsOf(root);
+  const { input, list } = partsOf(root);
   const words = typed.has(input) ? input.value.trim().toLowerCase() : "";
   const query = hasSuggestions(input) ? "" : words;
   const chosen = chosenValues(root);
@@ -237,10 +237,8 @@ const refresh = (root) => {
   for (const item of optionsOf(list)) {
     counter += 1;
     item.id ||= `${list.id}-option-${counter}`;
-    const isChosen = chosen.has(item.getAttribute(VALUE));
-    item.setAttribute("aria-selected", String(isChosen));
-    item.hidden =
-      (kind === COMBOBOX_MULTIPLE && isChosen) || !item.textContent.toLowerCase().includes(query);
+    item.setAttribute("aria-selected", String(chosen.has(item.getAttribute(VALUE))));
+    item.hidden = !item.textContent.toLowerCase().includes(query);
     mark(item, words);
   }
   for (const group of list.querySelectorAll(`[${GROUP}]`)) {
@@ -263,6 +261,17 @@ const position = (root) => {
   const { input, kind, list, chips } = partsOf(root);
   const anchor = kind === COMBOBOX_MULTIPLE ? chips.parentElement : input;
   place(list, anchor, { gap: GAP, minWidth: anchor.getBoundingClientRect().width });
+};
+
+// the open list of a multi-select next to its box again, whose height its chips changed: on the
+// side it is on, as a list which went to the other one would jump
+const follow = (root) => {
+  const { chips, list } = partsOf(root);
+  if (isOpen(list)) {
+    const box = chips.parentElement.getBoundingClientRect();
+    const side = list.getBoundingClientRect().top < box.top ? "top" : "bottom";
+    place(list, chips.parentElement, { flip: false, gap: GAP, minWidth: box.width, side });
+  }
 };
 
 const open = (root) => {
@@ -382,9 +391,6 @@ const choose = (root, value, label) => {
     .map((item) => item.value)
     .join("\n");
   option.selected = true;
-  if (kind === COMBOBOX_MULTIPLE) {
-    tell(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), { label }));
-  }
   if (
     before !==
     chosenOptions(native)
@@ -393,8 +399,23 @@ const choose = (root, value, label) => {
   ) {
     changed(native);
   }
-  sync(root);
-  close(root);
+  if (kind === COMBOBOX_MULTIPLE) {
+    tell(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), { label }));
+  } else {
+    sync(root);
+    close(root);
+  }
+};
+
+// the widget of a multi-select after its choices changed. An open list is the one the user picks
+// from - what the text or the endpoint left of it: only its marks are brought up to date
+const update = (root) => {
+  if (isOpen(partsOf(root).list)) {
+    renderChips(root);
+    refresh(root);
+  } else {
+    sync(root);
+  }
 };
 
 const unchoose = (root, value) => {
@@ -411,7 +432,27 @@ const unchoose = (root, value) => {
   }
   tell(root, filled(root.getAttribute(`data-${COMBOBOX_REMOVED}`), { label }));
   changed(native);
-  sync(root);
+  update(root);
+};
+
+// an option of the list was picked: the choice of a combobox, which closes it. In a multi-select
+// the option is chosen, or its choice taken back, and the list stays open with the option reached;
+// the text which narrowed it stays too, selected, for the next one typed to replace it
+const pick = (root, item) => {
+  const { input, kind } = partsOf(root);
+  const value = item.getAttribute(VALUE);
+  if (kind !== COMBOBOX_MULTIPLE) {
+    choose(root, value, item.textContent);
+    return;
+  }
+  if (item.getAttribute("aria-selected") === "true") {
+    unchoose(root, value);
+  } else {
+    choose(root, value, item.textContent);
+    update(root);
+  }
+  setActive(root, item);
+  input.select();
 };
 
 // the option of a control which takes any text which the text names: by its value or, whatever
@@ -434,6 +475,9 @@ const addTyped = (root) => {
     return true;
   }
   choose(root, known ? known.value : text, known ? known.label : text);
+  // the text became a choice, and the list all of the options, that one among them
+  sync(root);
+  follow(root);
   return true;
 };
 
@@ -487,11 +531,16 @@ const onEnter = (event, root) => {
   const item = isOpen(list) ? activeItem(root) : null;
   if (item) {
     event.preventDefault();
-    choose(root, item.getAttribute(VALUE), item.textContent);
-  } else if (kind === COMBOBOX_MULTIPLE && root.hasAttribute(`data-${COMBOBOX_CUSTOM}`)) {
-    if (addTyped(root)) {
-      event.preventDefault();
+    pick(root, item);
+    if (kind === COMBOBOX_MULTIPLE) {
+      follow(root);
     }
+  } else if (
+    kind === COMBOBOX_MULTIPLE &&
+    root.hasAttribute(`data-${COMBOBOX_CUSTOM}`) &&
+    addTyped(root)
+  ) {
+    event.preventDefault();
   } else if (isOpen(list)) {
     // an open list with nothing reached: Enter only closes it, it does not send the form
     event.preventDefault();
@@ -518,6 +567,7 @@ const onBackspace = (root) => {
     const last = chosenOptions(native).at(-1);
     if (last) {
       unchoose(root, last.value);
+      follow(root);
     }
   }
 };
@@ -542,6 +592,9 @@ const onKeyDown = (event) => {
     onEscape(event, root);
   } else if (event.key === "Backspace") {
     onBackspace(root);
+  } else if (event.key === "Tab" && partsOf(root).kind === COMBOBOX_MULTIPLE) {
+    // the focus may go to the button of a chip, which is a part of the widget
+    close(root);
   }
 };
 
@@ -588,15 +641,22 @@ const onClick = (event) => {
   }
   const { input, list } = partsOf(root);
   if (item && list.contains(item)) {
+    // the list of a multi-select stays where it is, though the box may have grown: the next option
+    // is under the pointer. It goes back to the box once the pointer leaves it (onMouseOut), and
+    // at once after a touch, which has no pointer to leave it
     if (item.getAttribute("aria-disabled") !== "true") {
-      choose(root, item.getAttribute(VALUE), item.textContent);
+      pick(root, item);
     }
-    input.focus();
+    input.focus({ preventScroll: true });
+    if (touched && partsOf(root).kind === COMBOBOX_MULTIPLE) {
+      follow(root);
+    }
     return;
   }
   const remove = target.closest(`[${PART}=${COMBOBOX_REMOVE}]`);
   if (remove) {
     unchoose(root, remove.closest("li").getAttribute(VALUE));
+    follow(root);
     input.focus();
     return;
   }
@@ -607,10 +667,26 @@ const onClick = (event) => {
   }
 };
 
-// the list is no place for the focus: pressing on it leaves it in the text
+// the list is no place for the focus: pressing on it leaves it in the text, and so does the button
+// of a chip, for which an open list would close in WebKit, where a button takes no focus
+const NO_FOCUS = `[${PART}=${COMBOBOX_LIST}], [${PART}=${COMBOBOX_REMOVE}]`;
+// whether the last press was a touch: not every browser says it of the click which follows
+let touched = false;
+const onPointerDown = ({ pointerType }) => {
+  touched = pointerType === "touch";
+};
+
 const onMouseDown = (event) => {
-  if (event.target instanceof Element && event.target.closest(`[${PART}=${COMBOBOX_LIST}]`)) {
+  if (event.target instanceof Element && event.target.closest(NO_FOCUS)) {
     event.preventDefault();
+  }
+};
+
+const onMouseOut = (event) => {
+  const list = event.target.closest?.(`[${PART}=${COMBOBOX_LIST}]`);
+  const root = list && !list.contains(event.relatedTarget) ? rootOf(list) : null;
+  if (root && partsOf(root).kind === COMBOBOX_MULTIPLE) {
+    follow(root);
   }
 };
 
@@ -621,8 +697,15 @@ const onFocusOut = (event) => {
   }
   if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
     close(root);
-    if (partsOf(root).kind !== COMBOBOX_INPUT_KIND) {
+    const { kind } = partsOf(root);
+    if (kind !== COMBOBOX_INPUT_KIND) {
       showValue(root);
+    }
+    // the text is gone, and what an endpoint suggested for it goes too. The chips stay as they are:
+    // the button of one may be what is being pressed
+    if (kind === COMBOBOX_MULTIPLE) {
+      build(root);
+      refresh(root);
     }
   }
 };
@@ -659,7 +742,7 @@ const onSwap = (event) => {
   }
 };
 
-const onScroll = perFrame(() => {
+const positionOpen = perFrame(() => {
   for (const list of document.querySelectorAll(`[${PART}=${COMBOBOX_LIST}]:popover-open`)) {
     const root = rootOf(list);
     if (root) {
@@ -667,6 +750,13 @@ const onScroll = perFrame(() => {
     }
   }
 });
+
+// what scrolls inside a widget - its list, its text - does not move the widget
+const onScroll = (event) => {
+  if (!rootOf(event.target)) {
+    positionOpen();
+  }
+};
 
 // ---- the enhancement ----------------------------------------------------------------------
 
@@ -682,6 +772,9 @@ const enhance = (root) => {
     return;
   }
   enhanced.add(root);
+  // on the widget, not on the document as the others: WebKit on Linux sends no click for a touch of
+  // what takes no focus, as an option, unless something below the document listens to it
+  root.addEventListener("click", onClick);
   if (kind === COMBOBOX_INPUT_KIND) {
     datalists.set(input, document.getElementById(input.getAttribute("list")));
     // the text shows the label of the value, and a hidden input sends the value in its place; it
@@ -765,8 +858,9 @@ const onReset = (form) => {
 export const install = () => {
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("input", onInput);
-  document.addEventListener("click", onClick);
+  document.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("mousedown", onMouseDown);
+  document.addEventListener("mouseout", onMouseOut);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("htmx:config:request", onConfig);
   document.addEventListener("htmx:after:swap", onSwap);

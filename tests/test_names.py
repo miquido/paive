@@ -61,6 +61,18 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "list_view": lambda name: ui.list_view(label=name),
     "form": lambda name: ui.form(endpoint="/x", label=name),
     "filters": lambda name: ui.filters(endpoint="/x", target="#out", label=name),
+    "filters clear": lambda name: ui.filters(
+        ui.filter_button("F", name="f", options=["a"]),
+        endpoint="/x",
+        target="#out",
+        label="L",
+        clear_label=name,
+    ),
+    "filter_button": lambda name: ui.filter_button(name, name="f", options=["a"]),
+    "filter_button any": lambda name: ui.filter_button("F", name="f", options=["a"], any_text=name),
+    "filter_button clear": lambda name: ui.filter_button(
+        "F", name="f", options=["a"], clear_label=name
+    ),
     "fieldset": ui.fieldset,
     "icon_button": lambda name: ui.icon_button("x", name),
     "icon": lambda name: ui.icon("x", label=name),

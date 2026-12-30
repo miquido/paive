@@ -53,11 +53,11 @@ The conventions are a `Formats` value (`from paive import Formats`):
 
 Put one into the context and every function above, with the components which write numbers and times
 (`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the times of the
-chat, which never write the zone, the week and the today of the calendar of `ui.date_field`),
-follows it; a `formats=` given to a call wins over the context, and outside a context the defaults
-apply. The defaults write exactly what paive always wrote. For an application in several languages
-the `Formats` belongs to the `Language`, see [Localization](localization.md). The decimal and the
-group mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
+chat, which never write the zone, the week and the today of the calendar of a date), follows it; a
+`formats=` given to a call wins over the context, and outside a context the defaults apply. The
+defaults write exactly what paive always wrote. For an application in several languages the
+`Formats` belongs to the `Language`, see [Localization](localization.md). The decimal and the group
+mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
 numbers of an SVG path are never formatted by it.
 
 A moment is converted to the `time_zone` with the offset of that moment, so both sides of a change
@@ -113,8 +113,8 @@ A field is named `<component>_<parameter>`: `ui.table(empty=...)` is `table_empt
 `str | None`, and `None` - the default - means the field; a text given to a call always wins, and
 where the context holds no `Texts` (or there is no context) the English defaults apply, written as
 they always were. The texts of the charts are the `chart` field (a `ChartText`, also taken by
-`text=` of a chart), those of the calendar of `ui.date_field` the `calendar` field (a `CalendarText`
-of `paive.components`, with the names of the months and weekdays) and those of `bind_form` the
+`text=` of a chart), those of the calendar of a date the `calendar` field (a `CalendarText` of
+`paive.components`, with the names of the months and weekdays) and those of `bind_form` the
 `binding` field (a `BindingText`, one message by what went wrong) and those of the answers to a
 failed request the `errors` field (an `ErrorText`, see
 [Error Pages and Toasts](#error-pages-and-toasts)); `page_skip_label` is the skip link of `page`,

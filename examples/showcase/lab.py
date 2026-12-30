@@ -57,15 +57,18 @@ from paive.components import (
     MenuLink,
     NavItem,
     Option,
+    OptionGroup,
     Row,
     Selection,
     SheetSide,
+    Suggestions,
     Tab,
     Term,
     WaterfallMark,
     WaterfallRunning,
     WaterfallSpan,
 )
+from paive.formatting import moment
 from paive.markup import htmx
 from paive.pages import RELEASE
 
@@ -353,6 +356,26 @@ class Contact(State):
 
     name: Annotated[str, Length(min=1, max=40)]
     phone: Annotated[str, Length(max=20)] = ""
+
+
+# when a maintenance may start: in this year, in the time zone of the formats
+type MaintenanceStart = Annotated[
+    datetime,
+    Bounds(min=datetime(2026, 1, 1, tzinfo=UTC), max=datetime(2026, 12, 31, 23, 59, tzinfo=UTC)),
+]
+
+
+class MaintenanceStarts(State):
+    """The start alone, which is checked live."""
+
+    starts: MaintenanceStart
+
+
+class Maintenance(State):
+    """A planned maintenance: each moment is sent as a date and a time."""
+
+    starts: MaintenanceStart
+    ends: datetime | None = None
 
 
 CONTACT_LABELS: Mapping[str, str | FieldText] = {"name": "Full name", "phone": "Phone"}
@@ -678,6 +701,77 @@ def contact_form(
     )
 
 
+class Shifts(State):
+    """What the shifts are filtered by."""
+
+    q: str = ""
+    worker: str | None = None
+    day: date | None = None
+    since: datetime | None = None
+
+
+@view_of(name="lab-shifts")
+def shifts(asked: Shifts, /) -> Node:
+    """What the filters asked for: a date and a moment ask once they are left, or on Enter."""
+    return ui.key_values(
+        Term(name="Search", value=asked.q),
+        Term(name="Worker", value=asked.worker or "Anyone"),
+        Term(name="Day", value="Any" if asked.day is None else asked.day.isoformat()),
+        Term(name="Since", value="Ever" if asked.since is None else moment(asked.since)),
+    )
+
+
+def maintenance_start(
+    value: datetime | Mapping[str, str | Sequence[str]] | None, error: str | None, /
+) -> Node:
+    """The start of a maintenance, checked live: a moment, or what was sent, one half of it too."""
+    return ui.datetime_field(
+        "Starts",
+        name="starts",
+        value=value,
+        min=datetime(2026, 1, 1, tzinfo=UTC),
+        max=datetime(2026, 12, 31, 23, 59, tzinfo=UTC),
+        picker="calendar",
+        required=True,
+        hint="Any time in 2026",
+        error=error,
+        validate_endpoint=check_maintenance_start,
+    )
+
+
+@view_of(name="lab-maintenance")
+def maintenance_form(
+    sent: Mapping[str, str | Sequence[str]] | None = None,
+    refused: FormErrors | None = None,
+    saved: Maintenance | None = None,
+    /,
+) -> Node:
+    """Two moments in a form which the server checks: refused, it shows what was sent."""
+    errors: Mapping[str, str] = {} if refused is None else refused.fields
+    return ui.region(
+        ui.form(
+            None
+            if refused is None
+            else ui.error_summary(*refused.messages, id="lab-window-errors"),
+            maintenance_start(sent, errors.get("starts")),
+            ui.datetime_field("Ends", name="ends", value=sent, error=errors.get("ends")),
+            ui.form_actions(
+                ui.unsaved_status(),
+                ui.button("Plan it", "submit"),
+                ui.button("Reset", "reset", variant="secondary"),
+            ),
+            endpoint=plan_maintenance,
+            label="Maintenance",
+            native_validation=False,
+        ),
+        None
+        if saved is None
+        else ui.message(f"Planned from {moment(saved.starts)}", tone="success"),
+        id=maintenance_form.target(),
+        live="off",
+    )
+
+
 def reviewer_field(name: str, sent: str, /) -> Node:
     """The reviewer, checked live: ``reviewer`` is in a form, ``approver`` is outside of one."""
     return ui.combobox(
@@ -994,8 +1088,10 @@ def sections(base: str) -> Node:
             ui.datetime_field(
                 "Release",
                 name="release",
-                value=datetime(2026, 3, 2, 14, 0, tzinfo=UTC),
+                # off the steps, which are counted from midnight: 14:15 can be chosen
+                value=datetime(2026, 3, 2, 14, 7, tzinfo=UTC),
                 min=datetime(2026, 1, 1, tzinfo=UTC),
+                step=900,
                 hint="In the time zone of the formats of the application",
             ),
             ui.month_field(
@@ -1014,6 +1110,25 @@ def sections(base: str) -> Node:
                 hint="Every other week",
             ),
             title="Times",
+        ),
+        ui.section(
+            ui.filters(
+                ui.field("Search", name="q", type="search"),
+                ui.filter_button("Worker", name="worker", options=ASSIGNEES),
+                ui.date_field("Day", name="day", picker="calendar"),
+                ui.datetime_field("Since", name="since"),
+                endpoint=filtered_shifts,
+                target=shifts.target(),
+                label="Filter shifts",
+            ),
+            shifts(Shifts()),
+            title="Shifts",
+            description="Filters with a date and a moment",
+        ),
+        ui.section(
+            maintenance_form(),
+            title="Maintenance",
+            description="A date and a time under one label, checked together",
         ),
         ui.section(
             ui.waterfall(
@@ -1109,6 +1224,35 @@ def sections(base: str) -> Node:
                 options=["Apple", "Banana", "Cherry"],
                 custom=True,
                 hint="Any fruit may be typed",
+            ),
+            ui.select(
+                "Region",
+                name="region",
+                options=["Europe", "Asia", "Africa"],
+                placeholder="Any region",
+            ),
+            ui.multi_select(
+                "Modules",
+                name="modules",
+                options=[
+                    OptionGroup(label="Content", options=["Instructions", "Knowledge"]),
+                    OptionGroup(
+                        label="Quality",
+                        options=[
+                            "Evaluation",
+                            "Guardrails",
+                            Option(value="Observability", disabled=True),
+                        ],
+                    ),
+                ],
+                values=["Instructions"],
+                placeholder="Search…",
+            ),
+            ui.multi_select(
+                "Members",
+                name="members",
+                options=ASSIGNEES[:2],
+                suggestions=Suggestions(endpoint=actions.suggest_assignee),
             ),
             owner_form("usr_42"),
             reviewers(),
@@ -1488,6 +1632,31 @@ async def delete_contact() -> Response:
         Remove(target=contact_view.target()),
         Close(target=CONTACT_EDITOR),
         ui.toast("Contact deleted.", tone="success"),
+    )
+
+
+@fragment("/lab/shifts")
+async def filtered_shifts(asked: Shifts) -> Response:
+    """What the filters ask for, read from the address."""
+    return update(shifts(asked))
+
+
+@action("/lab/maintenance", limit=LIMIT)
+async def plan_maintenance(submitted: Submitted[Maintenance]) -> Response:
+    """The form again: what was read, or what was sent with what is wrong."""
+    match submitted.result:
+        case FormErrors() as refused:
+            return update(maintenance_form(submitted.values, refused), status_code=422)
+
+        case planned:
+            return update(maintenance_form(submitted.values, None, planned))
+
+
+@action("/lab/maintenance/start", limit=LIMIT)
+async def check_maintenance_start(submitted: Submitted[MaintenanceStarts]) -> Response:
+    """The live check of the start: the whole field again, with what was sent."""
+    return fragment_response(
+        maintenance_start(submitted.values, actions.error_of(submitted, "starts"))
     )
 
 

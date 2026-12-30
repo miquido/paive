@@ -1,8 +1,20 @@
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from typing import Final, Literal, cast, get_args
 
 from paive._context import state_of
-from paive._hooks import ERROR_SUMMARY, FORM_RESET, UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM
+from paive._events import EDIT_LEFT
+from paive._hooks import (
+    ERROR_SUMMARY,
+    FILTER_BUTTON,
+    FILTER_BUTTON_CLEAR,
+    FILTER_BUTTON_VALUE,
+    FILTERS,
+    FILTERS_CLEAR,
+    FORM_RESET,
+    UNSAVED,
+    UNSAVED_CHANGED,
+    UNSAVED_FORM,
+)
 from paive._routing import Address, address_for
 from paive.binding import FieldMessage
 from paive.components._base import (
@@ -10,6 +22,7 @@ from paive.components._base import (
     HEADINGS,
     MARK_ACCENT,
     NEUTRAL_EDGE,
+    STATE_MOTION,
     SYNC_REPLACE,
     TEXT_STYLES,
     Action,
@@ -20,14 +33,35 @@ from paive.components._base import (
     adopts_id,
     element_id,
     focus_ring,
+    names_control,
     optional_name,
     own_id,
+    refuse_unused,
     styled,
     target_selector,
 )
-from paive.components._buttons import action_attributes, pending_rules, split_data
-from paive.components._fields import ERROR_ICON, ERROR_ICON_FORCED, field_group, field_id
+from paive.components._buttons import (
+    action_attributes,
+    button,
+    icon_button,
+    pending_rules,
+    split_data,
+)
+from paive.components._fields import (
+    ERROR_ICON,
+    ERROR_ICON_FORCED,
+    Option,
+    OptionGroup,
+    chosen_value,
+    field_group,
+    field_id,
+    option_label,
+    resolved_options,
+    select_options,
+)
+from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
+from paive.components._text import label_placed
 from paive.markup import (
     Child,
     Element,
@@ -54,9 +88,20 @@ _FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
 # have no Enter - a select, and the inputs which are not editable text (checkbox, radio, range; the
 # trigger grammar takes no attribute selector, ``:read-only`` tells them). Enter fires ``change`` of
 # a text field too, and the request of the second event would abort the one of the first
-# (``this:replace``), logging an ``AbortError``
-_FILTERS_TRIGGER: Final = "submit, change target:select, change target:input:read-only"
+# (``this:replace``), logging an ``AbortError``. A date and a time say ``change`` while they are
+# typed: the script tells the end of the edit, Enter included (``client/edits.js``)
+_FILTERS_TRIGGER: Final = (
+    f"submit, change target:select, change target:input:read-only, {EDIT_LEFT}"
+)
+# the filters of which one is applied: an enabled ``filter_button`` whose chosen option is not the
+# first, the empty one - it is after another one or in a group
+_APPLIED: Final = (
+    f":has([data-{FILTER_BUTTON}] > select:enabled > * ~ option:checked, "
+    f"[data-{FILTER_BUTTON}] > select:enabled > optgroup option:checked)"
+)
 _FORM: Final = htmx.style(
+    # the row of its buttons stands 1.5rem under the last field
+    {"--pvi-form-actions": "0.5rem"},
     display="grid",
     gap="1rem",
     margin=0,
@@ -90,8 +135,12 @@ _FILTERS: Final = htmx.style(
     align_items="end",
     gap="0.5rem",
     margin=0,
+    # what of the filter buttons works by the script alone is not shown without it
+    media={"(scripting: none)": {"--filter-scripted": "none"}},
     when={
         " > div": {"min-width": "10rem"},
+        f" > [data-{FILTERS_CLEAR}]": {"display": "none"},
+        f"{_APPLIED} > [data-{FILTERS_CLEAR}]": {"display": "var(--filter-scripted, inline-flex)"},
         " select": {
             "color": "var(--pv-accent-fg)",
             "font-weight": 500,
@@ -122,7 +171,99 @@ _FILTERS: Final = htmx.style(
         },
     },
 )
-_ACTIONS: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")
+# a filter button: its ``select`` lies over all of the box and is not seen, so the browser opens its
+# list by the pointer, the keys and a touch as of any select, under the box, and tells it to
+# assistive technology; what is seen is drawn under it. Everything follows from the option chosen -
+# only the text of it is written, by the server and then by the script. Without the script the
+# select is a select beside its name, and the rest is not shown (``--filter-scripted``). The edges
+# are those ``filters`` defines
+_UNSET: Final = ':has(> select > option[value=""]:checked)'
+_UNSET_ENABLED: Final = ':has(> select:enabled > option[value=""]:checked)'
+_FILTER_BUTTON: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
+    position="relative",
+    display="inline-flex",
+    align_items="center",
+    gap="0.25rem",
+    box_sizing="border-box",
+    min_width=0,
+    max_width="100%",
+    min_height="2rem",
+    padding_block=0,
+    padding_inline="calc(0.75rem - 1px) calc(0.5rem - 1px)",
+    color="var(--pv-text)",
+    white_space="nowrap",
+    background="var(--pv-surface)",
+    border="1px solid var(--filter-on)",
+    border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
+    media={"(scripting: none)": {"padding": 0, "background": "none", "border": "none"}},
+    when={
+        ":hover": {"border-color": "var(--filter-on-hover)"},
+        ":active": {"border-color": "var(--filter-on-pressed)"},
+        _UNSET_ENABLED: {"border-color": "var(--filter-edge)"},
+        f"{_UNSET_ENABLED}:hover": {"border-color": "var(--filter-edge-hover)"},
+        f"{_UNSET_ENABLED}:active": {"border-color": "var(--filter-edge-pressed)"},
+        ":has(> select:focus-visible)": focus_ring(2),
+        # a name longer than the box is cut short, as the value is
+        " > label": {"min-width": 0, "overflow": "hidden", "text-overflow": "ellipsis"},
+        # the colon, the value and the button which clears it while there is one, else the chevron
+        f" > [data-{FILTER_BUTTON_VALUE}]": {
+            "display": "var(--filter-scripted, block)",
+            "min-width": 0,
+            "overflow": "hidden",
+            "text-overflow": "ellipsis",
+            "color": "var(--pv-accent-fg)",
+            "font-weight": 500,
+        },
+        " > span:last-of-type": {"display": "none", "flex": "none", "color": "var(--pv-icon)"},
+        f" > [data-{FILTER_BUTTON_CLEAR}]": {
+            "display": "var(--filter-scripted, inline-flex)",
+            # over the select, and to the edge of the box, whose padding its icon keeps
+            "position": "relative",
+            "flex": "none",
+            "margin-inline-end": "-0.25rem",
+        },
+        f"{_UNSET} > label > span": {"display": "none"},
+        f"{_UNSET} > [data-{FILTER_BUTTON_VALUE}]": {"display": "none"},
+        f"{_UNSET} > [data-{FILTER_BUTTON_CLEAR}]": {"display": "none"},
+        f"{_UNSET} > span:last-of-type": {"display": "var(--filter-scripted, flex)"},
+        ":has(> select:disabled)": {
+            "color": "var(--pv-text-disabled)",
+            "border-color": "var(--pv-border)",
+        },
+        ":has(> select:disabled) > span": {"color": "var(--pv-text-disabled)"},
+    },
+)
+_FILTER_SELECT: Final = htmx.style(
+    position="absolute",
+    inset="-1px",
+    width="calc(100% + 2px)",
+    height="calc(100% + 2px)",
+    margin=0,
+    padding="0 0.5rem",
+    font="inherit",
+    border="1px solid transparent",
+    border_radius="var(--pv-radius)",
+    cursor="pointer",
+    opacity=0,
+    media={
+        "(scripting: none)": {
+            "position": "static",
+            "width": "auto",
+            "height": "2rem",
+            "opacity": 1,
+        }
+    },
+    when={":disabled": {"cursor": "not-allowed"}},
+)
+_ACTIONS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    gap="0.5rem",
+    margin_block_start="var(--pvi-form-actions, 0)",
+)
 _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "start": None,
     "end": htmx.style(justify_content="flex-end"),
@@ -141,7 +282,7 @@ _ACTIONS_STICKY: Final = htmx.style(
     z_index=10,
     gap="0.75rem",
     margin_inline="calc(-1 * var(--pvi-bleed-inline, 0px))",
-    margin_bottom="calc(-1 * var(--pvi-bleed-end, 0px))",
+    margin_block="0 calc(-1 * var(--pvi-bleed-end, 0px))",
     padding="0.75rem var(--pvi-bleed-inline, 1.25rem)",
     background="var(--pv-surface)",
     border_top="1px solid var(--pv-border)",
@@ -222,6 +363,8 @@ _ERROR_SUMMARY: Final = htmx.style(
 STYLES: Final = Styles.of(
     _FORM,
     _FILTERS,
+    _FILTER_BUTTON,
+    _FILTER_SELECT,
     _ACTIONS,
     *(style for style in _ACTIONS_ALIGN.values() if style is not None),
     _ACTIONS_STICKY,
@@ -231,8 +374,11 @@ STYLES: Final = Styles.of(
 )
 
 
-def _holds_file_input(children: Sequence[Child], /) -> bool:
-    # an ``input type=file`` anywhere below the children - they are walked once, depth first
+def _holds(
+    children: Sequence[Child], found: Callable[[str, Mapping[str, object]], bool], /
+) -> bool:
+    # an element anywhere below the children, told by its tag and its attributes - they are walked
+    # once, depth first
     pending: MutableSequence[Node] = list(flatten(children))
     while pending:
         node: Node = pending.pop()
@@ -241,12 +387,20 @@ def _holds_file_input(children: Sequence[Child], /) -> bool:
 
         elif isinstance(node, Element):
             tag, attributes, nested = node.parts()
-            if tag == "input" and attributes.get("type") == "file":
+            if found(tag, attributes):
                 return True
 
             pending.extend(nested)
 
     return False
+
+
+def _is_file_input(tag: str, attributes: Mapping[str, object], /) -> bool:
+    return tag == "input" and attributes.get("type") == "file"
+
+
+def _is_filter_button(_: str, attributes: Mapping[str, object], /) -> bool:
+    return f"data-{FILTER_BUTTON}" in attributes
 
 
 @adopts_id
@@ -327,7 +481,7 @@ def form_answering(
     if method not in _FORM_METHODS:
         raise MarkupError(f"A form sends with {', '.join(_FORM_METHODS)}, not {method!r}")
 
-    if not multipart and _holds_file_input(children):
+    if not multipart and _holds(children, _is_file_input):
         raise MarkupError(
             "A form with a file field sends only the names of the files: pass multipart=True"
         )
@@ -363,6 +517,7 @@ def filters(
     target: str | Target,
     label: str,
     trigger: str | Trigger | Poll = _FILTERS_TRIGGER,
+    clear_label: str | None = None,
 ) -> Node:
     """Filters: a ``GET`` form sending its fields to ``endpoint`` whenever one changes.
 
@@ -370,15 +525,38 @@ def filters(
     ``routing()`` middleware.
 
     Its answer goes to ``target``. A choice (a select, a checkbox, a radio button, a range) sends
-    as soon as it changes; a text, number or date field sends on ``submit`` - Enter - only. Enter
+    as soon as it changes; a text or number field sends on ``submit`` - Enter - only. Enter
     in a text field fires ``change`` and ``submit`` both, and the second request would abort the
-    first (an ``AbortError`` in the console), so those fields take no part in ``change``. A text
-    area sends nothing by itself (Enter starts a new line in it): its value goes with the next
-    request of another field. A ``trigger`` given replaces this one.
+    first (an ``AbortError`` in the console), so those fields take no part in ``change``. A date, a
+    time, a month, a week and a ``datetime_field`` send once the reader changed them and left them,
+    or on Enter in them. A text area sends nothing by itself (Enter starts a new line in it): its
+    value goes with the next request of another field. A ``trigger`` given replaces this one. A
+    ``datetime_field`` with only its date or only its time filled in is sent blank.
+
+    Where a ``filter_button`` is among the ``children``, a button after them clears every one of
+    them which is applied, in one request, and is shown only while there is one. It is worded
+    ``clear_label``, ``None`` being ``filters_clear_label`` of ``Texts``; given without a
+    ``filter_button`` it is a ``MarkupError``. The other fields keep what they hold. The browser
+    does not put back what these filters held when the page is loaded again on the way back to it:
+    they show what the server wrote, as the list they filter does.
     """
+    clears: bool = _holds(children, _is_filter_button)
+    refuse_unused("clear_label", clear_label, clears, needs="a filter_button")
     return htmx.form(
         *children,
+        button(
+            accessible_name(
+                state_of(Texts).filters_clear_label if clear_label is None else clear_label,
+                what="The button which clears the filters",
+            ),
+            variant="ghost",
+            data={FILTERS_CLEAR: ""},
+        )
+        if clears
+        else None,
         role="search",
+        data={FILTERS: ""},
+        autocomplete="off" if clears else None,
         aria_label=accessible_name(label, what="A filters label"),
         hx_get=address_for(endpoint, "get"),
         hx_target=target_selector(target),
@@ -386,6 +564,93 @@ def filters(
         # a newer filter makes an older answer stale - the newest request replaces any running
         hx_sync=SYNC_REPLACE,
         css=_FILTERS,
+    )
+
+
+@names_control
+def filter_button(
+    label: str,
+    *,
+    name: str,
+    options: Sequence[str | Option | OptionGroup],
+    value: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    disabled: bool = False,
+    any_text: str | None = None,
+    clear_label: str | None = None,
+) -> Node:
+    """A filter of ``filters`` as a button: one value chosen from ``options``, or none.
+
+    Without a value it shows its ``label`` and a chevron, and opens the list of the options. With
+    one it is applied: it shows ``label: value`` and a button which clears it. It is a native
+    ``select`` under the look of a button, so the browser opens the list and the form sends the
+    value under ``name``, each choice as any ``select`` of ``filters`` does. Without the script the
+    select is shown beside its label.
+
+    The first option of the list chooses nothing, worded ``any_text`` (``None`` being
+    ``filter_button_any_text`` of ``Texts``). A filter without a value is sent blank
+    (``status=``), as the empty option of a ``select`` is, which ``bind_form`` reads as a field left
+    empty: its default, or ``None``. Clearing sends one request, and the focus goes to the filter.
+
+    The server writes what is applied from ``value`` - an empty text is none, and one which is not
+    the value of an enabled option an error, as for a ``select``. In the browser the button follows
+    the choice by itself, so the answer of the filters need not write them again.
+
+    The ``id`` is the id of the select, ``pv-<name>`` when not given. ``clear_label`` names the
+    button which clears the filter, ``None`` being ``filter_button_clear_label`` of ``Texts``
+    (``Clear {label} filter``); a text without ``{label}`` is followed by the label.
+    """
+    texts: Texts = state_of(Texts)
+    label = accessible_name(label, what="A filter label")
+    value = chosen_value(value)
+    choices: Sequence[Node] = select_options(options, value=value)
+    control_id: str = field_id(id, name)
+    return htmx.span(
+        htmx.label(label, htmx.span(":", aria_hidden=True), for_=control_id),
+        # read as the value of the select
+        htmx.span(
+            next(
+                (
+                    option_label(option)
+                    for option in resolved_options(options)
+                    if option.value == value
+                ),
+                None,
+            ),
+            aria_hidden=True,
+            data={FILTER_BUTTON_VALUE: ""},
+        ),
+        htmx.select(
+            htmx.option(
+                accessible_name(
+                    texts.filter_button_any_text if any_text is None else any_text,
+                    what="The choice of no value of a filter",
+                ),
+                value="",
+                selected=value is None,
+            ),
+            choices,
+            id=control_id,
+            name=name,
+            disabled=disabled,
+            css=_FILTER_SELECT,
+        ),
+        htmx.span(icon("chevron-down", size="small")),
+        icon_button(
+            "x",
+            label_placed(
+                accessible_name(
+                    texts.filter_button_clear_label if clear_label is None else clear_label,
+                    what="The button which clears a filter",
+                ),
+                label,
+            ),
+            size="small",
+            disabled=disabled,
+            data={FILTER_BUTTON_CLEAR: ""},
+        ),
+        data={FILTER_BUTTON: ""},
+        css=_FILTER_BUTTON,
     )
 
 
@@ -451,7 +716,8 @@ def unsaved_status(
     The client script counts the controls of the form which differ from what the form was given
     - their values as the page wrote them - at each change, and writes ``text`` with ``{count}``,
     ``unsaved_status_text`` of ``Texts`` when not given. A control counts when it has a name, is
-    enabled and is not hidden, a file input does not; a group of radio buttons is one control.
+    enabled and is not hidden, a file input does not; a group of radio buttons is one control, and
+    so are the date and the time of a ``datetime_field``.
     The form is the one the status is in, or the one whose id is ``form``. A checkbox or a radio
     button which differs gets a dot after its label, which says ``changed_text`` to assistive
     technology (``unsaved_status_changed_text``) as part of its name.

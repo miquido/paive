@@ -10,6 +10,7 @@ from paive._moments import shown_moment, wants_seconds
 from paive._routing import Address
 from paive.binding import (
     CHECKED,
+    DATE_PART,
     FieldMessage,
     FieldShape,
     FormErrors,
@@ -21,6 +22,7 @@ from paive.binding import (
     limits_hint,
     limits_refuse,
     shape_named,
+    shown_moment_parts,
     shown_text,
     submitted_texts,
 )
@@ -44,7 +46,9 @@ from paive.components._fields import (
     checkbox,
     checkbox_group,
     counter_id,
+    datetime_field,
     field_id,
+    label_id,
     labelled_input,
     password_field,
     resolved_options,
@@ -173,9 +177,10 @@ def _shown(
         if shape.sensitive:
             continue
 
-        texts: Sequence[str] = submitted_texts(value.get(shape.key))
-        if texts:
-            typed[shape.key] = texts if shape.many else texts[-1:]
+        for key in (shape.key + part for part in shape.parts):
+            if key in value:
+                texts: Sequence[str] = submitted_texts(value[key])
+                typed[key] = texts if shape.many else texts[-1:]
 
     return typed
 
@@ -228,18 +233,8 @@ def _typed_input(
 
 
 def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
-    # the ``min`` and ``max`` of the control, as it shows them: a ``datetime`` as the wall clock of
-    # the zone of the ``Formats`` of the context - computed here, at render time, as ``FieldShape``
-    # keeps the bounds as declared - and none where that wall clock is past an end of the calendar:
-    # the input cannot hold it, and ``bind_form`` still refuses a value past the bound
-    if shape.bounds is None:
-        return None, None
-
-    low, high = (
-        shown_moment(bound) if isinstance(bound, datetime) else bound
-        for bound in (shape.bounds.min, shape.bounds.max)
-    )
-    return low, high
+    # the ``min`` and ``max`` of the control
+    return (None, None) if shape.bounds is None else (shape.bounds.min, shape.bounds.max)
 
 
 def _single_line(
@@ -417,16 +412,53 @@ def _choice(
     )
 
 
+def _moment(
+    shape: FieldShape,
+    words: FieldText,
+    shown: Mapping[str, Sequence[str]],
+    *,
+    cid: str,
+    error: str | None,
+    autocomplete: str | None,
+    focus: bool,
+) -> Node:
+    low, high = (
+        bound if isinstance(bound, datetime) else None
+        for bound in (() if shape.bounds is None else (shape.bounds.min, shape.bounds.max))
+        or (None, None)
+    )
+    _, clock = shown_moment_parts(shown, shape.key)
+    _, step = _typed_input(
+        shape, clock, *(shown_moment(bound) for bound in (low, high) if bound is not None)
+    )
+    return datetime_field(
+        words.label,
+        name=shape.key,
+        id=cid,
+        required=shape.required,
+        autocomplete=autocomplete,
+        autofocus=focus,
+        value=shown,
+        step=None if step == "any" else step,
+        min=low,
+        max=high,
+        picker="calendar" if _has_calendar(shape) else "native",
+        hint=words.hint,
+        error=error,
+    )
+
+
 def _input(
     kind: type[State],
     shape: FieldShape,
     words: FieldText,
-    texts: Sequence[str],
+    shown: Mapping[str, Sequence[str]],
     *,
     cid: str,
     error: str | None,
     focus: bool,
 ) -> Node:
+    texts: Sequence[str] = shown.get(shape.key, ())
     text: str | None = texts[-1] if texts else None
     if shape.kind == "bool":
         _unmarked(kind, shape, "a checkbox", focus=focus)
@@ -467,18 +499,29 @@ def _input(
         kind,
         shape,
         "an input",
-        dated=shape.kind == "date",
+        dated=shape.kind in ("date", "datetime"),
         counted=text_input,
     )
     if shape.kind in _INPUT_TYPES:
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a date or a time, which has no placeholder")
 
+        if shape.kind == "datetime":
+            return _moment(
+                shape,
+                words,
+                shown,
+                cid=cid,
+                error=error,
+                autocomplete=autocomplete,
+                focus=focus,
+            )
+
         low, high = _shown_bounds(shape)
         clock, clock_step = _typed_input(
             shape,
             _clock_of(shape, text),
-            *(at for at in (low, high) if isinstance(at, time | datetime)),
+            *(at for at in (low, high) if isinstance(at, time)),
         )
         return labelled_input(
             words.label,
@@ -554,13 +597,14 @@ def _widget(
     kind: type[State],
     shape: FieldShape,
     words: FieldText,
-    texts: Sequence[str],
+    shown: Mapping[str, Sequence[str]],
     *,
     cid: str,
     error: str | None,
     dropping: bool,
     focus: bool,
 ) -> Node:
+    texts: Sequence[str] = shown.get(shape.key, ())
     if shape.sensitive:
         return _password(kind, shape, words, cid=cid, error=error, focus=focus)
 
@@ -575,7 +619,7 @@ def _widget(
             kind, shape, words, texts, cid=cid, error=error, dropping=dropping, focus=focus
         )
 
-    return _input(kind, shape, words, texts, cid=cid, error=error, focus=focus)
+    return _input(kind, shape, words, shown, cid=cid, error=error, focus=focus)
 
 
 def _hinted(shape: FieldShape, words: FieldText, /) -> FieldText:
@@ -606,8 +650,13 @@ def _derived_ids(
     if shape.control is not None and shape.control.counter:
         ids = [*ids, counter_id(cid)]
 
+    dated: str = cid
+    if shape.kind == "datetime" and not shape.many:
+        dated = f"{cid}{DATE_PART}"
+        ids = [*ids, label_id(cid), *(cid + part for part in shape.parts if part)]
+
     if _has_calendar(shape):
-        ids = [*ids, *calendar_ids(cid)]
+        ids = [*ids, *calendar_ids(dated)]
 
     return ids
 
@@ -660,7 +709,7 @@ def _fields_of(
             kind,
             shape,
             _hinted(shape, words[shape.name]),
-            shown.get(shape.key, ()),
+            shown,
             cid=control_id(prefix, shape.key),
             error=messages.get(shape.key),
             dropping=dropping,
@@ -702,8 +751,8 @@ def fields_of[S: State](
     it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value
     (with the button which reveals what was typed, as ``ui.password_field``),
     an ``int`` a number input of step 1, a ``float`` one of any step, a ``bool`` a checkbox (never
-    required), ``date``, ``time`` and ``datetime`` the input of each (a ``datetime`` is the wall
-    clock of the ``time_zone`` of the ``Formats``, as ``ui.datetime_field``), a ``Literal`` of
+    required), a ``date`` and a ``time`` the input of each, a ``datetime`` a ``ui.datetime_field``
+    (the two inputs of the wall clock of the ``time_zone`` of the ``Formats``), a ``Literal`` of
     ``str`` or ``int`` and every enumeration a ``select`` (a group of checkboxes for a ``Sequence``
     or a ``Set`` of them), a ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText`` a
     ``select`` and a ``Sequence[str]`` given some a group of checkboxes. A ``Sequence`` or a ``Set``
@@ -733,8 +782,8 @@ def fields_of[S: State](
     ``Formats`` of the context; a hint of the application replaces it, whole. ``autocomplete``
     reaches an input, a password, a text area, a select and the inputs of a list of values;
     ``lines`` is taken only by a single ``str`` which is not ``Sensitive`` and has no ``options``,
-    ``picker`` only by a single ``date``, whose input ``"calendar"`` gives the calendar of
-    ``ui.date_field``. A
+    ``picker`` only by a single ``date`` or ``datetime``, whose date input ``"calendar"`` gives the
+    calendar of ``ui.date_field``. A
     ``Control`` which the control of its field cannot take is refused here, where the control is
     chosen - ``bind_form`` does not read it.
 
@@ -808,7 +857,7 @@ def fields_of[S: State](
         the field, or a ``Control`` which the control of its field cannot take (``lines`` on
         anything but a text area - a password, a select, a field given ``options``, any field but a
         single ``str`` -, ``autocomplete`` on a checkbox or a group of them, ``picker`` on
-        anything but a single ``date``), or one marker is
+        anything but a single ``date`` or ``datetime``), or one marker is
         given twice to a field.
     MarkupError
         When the words ask a control for what it has no place for (a placeholder on a checkbox, a

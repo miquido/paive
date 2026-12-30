@@ -84,6 +84,7 @@ from paive.components._fields import (
 from paive.components._forms import (
     error_summary,
     fieldset,
+    filter_button,
     filters,
     form,
     form_actions,
@@ -215,6 +216,7 @@ class ui:
     fieldset = staticmethod(fieldset)
     file_field = staticmethod(file_field)
     filters = staticmethod(filters)
+    filter_button = staticmethod(filter_button)
     flow = staticmethod(flow)
     form = staticmethod(form)
     form_actions = staticmethod(form_actions)

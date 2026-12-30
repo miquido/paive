@@ -25,8 +25,8 @@ once and the main features of the library:
     `collapse=SideCollapse()`), `breadcrumbs`, `nav_tabs`, a `search` above the header with the theme
     and language links (content which does not fit the strip of a collapsing side column), and a
     member row (`list_row` with an `avatar`) at the bottom of the side column
-- a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
-    day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
+- a list with `filters` of `filter_button`s, a sortable `table`, `pagination`, and an activity
+    `timeline` grouped by day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
 - `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while
   the live feed goes on, and a form with a number of rows answers with `Download` - or a toast when
   the number is refused, and nothing is downloaded
@@ -94,7 +94,8 @@ once and the main features of the library:
 
 Open `/lab` for the components no other page has use for - among them `time_field`,
 `datetime_field`, `month_field` and `week_field`, a `date_field` with the calendar of paive
-(`picker="calendar"`), `load_more` in a list, and an action which
+(`picker="calendar"`), a maintenance planned from two moments, whose refused form shows each date
+and time as it was sent, `load_more` in a list, and an action which
 `refusal` answers with a toast - and from there `/guarded`, a page rendered hidden which shows
 itself with its own script. Add `?theme=dark` to any page, or use the links of the side menu: the
 theme lasts for that request only, it is not stored.

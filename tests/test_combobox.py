@@ -479,6 +479,20 @@ def _rule(style: Style, suffix: str, /) -> str:
     return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
 
 
+def test_the_options_of_a_multi_select_have_the_box_of_a_checkbox() -> None:
+    boxed = combobox._CHECKLIST
+    assert boxed.name in render(ui.multi_select("M", name="m", options=["a"]))
+    # the list of a combobox has none
+    assert boxed.name not in render(ui.combobox("C", name="c", options=["a"]))
+    box = _rule(boxed, f" [role=option]:not([data-{OPTION_EMPTY}])::before")
+    assert "width:1rem;height:1rem" in box
+    assert "border:1px solid var(--mark-edge)" in box
+    assert "background:var(--mark-fill)" in _rule(
+        boxed, ' [role=option][aria-selected="true"]::before'
+    )
+    assert "clip-path:polygon(" in _rule(boxed, ' [role=option][aria-selected="true"]::after')
+
+
 def test_every_font_size_of_the_combobox_drop_zone_and_editors_is_a_text_style() -> None:
     sizes = {str(declarations["font-size"]) for declarations in TEXT_STYLES.values()}
     for module in (combobox, _drop_zone, _editors, _editing):

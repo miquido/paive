@@ -34,6 +34,10 @@ charts and data. Changes which need work in an application are marked **Breaking
     language of the request). `limit`, the most bytes of the body, is required with it; a larger
     body is a `413`, one which is no form a `400`. It is refused with `method="delete"`, whose
     fields htmx sends in the query.
+- `refused=` of `@screen`, `@fragment` and `@action`: an async function given the `HTTPException` of
+    a request refused before the function is called - the `404` of the address, the `413` and the
+    `400` of the form -, which returns the answer, or `None` for the standard page or toast. An
+    upload which is too large can be told beside its field.
 - The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
     handlers. The quick start is written with them.
 - `Open(dialog=...)` and `Close(target=...)` (exported by `paive`), changes of `update`: an answer
@@ -47,11 +51,17 @@ charts and data. Changes which need work in an application are marked **Breaking
     texts: `Texts.drop_zone_processing` (`Processing`) and `Texts.drop_zone_progress_label`
     (`Upload of {name}`), the name of the bar.
 - `ui.date_field(picker="calendar")`: a calendar drawn by paive in place of the browser's picker,
-    with the look and the language of the application; `Control(picker="calendar")` is the same for
-    a `date` of `ui.fields_of` and `ui.model_form`. The input stays a date input, and the browser's
+    with the look and the language of the application, and `ui.datetime_field(picker="calendar")` for
+    its date; `Control(picker="calendar")` is the same for a `date` or a `datetime` of
+    `ui.fields_of` and `ui.model_form`. The input stays a date input, and the browser's
     picker stays on touch, in Firefox and without the client script. New: `Texts.calendar` (a
     `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
     buttons) and `Formats.week_start` (`"monday"`).
+- `value` of `ui.datetime_field` takes the submitted values as well (`Submitted.values`, what
+    `read_form` answers), so a refused form shows a date without its time as it was typed. New
+    texts: `Texts.datetime_field_date_label` (`{label}: date`) and `datetime_field_time_label`
+    (`{label}: time`), the names of its inputs, and `BindingText.missing_date` (`Enter the date
+    too`) and `missing_time` (`Enter the time too`).
 - `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
     typed, hidden again when the form is sent or reset; without the client script it is a plain
     password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
@@ -63,11 +73,21 @@ charts and data. Changes which need work in an application are marked **Breaking
     `ui.fields_of` and `ui.model_form`, against the `max` of the `Length`. New texts:
     `Texts.field_counter_text` (`{count} / {limit}`), `Texts.field_counter_left_text` (`Characters
     left: {count}`) and `Texts.field_counter_over_text` (`Characters over the limit: {count}`).
+- `ui.filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None,
+    clear_label=None)`, a filter of `ui.filters` drawn as a button: its name and a chevron, or
+    `name: value` and a button which clears it with one request. It is a native `select`, whose
+    value is sent as that of any select, a cleared one blank, and it follows the choice without an
+    answer of the server. `ui.filters` with one in it writes a button which clears them all, shown
+    while one is applied (`clear_label=`). New texts: `Texts.filter_button_any_text` (`Any`),
+    `Texts.filter_button_clear_label` (`Clear {label} filter`) and `Texts.filters_clear_label`
+    (`Clear all`).
 - `min_label` and `max_label` of `ui.slider`: texts at the ends of the track.
 - `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
     after its label, in the colours of the accent on the chosen tab, and read as a part of its name.
 - `show_share=` of `ui.bar_chart`: the tip of a bar adds its share of the total (`share_head` of
     `ChartText`), for values which are parts of a whole. A negative value is then a `MarkupError`.
+- `labels` of `ChartPending`: the names of the bars to come, written beside the grey bars of a
+    `ui.bar_chart`. The other charts take `labels` of their own and refuse these.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
@@ -97,6 +117,21 @@ charts and data. Changes which need work in an application are marked **Breaking
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
     button of `ui.password_field`, which reveals what was typed. Where it must not be revealed, use
     `ui.field(type="password")` in place of that control of `ui.fields_of`.
+- **Breaking:** `ui.datetime_field`, also as `ui.fields_of` and `ui.model_form` write it, is two
+    inputs under one label, a date and a time, in place of one `datetime-local`. A field `at` is
+    sent as `at-date` (`2026-01-31`) and `at-time` (`08:05`):
+    - `bind_form`, `Submitted` and a declared handler read them as the one `datetime` `at`, so an
+        application which uses these has nothing to do. The one text `at` (`2026-01-31T08:05`) is
+        read as before, and `form_values` and the addresses of handlers write it. Code which reads
+        `at` from the submitted values has to read the two keys, or the `State`.
+    - The id of the field, `pv-at`, is the one of the group of the two, `pv-at-date` and `pv-at-time`
+        are the inputs: a script, a style or a test which looks for the input has to follow.
+    - Only one of the two filled in is a field error, which says what is missing.
+    - `min` and `max` limit the time in the browser only when both are on one day. `Bounds` checks
+        the whole moment, as before.
+    - Several `ui.datetime_field`s of one name are not read as a `Sequence[datetime]` any more: use
+        `ui.value_list(type="datetime-local")`.
+    - A `State` with a `datetime` `at` and a field aliased `at-date` or `at-time` is a `TypeError`.
 - **Breaking:** `ui.text_diff` has the line numbers and the marks of each text at its own left,
     where they were in the middle, between the texts; a changed line is marked on both sides, and
     the place of a line which one side does not have has no fill. The names and the arguments are
@@ -153,6 +188,10 @@ charts and data. Changes which need work in an application are marked **Breaking
     time a calendar or a clock where the browser drew its own; a search shows the button which
     clears it whenever it has a text. The empty option of a `ui.select` is drawn as a placeholder.
 - The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
+- The list of a `ui.multi_select` shows a checkbox before each option and stays open while options
+    are picked, by a click or by Enter; the chosen ones stay in it, checked, and picking one again
+    takes the choice back. Escape, Tab and a click elsewhere close it. It used to close at each
+    choice and to leave out the chosen ones.
 - The hint and the error of a checkbox and a switch stand under the label, the list of
     `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of
     its text.
@@ -163,6 +202,12 @@ charts and data. Changes which need work in an application are marked **Breaking
     bar of one series has the value beside its head, as the tip of a slice has.
 - `ui.json_view` shows its keys without quotes. A selection which is copied still has them.
 - A table of `ui.markdown` is as wide as its content.
+- The legend of a `ui.graph` with a `viewport` is below the frame of the graph; it stood inside it.
+- `ui.form_actions` in a `ui.form` stands 24px below the last field (was 16px). A `sticky` one is
+    where it was.
+- The ring of a button which waits for its answer is 14px (was 16px); the button keeps its width.
+- The bars of a `ui.waterfall` have both ends rounded, the name of a row stands 4px further from its
+    chevron, and a pressed row is lighter.
 - The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
     is unchanged.
 
@@ -219,7 +264,20 @@ charts and data. Changes which need work in an application are marked **Breaking
     its title and its bars hard to see. The `labels` it was given are written.
 - The values at the bars of a chart keep their contrast while another bar is hovered: only the bars
     fade. The tip of a horizontal bar stands beside it and covers no other bar.
-- `ui.line_chart` always labels its last point.
+- `ui.line_chart` always labels its last point, and the label of its first point is no longer cut
+    off at the left.
+- A long label of a button without a place to break no longer widens a phone page: on a narrow
+    screen the label wraps, but not in a `ui.table`, which scrolls. In a `ui.hstack` a button is at
+    least as wide as its longest word, and a `ui.icon_button` keeps its size beside a long text.
+- A date, a time, a month or a week in `ui.filters` could not be applied by itself: neither leaving
+    it nor Enter sent anything. It now sends once it was changed and left, or on Enter, and so does
+    a `ui.datetime_field`, whose half alone is sent blank.
+- A field with a `validate_endpoint` which was checked counts as an unsaved change still, and a
+    reset of the form (`reset=True` after a success too) empties it: the value which was checked
+    became what the form goes back to. An answer which comes after a reset no longer undoes it.
+- A touch of an option of a `ui.combobox` or a `ui.multi_select` chooses it in WebKit on Linux too,
+    which sent no click for it.
+- The details of a row of `ui.waterfall` are indented on the right side of a right-to-left page.
 - The control which shows the data of a chart has the focus ring of the other controls.
 - A long title of a chart, or name in its legend, without a place to break no longer widens the
     page.

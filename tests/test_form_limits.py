@@ -743,24 +743,33 @@ def test_the_limits_reach_the_controls() -> None:
     assert 'max="17:30:15"' in html["clock"]
     # a bound with seconds needs the step of a second
     assert 'step="1"' in html["clock"]
-    assert 'min="2026-01-01T08:00"' in html["moment"]
-    assert 'max="2026-01-01T18:00"' in html["moment"]
+    assert 'min="2026-01-01" max="2026-01-01"' in html["moment"]
+    assert 'min="08:00" max="18:00"' in html["moment"]
     assert "step" not in html["moment"]
 
 
 def test_a_time_with_seconds_shown_or_bounding_gets_the_step_of_a_second() -> None:
     class Times(State):
         clock: time = time(8, 0)
-        moment: Annotated[datetime, Bounds(max=datetime(2026, 1, 1, 18, 0, 30, tzinfo=UTC))] = (
-            datetime(2026, 1, 1, tzinfo=UTC)
-        )
+        moment: Annotated[
+            datetime,
+            Bounds(
+                min=datetime(2026, 1, 1, tzinfo=UTC),
+                max=datetime(2026, 1, 1, 18, 0, 30, tzinfo=UTC),
+            ),
+        ] = datetime(2026, 1, 1, tzinfo=UTC)
+        free: datetime | None = None
 
-    words: Mapping[str, str | FieldText] = {"clock": "Clock", "moment": "Moment"}
-    assert 'max="2026-01-01T18:00:30"' in html_of(Times, words)["moment"]
+    words: Mapping[str, str | FieldText] = {"clock": "Clock", "moment": "M", "free": "F"}
+    assert 'max="18:00:30"' in html_of(Times, words)["moment"]
     assert 'step="1"' in html_of(Times, words)["moment"]
     assert "step" not in html_of(Times, words)["clock"]
     typed = html_of(Times, words, value={"clock": "09:30:15", "moment": "2026-01-01T08:00:05"})
     assert 'step="1"' in typed["clock"]
+    # one half of a moment too
+    half = html_of(Times, words, value={"free-time": "09:30:15"})["free"]
+    assert 'value="09:30:15" step="1"' in half
+    assert "step" not in html_of(Times, words, value={"free-time": "09:30"})["free"]
     # a time the browser writes with seconds of zero has none to step through
     assert "step" not in html_of(Times, words, value={"clock": "09:30:00"})["clock"]
     # a submitted text which is no time is shown as it was typed, without a step
@@ -954,8 +963,8 @@ def test_a_control_which_its_control_cannot_take_is_a_type_error_where_the_contr
     class Clock(State):
         at: Annotated[time, Control(picker="calendar")] = time(8, 0)
 
-    class Moment(State):
-        at: Annotated[datetime, Control(picker="native")] = datetime(2026, 1, 1, tzinfo=UTC)
+    class Moments(State):
+        at: Annotated[Sequence[datetime], Control(picker="native")] = ()
 
     class Area(State):
         body: Annotated[str, Control(lines=2, picker="calendar")] = ""
@@ -969,7 +978,7 @@ def test_a_control_which_its_control_cannot_take_is_a_type_error_where_the_contr
     options = FieldText(label="L", options=["a", "b"])
     for kind, labels, match in (
         (Clock, {}, "Clock.at has a Control with picker, which an input does not take"),
-        (Moment, {}, "Moment.at has a Control with picker, which an input does not take"),
+        (Moments, {}, "Moments.at has a Control with picker, which a list of values does not take"),
         (Area, {}, "Area.body has a Control with picker, which a text area does not take"),
         (Days, {}, "Days.days has a Control with picker, which a list of values does not take"),
         (Check, {}, "Check.on has a Control with picker, which a checkbox does not take"),
@@ -997,6 +1006,27 @@ def test_a_control_which_its_control_cannot_take_is_a_type_error_where_the_contr
         assert field_shapes(kind)[0].control is not None
         built = kind()  # pyright: ignore[reportCallIssue]
         assert bind_form(kind, form_values(built)) == built
+
+
+def test_a_control_with_a_picker_writes_the_calendar_of_a_datetime_field() -> None:
+    first, last = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 12, 31, tzinfo=UTC)
+
+    class Plan(State):
+        due: Annotated[datetime | None, Bounds(min=first, max=last), Control(picker="calendar")]
+
+    html = html_of(Plan, {"due": FieldText(label="Due", hint="Soon")}, value={"due-time": "08:05"})
+    assert html["due"] == render(
+        ui.datetime_field(
+            "Due",
+            name="due",
+            value={"due-time": "08:05"},
+            hint="Soon",
+            min=first,
+            max=last,
+            required=True,
+            picker="calendar",
+        )
+    )
 
 
 @pytest.mark.parametrize("day", [None, date(2026, 3, 10)])
@@ -1415,7 +1445,7 @@ async def test_the_seconds_of_a_datetime_bound_are_those_of_its_wall_clock() -> 
     # Monrovia was 44 minutes and 30 seconds behind UTC in 1960: 12:00Z is 11:15:30 there
     async with ctx.scope("test", Formats(time_zone="Africa/Monrovia", zone_shown=False)):
         html = html_of(Moment, {"at": "At"})["at"]
-        assert 'min="1960-01-01T11:15:30"' in html
+        assert 'min="1960-01-01"' in html
         assert 'step="1"' in html
         assert refused(Moment, {"at": "1960-01-01T11:15:10"}) == {
             "at": "Enter 1960-01-01 11:15:30 or later"
@@ -1449,20 +1479,20 @@ async def test_a_datetime_bound_past_an_end_of_the_calendar_on_the_wall_clock_is
 ):
     async with ctx.scope("test", Formats(time_zone="Asia/Tokyo")):
         html = html_of(Late, {"at": "At"})["at"]
-        assert 'min="2026-01-01T09:00"' in html
+        assert 'min="2026-01-01"' in html
         assert "max=" not in html
 
     async with ctx.scope("test", Formats(time_zone="America/New_York")):
         html = html_of(Early, {"at": "At"})["at"]
         assert "min=" not in html
-        assert 'max="2025-12-31T19:00"' in html
+        assert 'max="2025-12-31"' in html
 
     html = html_of(Edges, {"at": "At"})["at"]
     assert "min=" not in html
     assert "max=" not in html
     # in UTC the bounds of Late and Early have a wall clock
-    assert 'max="9999-12-31T20:00"' in html_of(Late, {"at": "At"})["at"]
-    assert 'min="0001-01-01T02:00"' in html_of(Early, {"at": "At"})["at"]
+    assert 'max="9999-12-31"' in html_of(Late, {"at": "At"})["at"]
+    assert 'min="0001-01-01"' in html_of(Early, {"at": "At"})["at"]
 
 
 @pytest.mark.asyncio

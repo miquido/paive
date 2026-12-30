@@ -52,7 +52,6 @@ class ShowcaseTexts(State):
     assignee: str
     anyone: str
     priority: str
-    any: str
     filter_tasks: str
     task: str
     no_match: str
@@ -176,7 +175,6 @@ ENGLISH = Language(
             assignee="Assignee",
             anyone="Anyone",
             priority="Priority",
-            any="Any",
             filter_tasks="Filter tasks",
             task="Task",
             no_match="No task matches.",
@@ -326,6 +324,8 @@ POLISH = Language(
         # the words of a button, which bandit takes for a password by their name
         password_field_reveal_label="Pokaż: {label}",  # nosec B106
         password_field_hide_label="Ukryj: {label}",
+        datetime_field_date_label="{label}: data",
+        datetime_field_time_label="{label}: godzina",
         json_view_keys="kluczy: {count}",
         json_view_one_key="1 klucz",
         json_view_items="pozycji: {count}",
@@ -354,6 +354,9 @@ POLISH = Language(
         waterfall_warning_text="z ostrzeżeniem",
         waterfall_error_text="nieudany",
         waterfall_more="Pokazano przedziały: {shown} z {total}.",
+        filter_button_any_text="Dowolny",
+        filter_button_clear_label="Wyczyść filtr {label}",
+        filters_clear_label="Wyczyść wszystkie",
         checkbox_set_all_label="Zaznacz wszystko",
         checkbox_set_count_text="{checked} z {total}",
         unsaved_status_text="Niezapisane zmiany: {count}",
@@ -436,6 +439,8 @@ POLISH = Language(
         ),
         chat_log_new_text="Nowe wiadomości: {count}",
         binding=BindingText(
+            missing_date="Podaj też datę",
+            missing_time="Podaj też godzinę",
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
             too_small="Wpisz wartość nie mniejszą niż {min}",
@@ -503,7 +508,6 @@ POLISH = Language(
             assignee="Osoba",
             anyone="Ktokolwiek",
             priority="Priorytet",
-            any="Dowolny",
             filter_tasks="Filtruj zadania",
             task="Zadanie",
             no_match="Żadne zadanie nie pasuje.",

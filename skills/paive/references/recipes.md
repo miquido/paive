@@ -214,6 +214,9 @@ replaces them with the welcome.
     `Literal` of `str` or `int` (and a union of these two alone, `Status | Literal["all"]`, the
     choices of each in their order), each optional too, and `Sequence` or `Set` of them (not of `bool`);
     another type raises `TypeError`, as does a key of `messages` which is no field.
+- `ui.datetime_field("Starts", name="starts")` sends `starts-date` and `starts-time`, read as the one
+    `datetime` `starts`; one of them alone is refused, saying what is missing. Give the refused form
+    the submitted values as they are, `value=values`, and the field shows its half as typed.
 - The message of a failed field is, first that applies: the `FieldError` of its verifier, `messages`
     of its name (the form key or the field name), else a default by type ("Enter a value", "Enter a
     whole number", "Enter a date", "Choose one of the options"...).
@@ -238,7 +241,7 @@ control gets `minlength`, `min` and `max` (no `maxlength`: `bind_form` says a te
 without a `hint` in its `FieldText`, a default hint of the limits ("Characters: at most 80", "From 0
 to 150"; `BindingText.hint_*`; a `hint` of your own replaces it whole); `Annotated[str, Control(lines=3)]` makes a `str` a text
 area (`Control` also takes `autocomplete`, for an input, a text area or a select, and
-`picker="calendar"`, for a `date`, and `counter=True`, which counts the characters of a text against
+`picker="calendar"`, for a `date` or a `datetime`, and `counter=True`, which counts the characters of a text against
 the `max` of its `Length`). The
 `autofocus="<field>"` of `model_form` and `fields_of` gives the control of one field the focus (a
 `ui.error_summary` with errors of fields, placed before the controls, takes it instead). `Annotated` is always the outermost
@@ -1922,7 +1925,7 @@ async def people(request: Request) -> Response:
         ),
         ui.sheet(
             ui.filters(
-                ui.select(
+                ui.filter_button(
                     "Status", name="status", options=[Option(value="active", label="Active")]
                 ),
                 endpoint="people/list",
@@ -2024,7 +2027,7 @@ async def report(preference: str | None) -> str:
 A `formats=` given to one call wins over the context (`moment(at, formats=Formats())`). The
 `datetime` attribute of `time_of` stays UTC. A zone other than `UTC` is read from the time zone
 database - on Windows, install the `tzdata` package. `week_start` (`"sunday"`) is the first day of
-the week in the calendar of `ui.date_field(picker="calendar")`. Equal decimal and group marks and an unknown
+the week in the calendar of a date (`picker="calendar"`). Equal decimal and group marks and an unknown
 zone are refused when the `Formats` is made, so a bad preference fails where it is read, not in
 the middle of a page.
 
@@ -2034,7 +2037,7 @@ Every default text of the library is a field of `Texts` - `Nothing to show.`, `C
 the skip link of a page, the messages of `bind_form` - and is English. Put a `Texts` of the language
 in the context, per request, and every text you did not give to a component yourself follows it. A
 field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
-of the charts are the `chart` field (a `ChartText`), those of the calendar of `ui.date_field`, with
+of the charts are the `chart` field (a `ChartText`), those of the calendar of a date, with
 the names of the months and weekdays, the `calendar` field (a `CalendarText`), those of the form
 binding the `binding` field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText` of
 `ErrorWording`s). `lang` of `Texts` is the language of the texts: the default `lang` of a page and

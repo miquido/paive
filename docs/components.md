@@ -974,7 +974,8 @@ htmx.ul(
 | `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                                                                    |
 | `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                                                                    |
 | `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own                                                       |
-| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                                                                    |
+| `filters(*children, endpoint, target, label, trigger=, clear_label=None)`                                                                                              | A `GET` form which sends its fields when one changes                                                                    |
+| `filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None, clear_label=None)`                                                         | A filter of `filters` as a button: one value of `options`, or none                                                      |
 | `hidden(*, name, value)`                                                                                                                                               | A hidden input                                                                                                          |
 
 Fields:
@@ -998,7 +999,7 @@ Fields:
 | `slider(label, *, name, min, max, step=None, value=None, min_label=None, max_label=None, ...)`               | A range input with its value shown beside the label                                                                                                                                                                                         |
 | `date_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`                | A date input, with `date` values                                                                                                                                                                                                            |
 | `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A time of day input, with `time` values                                                                                                                                                                                                     |
-| `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                             | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
+| `datetime_field(label, *, name, value=None, min=None, max=None, step=None, picker="native", ...)`            | A date and a time under one label, with `datetime` values in the time zone of the `Formats`                                                                                                                                                 |
 | `month_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                | A month input, with `date` values written as their month                                                                                                                                                                                    |
 | `week_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A week input, with `date` values written as their ISO week                                                                                                                                                                                  |
 | `file_field(label, *, name, accept=None, multiple=False, ...)`                                               | A file input                                                                                                                                                                                                                                |
@@ -1349,12 +1350,17 @@ async def signup(request):
     `Status | Literal["all"]`, has the choices of each in their order. Any other type, an optional
     `bool`, and a key of `messages` which is no field, raise `TypeError`. An `int` is ASCII digits
     with an optional sign, a `float` ASCII decimal or exponent notation and finite; `1_000`, `٣`,
-    `nan`, `1e400` are refused. A `datetime` sent without an offset (what a `datetime-local` input,
-    so `datetime_field`, sends) is read as the wall clock of the `time_zone` of the `Formats` of the
-    context, and the field is bound to an aware `datetime` in that zone; a text with an offset is
-    kept as it was sent. A text without an offset which the clocks of that zone show twice (they go
-    back) or never (they go forward) is a field error, with the `BindingText` messages
-    `ambiguous_datetime` and `nonexistent_datetime`
+    `nan`, `1e400` are refused. A `datetime` sent without an offset is read as the wall clock of the
+    `time_zone` of the `Formats` of the context, and the field is bound to an aware `datetime` in
+    that zone; a text with an offset is kept as it was sent. A text without an offset which the
+    clocks of that zone show twice (they go back) or never (they go forward) is a field error, with
+    the `BindingText` messages `ambiguous_datetime` and `nonexistent_datetime`
+- A `datetime` `at` is read from the two inputs of `datetime_field`, `at-date` (`2026-01-31`) and
+    `at-time` (`08:05`), where the form holds either, else from one text `at` (`2026-01-31T08:05`),
+    as `form_values`, an address and an input of type `datetime-local` write it. Both blank is a
+    blank field; a date without a time, or a time without a date, is a field error (`missing_time`
+    and `missing_date` of `BindingText`) and never completed. A `Sequence` or a `Set` of them is
+    read from one text each, as a `value_list` sends them
 - A blank value (empty or whitespace only) is absent: a required field then fails and an optional
     one keeps its default. A scalar sent several times takes the last value which is not blank, a
     sequence takes them all. A `bool` is `True` when it is present, as a checkbox is, `False` when
@@ -1427,16 +1433,16 @@ async def signup(request):
     the control of `ui.fields_of` is written where that is no word: `lines` makes a single `str`
     which is not `Sensitive` a text area of that many rows, `autocomplete` goes to an input (a text,
     a password, a `UUID`, a number, a date, a time or a datetime), a text area and a select, and
-    `picker="calendar"` gives the input of a single `date` the
+    `picker="calendar"` gives a single `date` or `datetime` the
     [calendar of `ui.date_field`](#the-calendar-of-a-date-field), and `counter=True` counts the
     characters of a text against the `max` of its `Length` (the [counter](#forms-and-validation) of
     `ui.field` and `ui.text_area`). `Control()` with nothing set changes nothing. A `Control` on a
     field which cannot take it - `lines` on anything but a text area (a select made by `options`
-    too), `autocomplete` on a checkbox or a group of checkboxes, `picker` on anything but the input
-    of a single `date`, `counter` on anything but a text input or a text area with such a `max` - is
-    a `TypeError` of `ui.fields_of` and `ui.model_form`, which choose the control; `bind_form` and
-    `form_values` do not read a `Control` at all. Which control takes the focus is not a marker: it
-    is the `autofocus` of the call
+    too), `autocomplete` on a checkbox or a group of checkboxes, `picker` on anything but a single
+    `date` or `datetime`, `counter` on anything but a text input or a text area with such a `max` -
+    is a `TypeError` of `ui.fields_of` and `ui.model_form`, which choose the control; `bind_form`
+    and `form_values` do not read a `Control` at all. Which control takes the focus is not a marker:
+    it is the `autofocus` of the call
 - `FieldError(message, field=None)` may also be raised by the `__init__` of the `State`, for a check
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
@@ -1537,18 +1543,18 @@ async def settings(request):
 - The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
     a default), `str` marked `Sensitive` a password input which never holds a value, with the button
     of `password_field` which reveals what was typed, `int` a number input of step 1, `float` one of
-    any step, `bool` a checkbox (never required), `date`, `time` and `datetime` their inputs (a
-    `datetime` as the wall clock of the `time_zone` of the `Formats`, as `datetime_field`; the
-    fractions of a second are lost, and a time with seconds sets `step=1`), `Literal` of `str` or
-    `int`, every enumeration and a union of these a `select` and a `Sequence` or `Set` of them a
-    group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
-    enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
-    `options` a group of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
-    `time` or `datetime` given no `options` is a `ui.value_list`: one input of the kind a single
-    such field has for each value, in order with repeats kept (a `Set` in the order of its texts),
-    which can be added to and removed from. An optional field (`X | None`) is its base. A `str` is a
-    single line - the browser drops the line breaks of what is typed in a text input - unless it is
-    marked `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
+    any step, `bool` a checkbox (never required), `date` and `time` their inputs and `datetime` a
+    `datetime_field`, the wall clock of the `time_zone` of the `Formats` (the fractions of a second
+    are lost, and a time with seconds sets `step=1`), `Literal` of `str` or `int`, every enumeration
+    and a union of these a `select` and a `Sequence` or `Set` of them a group of checkboxes. The
+    value of an option is the text of the value (`str(member.value)` for an enumeration). A `str`,
+    `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given `options` a group of
+    checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`, `time` or `datetime`
+    given no `options` is a `ui.value_list`: one input of the kind a single such field has for each
+    value, in order with repeats kept (a `Set` in the order of its texts), which can be added to and
+    removed from. An optional field (`X | None`) is its base. A `str` is a single line - the browser
+    drops the line breaks of what is typed in a text input - unless it is marked
+    `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
     `TypeError` on anything but a single `str` which is not `Sensitive` and has no `options`;
     `autocomplete` reaches an input, a text area, a select - one made by `options` or of a single
     `Literal` or enumeration too - and the inputs of a value list, and is a `TypeError` on a checkbox
@@ -1683,12 +1689,28 @@ def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
 `filters`:
 
 - A `GET` form with `role="search"` named by `label`. A choice (a select, checkbox, radio button,
-    range) sends as soon as it changes; a text, number or date field sends on `submit`, that is
-    Enter, only: Enter in a text field fires `change` and `submit` both, and the second request
-    would abort the first. A text area sends nothing by itself, as Enter in it starts a new line:
-    its text goes along with the next request of another control of the form. A `trigger` given
-    replaces the default. The answer is placed in `target`, and a newer request replaces one still
-    running
+    range) sends as soon as it changes; a text or number field sends on `submit`, that is Enter,
+    only: Enter in a text field fires `change` and `submit` both, and the second request would abort
+    the first. A date, a time, a month, a week and a `datetime_field` send once they were changed
+    and left, or on Enter in them, one request each; a `datetime_field` with only its date or only
+    its time filled in is sent blank, so the other filters go on working. A text area sends nothing
+    by itself, as Enter in it starts a new line: its text goes along with the next request of
+    another control of the form. A `trigger` given replaces the default. The answer is placed in
+    `target`, and a newer request replaces one still running
+- A `filter_button` is a filter of one value, drawn as a button: its `label` and a chevron while
+    nothing is chosen, `label: value` and a button which clears it once it is applied. A press opens
+    the list of the `options`, whose first one, worded `any_text`, chooses nothing. It is a native
+    `select` under the look of a button: the browser opens the list and tells it to assistive
+    technology, the form sends the value under `name`, and without the script the select is shown
+    beside its label. The server writes what is applied from `value`; in the browser the button
+    follows the choice by itself, so the answer need not hold the filters
+- Clearing a filter gives the focus to it and sends one request, in which it is blank (`status=`),
+    as the empty option of a `select` is sent; `bind_form` reads it as a field left empty, so
+    declare the field of a filter optional or with a default. Where `filters` holds a
+    `filter_button` it writes a last button, worded `clear_label`, which is shown while one of them
+    is applied and clears them all in one request; the other fields keep what they hold. When the
+    page is loaded again on the way back to it, the browser does not put back what these filters
+    held: they show what the server wrote, as the list does
 
 ```python
 from paive import Target, ui
@@ -1697,7 +1719,8 @@ RESULTS = Target(id="results")
 
 ui.filters(
     ui.field("Search", name="q", type="search"),
-    ui.select("Status", name="status", options=["open", "closed"]),
+    ui.filter_button("Status", name="status", options=["open", "closed"], value="open"),
+    ui.filter_button("Channel", name="channel", options=["web", "store"], any_text="Any channel"),
     endpoint="orders",
     target=RESULTS,
     label="Filter orders",
@@ -1833,8 +1856,13 @@ async def people(request: Request) -> Response:
     once it is closed, clears the text (and the choice of a `combobox`), `Home` and `End` move in
     the text, `Tab` leaves it. In a `multi_select` `Backspace` in the empty input removes the last
     chip; with `custom=True` `Enter` adds the text typed when it is none of the options (the same
-    text as an option, in any case, chooses that option), and a chosen option is not offered again.
-    The focus never leaves the input: the option reached is named by `aria-activedescendant`.
+    text as an option, in any case, chooses that option). The focus never leaves the input: the
+    option reached is named by `aria-activedescendant`.
+- **Picking several.** The list of a `multi_select` shows a checkbox before each option, those
+    chosen checked, and stays open: a click or `Enter` chooses an option, and again takes the choice
+    back. The checkbox is only drawn - `aria-selected` tells the choice. The list does not move
+    under the pointer as the chips make the box grow. The text which narrowed it stays, selected, so
+    the next one typed replaces it. `Escape`, `Tab` and a click elsewhere close the list.
 - **What was typed is bold** in the options which hold it, in any case, also in those a
     `suggestions` endpoint answers. The option keeps its whole text as its name, so a screen reader
     does not read it in pieces.
@@ -1912,11 +1940,12 @@ ui.form(
 
 ### Dates and times
 
-`date_field`, `time_field`, `datetime_field`, `month_field` and `week_field` are the inputs of type
-`date`, `time`, `datetime-local`, `month` and `week` with the values given as Python values and
-written for you: `value`, `min` and `max` are a `date`, a `time`, a `datetime`, and a `date` of the
-month or of the week. Everything else is the one of `field`: `id`, `required`, `autocomplete`,
-`autofocus`, `hint`, `error`, `readonly`, `disabled` and `validate_endpoint`.
+`date_field`, `time_field`, `month_field` and `week_field` are the inputs of type `date`, `time`,
+`month` and `week`, and `datetime_field` a `date` and a `time` beside each other, with the values
+given as Python values and written for you: `value`, `min` and `max` are a `date`, a `time`, a
+`datetime`, and a `date` of the month or of the week. Everything else is the one of `field`: `id`,
+`required`, `autocomplete`, `autofocus`, `hint`, `error`, `readonly`, `disabled` and
+`validate_endpoint`.
 
 ```python
 from datetime import UTC, date, datetime, time
@@ -1936,28 +1965,92 @@ ui.week_field("Sprint", name="sprint", value=date(2026, 3, 9), step=2)
 ```
 
 - A date is written as `2026-01-31` (a `datetime` is written as its date), a time as `09:05`, a
-    moment as `2026-01-31T09:05`, a month as `2026-03` (the day is dropped) and a week as the ISO
-    week which holds the date, `2026-W10`: its year is the ISO one, so the 31st of December 2026 and
-    the 1st of January 2027 are both `2026-W53`. A time and a moment are written with `:SS` when the
+    moment as one of each, a month as `2026-03` (the day is dropped) and a week as the ISO week
+    which holds the date, `2026-W10`: its year is the ISO one, so the 31st of December 2026 and the
+    1st of January 2027 are both `2026-W53`. A time and a moment are written with `:SS` when the
     `step` is below a minute or a value has seconds; a time zone and the fractions of a second are
     dropped from a `time`
 - `step` is a whole number of days, months and weeks for a `date_field`, a `month_field` and a
     `week_field`, and in seconds for a `time_field` and a `datetime_field`
-- `datetime-local` has no time zone, so `datetime_field` writes the wall clock of the `time_zone` of
-    the `Formats` of the context: a `datetime` without a time zone is UTC (as in
+- The inputs have no time zone, so `datetime_field` writes the wall clock of the `time_zone` of the
+    `Formats` of the context: a `datetime` without a time zone is UTC (as in
     [Formatting](frontend.md#formatting)), one with a time zone is converted. `date_field`,
     `month_field` and `week_field` take the date of a `datetime` on that wall clock too. `bind_form`
-    reads the text back in the same zone, see [Forms and Validation](#forms-and-validation)
+    reads it back in the same zone, see [Forms and Validation](#forms-and-validation)
 - A `min` after the `max` of a `date_field` (as days), a `month_field` (as months), a `week_field`
     (as weeks) or a `datetime_field` (as moments) and a `step` which is not above zero are a
     `MarkupError`. A `time_field` takes a `min` after its `max`, a range over midnight (22:00 to
     06:00, a night shift). A `value` outside `min` and `max` is written as it is, and the browser
     shows it as invalid. As for any limit, the browser checks it: the server checks what it gets
 
+#### A date with a time
+
+`datetime_field` is a group of two inputs, a date and a time, which are one field: one label, one
+hint and one error, and one value for `bind_form`.
+
+```python
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+
+from haiway import State
+from starlette.responses import Response
+
+from paive import FormErrors, Node, Submitted, action, ui, update, view
+
+
+class Release(State):
+    at: datetime
+
+
+@view
+def release_form(
+    sent: Mapping[str, str | Sequence[str]] | None = None, error: str | None = None
+) -> Node:
+    return ui.vstack(
+        ui.form(
+            ui.datetime_field("Release", name="at", required=True, value=sent, error=error),
+            ui.form_actions(ui.button("Plan", "submit")),
+            endpoint=plan_release,
+            label="Release",
+        )
+    )
+
+
+@action("/release", limit=4096)
+async def plan_release(submitted: Submitted[Release]) -> Response:
+    match submitted.result:
+        case FormErrors() as refused:
+            form = release_form(submitted.values, refused.fields.get("at"))
+            return update(form, status_code=422)
+
+        case release:
+            return update(ui.toast(f"Planned for {release.at:%Y-%m-%d %H:%M}"))
+```
+
+- With the `name` `at` it sends `at-date` (`2026-01-31`) and `at-time` (`08:05`), which `bind_form`
+    reads as the `datetime` `at`. Code which reads the form without `bind_form` reads the two keys
+- Its `id`, `pv-<name>` when not given, is the one of the group, which `error_summary` links to: the
+    focus goes to the input which is wrong. The inputs are `<id>-date` and `<id>-time`. The label
+    focuses the date, and each input has a name of its own for assistive technology,
+    `Texts.datetime_field_date_label` (`{label}: date`) and `datetime_field_time_label`
+    (`{label}: time`)
+- With only one of the two filled in `bind_form` refuses the field and says which is missing, and
+    the error marks that input alone. To show what was typed, one of the two alone as well, `value`
+    takes what was submitted as it is, the mapping `bind_form` was given: the field finds its own
+    texts in it
+- `min` and `max` limit the date. They limit the time only when both are on one day: on any other
+    the limit of the time depends on the date chosen, and the server checks it (`Bounds`)
+- A `step` of whole days steps the date; the steps of any other are counted from `min`, or from
+    midnight without one, not from the `value`
+- `picker="calendar"` gives the date the calendar below
+- `validate_endpoint` is asked once the reader changed the moment and left both inputs, not on the
+    way from the date to the time. `unsaved_status` counts the two as one change
+
 #### The calendar of a date field
 
 The picker of a date input is the browser's own and looks different in each. `picker="calendar"`
-puts a calendar drawn by paive in its place, with the look and in the language of the application:
+puts a calendar drawn by paive in its place, with the look and in the language of the application,
+also for the date of a `datetime_field`:
 
 ```python
 from datetime import date
@@ -2941,9 +3034,11 @@ While the data is on the way, give `ChartPending()` as the `data` (`bar_chart`, 
 the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars over the `labels` where the
 chart takes them, or a grey ring, with no values, no table and `aria-busy` on the figure, which is
 not dimmed; `ChartPending(text=...)` words it, else it says `loading` of the `ChartText`
-(`Loading`). A chart with no data keeps its plot: the gridlines without numbers, the category labels
-where the chart has some (`labels` without series), and the `empty` text in the middle of it (a
-donut: a grey ring with the text in its hole).
+(`Loading`). The names of the bars of a `bar_chart` come with its values: where they are known
+before, `ChartPending(labels=[...])` writes them, with a grey bar for each (the other charts refuse
+these `labels`). A chart with no data keeps its plot: the gridlines without numbers, the category
+labels where the chart has some (`labels` without series), and the `empty` text in the middle of it
+(a donut: a grey ring with the text in its hole).
 
 ```python
 from paive import ui
@@ -3057,9 +3152,9 @@ A node can say where it is in the board's way: a `status` (a `GraphStatus`, a ba
 its `label` as the title, then the badge, then the description, 8px apart, and the `content` after
 them; a node with neither draws its `content`, or its `label`, as before. `line="dashed"` draws the
 edge of a node dashed, for one which is skipped or optional; its text stays as readable, as the node
-can still be used. A `legend` under the graph (outside the zoom) is a list of `GraphLegendItem`s,
-each a sample of a `tone` and `line` of a link with its `label`: only the items some link of the
-graph has are drawn, and the list is named by `Texts.graph_legend_label`.
+can still be used. A `legend` under the graph (below the frame of a `viewport`) is a list of
+`GraphLegendItem`s, each a sample of a `tone` and `line` of a link with its `label`: only the items
+some link of the graph has are drawn, and the list is named by `Texts.graph_legend_label`.
 
 ```python
 from paive import ui

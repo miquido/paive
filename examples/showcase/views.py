@@ -535,21 +535,20 @@ def tasks_panel(
             ),
             ui.filters(
                 ui.field(words.title, name="q", type="search", value=query.q),
-                ui.select(
+                ui.filter_button(
                     words.assignee,
                     name="assignee",
                     options=ASSIGNEES,
                     value=query.assignee,
-                    placeholder=words.anyone,
+                    any_text=words.anyone,
                 ),
-                ui.select(
+                ui.filter_button(
                     words.priority,
                     name="priority",
                     options=[
                         Option(value=name, label=words.priorities[name]) for name in PRIORITIES
                     ],
                     value=query.priority,
-                    placeholder=words.any,
                 ),
                 ui.hidden(name="status", value=query.status),
                 endpoint=pages.tasks_list,
@@ -623,6 +622,24 @@ def title_field(title: str, error: str | None) -> Node:
         max_length=TITLE_MAX,
         hint=f"Up to {TITLE_MAX} characters",
         validate_endpoint=actions.validate_title,
+    )
+
+
+@view
+def attachments_field(error: str | None, /) -> Node:
+    """The files of a task, a view of their own: files refused as too large replace it alone."""
+    return ui.region(
+        ui.drop_zone(
+            "Attachments",
+            name="attachments",
+            accept=ATTACHMENT_TYPES,
+            max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
+            max_files=ATTACHMENT_FILES,
+            hint="Text, PDF or image files; only the names are kept",
+            error=error,
+        ),
+        id=attachments_field.target(),
+        live="off",  # the error is an alert itself
     )
 
 
@@ -755,14 +772,7 @@ def task_form(
                     rows=4,
                     error=errors.get("metadata"),
                 ),
-                ui.drop_zone(
-                    "Attachments",
-                    name="attachments",
-                    accept=ATTACHMENT_TYPES,
-                    max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
-                    max_files=ATTACHMENT_FILES,
-                    hint="Text, PDF or image files; only the names are kept",
-                ),
+                attachments_field(None),
                 ui.hidden(name="source", value="web"),
                 ui.form_actions(
                     ui.button("Save", "submit", icon="check"),

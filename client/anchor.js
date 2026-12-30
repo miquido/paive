@@ -15,15 +15,18 @@ const invokerOf = (panel) => {
 
 // where the panel goes vertically: on the preferred side of the anchor, GAP away, and on the other
 // where it does not fit there but fits on the other. Where it fits neither, it is on the side with
-// more room and limited to it ("limit"), which its own overflow makes scrollable
-const vertical = (anchor, height, side, gap) => {
+// more room and limited to it ("limit"), which its own overflow makes scrollable. Without "flip" it
+// stays on the preferred side whatever the room
+const vertical = (anchor, height, side, { flip, gap }) => {
   const room = {
     bottom: window.innerHeight - anchor.bottom - gap - MARGIN,
     top: anchor.top - gap - MARGIN,
   };
   const other = side === "bottom" ? "top" : "bottom";
   const chosen =
-    height > room[side] && (height <= room[other] || room[other] > room[side]) ? other : side;
+    flip && height > room[side] && (height <= room[other] || room[other] > room[side])
+      ? other
+      : side;
   const limit = Math.max(0, room[chosen]);
   const shown = Math.min(height, limit);
   const top = chosen === "bottom" ? anchor.bottom + gap : anchor.top - gap - shown;
@@ -129,7 +132,7 @@ const perFrame = (run) => {
 const place = (
   panel,
   invoker,
-  { area = "start", side = "bottom", gap = 0, minWidth = null } = {},
+  { area = "start", side = "bottom", flip = true, gap = 0, minWidth = null } = {},
 ) => {
   const style = panel.id ? (ensureSheet(), prune(panel.id), ruleOf(panel.id).style) : panel.style;
   style.cssText = minWidth === null ? "" : `min-width: ${minWidth}px;`;
@@ -138,7 +141,7 @@ const place = (
     side === ANCHOR_END
       ? beside(anchor, panel, gap, invoker)
       : {
-          ...vertical(anchor, panel.offsetHeight, side, gap),
+          ...vertical(anchor, panel.offsetHeight, side, { flip, gap }),
           left: horizontal(anchor, panel.offsetWidth, area, invoker),
         };
   style.setProperty("position-area", "none");

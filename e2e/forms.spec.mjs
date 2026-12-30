@@ -5,6 +5,8 @@ const NEEDS_TITLE = /Enter a title/u;
 const TOO_SHORT = /Characters: at least 3/u;
 const TOO_LONG = /Characters: at most 40/u;
 const URLENCODED = /^application\/x-www-form-urlencoded/u;
+const SETTLED = 300;
+const VALIDATE_TEAM = /\/tasks\/validate-team$/u;
 const VALIDATE = /\/tasks\/validate-title$/u;
 
 test("an invalid submit focuses the error summary and shows the field error", async ({ page }) => {
@@ -121,4 +123,84 @@ test("a model form refused with 422 comes back with its errors, and a saved one 
   await expect(rating).toHaveValue("3");
   await expect(summary).toHaveCount(0);
   await expect(title).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("the buttons of a form stand 24px under its last field, and one in flight keeps its width", async ({
+  page,
+}) => {
+  await page.goto("/tasks/new");
+  const save = page.getByRole("button", { exact: true, name: "Save" });
+  const gap = await save.evaluate((button) => {
+    const row = button.parentElement;
+    let above = row.previousElementSibling;
+    while (above.getBoundingClientRect().height === 0) {
+      above = above.previousElementSibling;
+    }
+    return row.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeCloseTo(24, 0);
+
+  const measured = await save.evaluate((button) => {
+    const rest = button.getBoundingClientRect().width;
+    button.classList.add("htmx-request");
+    const ring = getComputedStyle(button, "::before");
+    return {
+      grown: button.getBoundingClientRect().width - rest,
+      height: ring.height,
+      width: ring.width,
+    };
+  });
+  expect(measured).toEqual({ grown: 0, height: "14px", width: "14px" });
+});
+
+test("an answer to what was typed before a reset does not bring it back", async ({ page }) => {
+  await page.goto("/tasks/new");
+  const title = page.getByRole("textbox", { name: TITLE });
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(VALIDATE, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const answer = page.waitForResponse((response) => VALIDATE.test(response.url()));
+  const asked = page.waitForRequest((request) => VALIDATE.test(request.url()));
+  await title.fill("Typed before the reset");
+  await title.press("Tab");
+  await asked;
+  await title.evaluate(({ form }) => form.reset());
+  release();
+  await (await answer).finished();
+  await page.waitForTimeout(SETTLED);
+  await expect(title).toHaveValue("");
+});
+
+test("a field and a choice which were checked live keep what the form was given", async ({
+  page,
+}) => {
+  await page.goto("/tasks/new");
+  const title = page.getByRole("textbox", { name: TITLE });
+  const typed = uniqueTitle("Checked and reset");
+  const answered = (path) => page.waitForResponse((response) => path.test(response.url()));
+  let answer = answered(VALIDATE);
+  await title.fill(typed);
+  await title.press("Tab");
+  await answer;
+  await expect(title).toHaveAttribute("value", "");
+  await expect(title).toHaveValue(typed);
+
+  const team = page.locator("#pv-team-native");
+  answer = answered(VALIDATE_TEAM);
+  await page.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option").nth(1).click();
+  await answer;
+  await expect.poll(() => team.evaluate(({ value }) => value)).not.toBe("");
+  await expect
+    .poll(() => team.evaluate(({ selectedOptions }) => selectedOptions[0].defaultSelected))
+    .toBe(false);
+
+  await title.evaluate(({ form }) => form.reset());
+  await expect(title).toHaveValue("");
+  expect(await team.evaluate(({ value }) => value)).toBe("");
 });

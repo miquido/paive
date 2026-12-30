@@ -1366,3 +1366,31 @@ test("a node with the focus is never under the toolbar of the viewport", async (
   }
   expect(clashes).toEqual([]);
 });
+
+test("the legend of a graph in a viewport is under its frame, not in it", async ({ page }) => {
+  await page.goto("/flow");
+  const graph = large(page);
+  await attached(graph);
+  // the legend of the pipeline, put where a graph in a viewport has its own
+  const legend = pipeline(page).getByRole("list", { exact: true, name: "Legend" });
+  await legend.evaluate(
+    (list, root) => root.append(list.cloneNode(true)),
+    await graph.elementHandle(),
+  );
+  const drawn = await graph.evaluate((root) => {
+    const frame = getComputedStyle(root, "::before");
+    const { bottom, left, right, top } = root.getBoundingClientRect();
+    const list = root.lastElementChild;
+    const item = list.firstElementChild.getBoundingClientRect();
+    const view = root.querySelector(":scope > [data-graph-view]").getBoundingClientRect();
+    return {
+      ends: Math.round(bottom - list.getBoundingClientRect().bottom),
+      filled: frame.backgroundColor !== getComputedStyle(root).backgroundColor,
+      height: Math.round(Number.parseFloat(frame.height) - (view.bottom - top)),
+      indent: Math.round(item.left - left),
+      under: Math.round(item.top - view.bottom),
+      width: Math.round(Number.parseFloat(frame.width) - (right - left)),
+    };
+  });
+  expect(drawn).toEqual({ ends: 0, filled: true, height: 0, indent: 0, under: 12, width: 0 });
+});

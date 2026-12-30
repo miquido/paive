@@ -379,6 +379,12 @@ async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
     for each form, for texts in the language of the request. Urlencoded and multipart forms are both read, by the
     content type. Above the limit is a `413`, no form a `400`, a bad address a `404` with the body
     unread, all without the handler.
+- `refused=` of `screen`, `fragment` and `action` answers those three itself:
+    `async def files_refused(exc: HTTPException) -> Response | None`, `None` being the standard page
+    or toast. It runs in the context of the request (`current_request()`, `Texts`, addresses). The
+    body is unread, so answer with the view of the one field, not of the form, and the status:
+    `update(files_field("Too large."), status_code=exc.status_code)`. What the function raises, and
+    an address no route matches (a text for an `int` in the path), do not come to it.
 - `submitted.values` are all the texts as sent (blank ones too), `submitted.files` the files by field.
 - `save_task.at(task_id=7)` leaves the form out; a call takes it first:
     `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`.
