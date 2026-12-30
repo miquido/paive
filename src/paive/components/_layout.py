@@ -163,7 +163,13 @@ _COLUMNS_LAYOUTS: Final[Mapping[Literal["sidebar", "even"], Style | None]] = {
 # its container
 _ITEMS_SHRINK: Final = {" > *": {"min-width": 0}}
 _VSTACK: Final = htmx.style(display="flex", flex_direction="column", when=_ITEMS_SHRINK)
-_HSTACK: Final = htmx.style(display="flex", flex_direction="row", when=_ITEMS_SHRINK)
+_HSTACK: Final = htmx.style(
+    # a button shrinks as any other child: its label wraps on a phone
+    {"--pvi-button-shrink": 1},
+    display="flex",
+    flex_direction="row",
+    when=_ITEMS_SHRINK,
+)
 _FLOW: Final = htmx.style(display="flex", flex_wrap="wrap")
 _GRID: Final = htmx.style(display="grid", when=_ITEMS_SHRINK)
 _WRAP: Final = htmx.style(flex_wrap="wrap")

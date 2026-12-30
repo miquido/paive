@@ -95,6 +95,8 @@ _APPLIED: Final = (
     f"[data-{FILTER_BUTTON}] > select:enabled > optgroup option:checked)"
 )
 _FORM: Final = htmx.style(
+    # the row of its buttons stands 1.5rem under the last field
+    {"--pvi-form-actions": "0.5rem"},
     display="grid",
     gap="1rem",
     margin=0,
@@ -247,7 +249,13 @@ _FILTER_SELECT: Final = htmx.style(
     },
     when={":disabled": {"cursor": "not-allowed"}},
 )
-_ACTIONS: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")
+_ACTIONS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    gap="0.5rem",
+    margin_block_start="var(--pvi-form-actions, 0)",
+)
 _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "start": None,
     "end": htmx.style(justify_content="flex-end"),
@@ -266,7 +274,7 @@ _ACTIONS_STICKY: Final = htmx.style(
     z_index=10,
     gap="0.75rem",
     margin_inline="calc(-1 * var(--pvi-bleed-inline, 0px))",
-    margin_bottom="calc(-1 * var(--pvi-bleed-end, 0px))",
+    margin_block="0 calc(-1 * var(--pvi-bleed-end, 0px))",
     padding="0.75rem var(--pvi-bleed-inline, 1.25rem)",
     background="var(--pv-surface)",
     border_top="1px solid var(--pv-border)",

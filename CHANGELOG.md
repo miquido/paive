@@ -80,6 +80,8 @@ charts and data. Changes which need work in an application are marked **Breaking
     after its label, in the colours of the accent on the chosen tab, and read as a part of its name.
 - `show_share=` of `ui.bar_chart`: the tip of a bar adds its share of the total (`share_head` of
     `ChartText`), for values which are parts of a whole. A negative value is then a `MarkupError`.
+- `labels` of `ChartPending`: the names of the bars to come, written beside the grey bars of a
+    `ui.bar_chart`. The other charts take `labels` of their own and refuse these.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
@@ -179,6 +181,12 @@ charts and data. Changes which need work in an application are marked **Breaking
     bar of one series has the value beside its head, as the tip of a slice has.
 - `ui.json_view` shows its keys without quotes. A selection which is copied still has them.
 - A table of `ui.markdown` is as wide as its content.
+- The legend of a `ui.graph` with a `viewport` is below the frame of the graph; it stood inside it.
+- `ui.form_actions` in a `ui.form` stands 24px below the last field (was 16px). A `sticky` one is
+    where it was.
+- The ring of a button which waits for its answer is 14px (was 16px); the button keeps its width.
+- The bars of a `ui.waterfall` have both ends rounded, the name of a row stands 4px further from its
+    chevron, and a pressed row is lighter.
 - The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
     is unchanged.
 
@@ -235,7 +243,10 @@ charts and data. Changes which need work in an application are marked **Breaking
     its title and its bars hard to see. The `labels` it was given are written.
 - The values at the bars of a chart keep their contrast while another bar is hovered: only the bars
     fade. The tip of a horizontal bar stands beside it and covers no other bar.
-- `ui.line_chart` always labels its last point.
+- `ui.line_chart` always labels its last point, and the label of its first point is no longer cut
+    off at the left.
+- A long label of a button without a place to break no longer widens a phone page: on a narrow
+    screen the label wraps, but not in a `ui.table`, which scrolls.
 - The control which shows the data of a chart has the focus ring of the other controls.
 - A long title of a chart, or name in its legend, without a place to break no longer widens the
     page.

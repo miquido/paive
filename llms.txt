@@ -866,9 +866,9 @@ Chat and charts:
     `summary=`, `data_label=`, `empty=None`, `format=` (a function),
     `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
-    (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`. `ChartPending(text=None)`
+    (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`. `ChartPending(labels=(), text=None)`
     as the `data` (bar, donut) or `series` (grouped bar, line) draws grey placeholders, `aria-busy`,
-    with no table; a chart without data keeps its plot and says `empty` in it. A stacked
+    with no table (`labels`, for `bar_chart` only, names the bars to come); a chart without data keeps its plot and says `empty` in it. A stacked
     `grouped_bar_chart` writes the total above each stack; a `line_chart` names each line at its
     end when the ends are far apart, with markers at its ends (`markers=True` every point, `False`
     none). The client script shows the values of the bar, slice or point under the pointer (or a

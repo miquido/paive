@@ -24,6 +24,7 @@ from paive.components import _buttons as components_buttons
 from paive.components._base import (
     ACCENT_TINT,
     HEADINGS,
+    NARROW,
     SPINNER,
     STATE_MOTION,
     TONE_TINTS,
@@ -607,13 +608,13 @@ def test_a_button_in_flight_shows_a_ring_in_place_of_its_icon_and_keeps_its_labe
     assert selectors[busy] == {"cursor": "progress"}
     assert selectors[f"{busy} > svg"] == {"display": "none"}
     ring = selectors[f"{busy}::before"]
-    # the ring is as large as the icon, so the width does not jump
-    assert (ring["width"], ring["height"]) == ("1rem", "1rem")
+    # the ring of 14px takes the place of the icon of 16px, so the width does not jump
+    assert (ring["width"], ring["height"], ring["margin"]) == ("0.875rem", "0.875rem", "0.0625rem")
     assert ring["animation"] == "var(--button-spin)"
     assert selectors[""]["--button-spin"] == f"{SPIN} {SPINNER}"
     # it turns with less motion too (a ring which stood still would look stuck), and no button is
     # dimmed or filtered
-    assert all(rule.condition is None for rule in _BUTTON.rules)
+    assert {rule.condition for rule in _BUTTON.rules} == {None, NARROW}
     assert "opacity" not in _BUTTON.css
     # the label is never hidden, and the button is not disabled by a request
     assert " > span" not in _BUTTON.css

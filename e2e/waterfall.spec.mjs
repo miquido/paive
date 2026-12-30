@@ -140,6 +140,35 @@ test("the name and the description of a row stand on one line", async ({ page })
   expect(Math.max(...offsets)).toBeLessThan(0.5);
 });
 
+test("a name starts 20px into its row, after the place of a chevron, and a pressed row is quiet", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const control = row(page, "a1");
+  const [name, within] = await Promise.all([
+    control.locator("span[title]").first().boundingBox(),
+    control.boundingBox(),
+  ]);
+  const indent = await control
+    .locator(":scope > span")
+    .first()
+    .evaluate((cell) => Number.parseFloat(getComputedStyle(cell).paddingInlineStart));
+  // 8px of the row, 16px of the chevron and 4px
+  expect(name.x - within.x - indent).toBeCloseTo(28, 0);
+  await control.hover();
+  await page.mouse.down();
+  const alpha = await control.evaluate((element) => {
+    const probe = document.createElement("canvas").getContext("2d");
+    probe.fillStyle = getComputedStyle(element).backgroundColor;
+    probe.fillRect(0, 0, 1, 1);
+    return probe.getImageData(0, 0, 1, 1).data[3] / 255;
+  });
+  await page.mouse.up();
+  expect(alpha).toBeCloseTo(0.06, 2);
+  await streamEnded(page);
+});
+
 test("the marks of the scale stand at the gridlines of the track", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/lab");

@@ -122,3 +122,31 @@ test("a model form refused with 422 comes back with its errors, and a saved one 
   await expect(summary).toHaveCount(0);
   await expect(title).not.toHaveAttribute("aria-invalid", "true");
 });
+
+test("the buttons of a form stand 24px under its last field, and one in flight keeps its width", async ({
+  page,
+}) => {
+  await page.goto("/tasks/new");
+  const save = page.getByRole("button", { exact: true, name: "Save" });
+  const gap = await save.evaluate((button) => {
+    const row = button.parentElement;
+    let above = row.previousElementSibling;
+    while (above.getBoundingClientRect().height === 0) {
+      above = above.previousElementSibling;
+    }
+    return row.getBoundingClientRect().top - above.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeCloseTo(24, 0);
+
+  const measured = await save.evaluate((button) => {
+    const rest = button.getBoundingClientRect().width;
+    button.classList.add("htmx-request");
+    const ring = getComputedStyle(button, "::before");
+    return {
+      grown: button.getBoundingClientRect().width - rest,
+      height: ring.height,
+      width: ring.width,
+    };
+  });
+  expect(measured).toEqual({ grown: 0, height: "14px", width: "14px" });
+});

@@ -9,7 +9,7 @@ from haiway import ValidationError
 from paive import Branding
 from paive._assets import _main_css  # pyright: ignore[reportPrivateUsage]
 from paive.branding import TOKENS
-from paive.components import STYLES, ChartText, Datum, Series, Target, _charts, ui  # pyright: ignore[reportPrivateUsage]
+from paive.components import STYLES, ChartText, Datum, Orientation, Series, Target, _charts, ui  # pyright: ignore[reportPrivateUsage]
 from paive.components._base import CHEVRON_DOWN, CHEVRON_END
 from paive.components._charts import (
     _donut_angles,  # pyright: ignore[reportPrivateUsage]
@@ -1062,7 +1062,7 @@ def test_more_pairs_than_series_can_hold_are_a_markup_error() -> None:
 
 @pytest.mark.parametrize("count", [1, 2, 5, 12, 13, 24, 31, 100])
 @pytest.mark.parametrize("name", ["{}", "Week {}", "December the {}"])
-def test_the_last_point_of_a_line_is_labelled_and_no_label_covers_another(
+def test_the_ends_of_a_line_are_labelled_within_it_and_no_label_covers_another(
     count: int, name: str
 ) -> None:
     labels = [name.format(index) for index in range(count)]
@@ -1076,10 +1076,16 @@ def test_the_last_point_of_a_line_is_labelled_and_no_label_covers_another(
     ]
     assert labels[-1].startswith(written[-1][2].rstrip("…"))
     edges = [
-        (x - width, x) if anchor == "end" else (x - width / 2, x + width / 2)
+        (x - width, x)
+        if anchor == "end"
+        else (x, x + width)
+        if anchor == "start"
+        else (x - width / 2, x + width / 2)
         for x, anchor, text in written
         for width in (len(text) * _charts._CHAR,)  # pyright: ignore[reportPrivateUsage]
     ]
+    assert labels[0].startswith(written[0][2].rstrip("…"))
+    assert edges[0][0] >= -0.01
     assert edges[-1][1] <= 520 + 0.01
     assert all(left[1] <= right[0] + 0.01 for left, right in itertools.pairwise(edges))
 
@@ -1612,7 +1618,7 @@ def test_a_pending_chart_writes_the_labels_it_was_given_with_a_bar_for_each() ->
     pending = _pending()
     assert _texts(pending["grouped"], "text") == ["a"]
     assert _texts(pending["line"], "text") == ["a", "b"]
-    # the labels of a bar chart come with its values
+    # the labels of a bar chart come with its values, or with what stands for them
     assert _texts(pending["bar"], "text") == _texts(pending["horizontal"], "text") == []
 
     for orientation in ("vertical", "horizontal"):
@@ -1626,6 +1632,34 @@ def test_a_pending_chart_writes_the_labels_it_was_given_with_a_bar_for_each() ->
         )
         assert _texts(html, "text") == ["a", "b", "c"]
         assert len(_rects(html)) == 3
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_a_pending_bar_chart_writes_the_labels_of_its_bars(orientation: Orientation) -> None:
+    pending = _charts.ChartPending(labels=["a", "b", "c"])
+    html = render(ui.bar_chart("T", data=pending, orientation=orientation))
+    # the names and no number of an axis, whose scale is not known yet
+    assert _texts(html, "text") == ["a", "b", "c"]
+    assert len(_rects(html)) == 3
+    assert _texts(html, "desc") == ["Loading"]
+    assert "<table" not in html
+
+
+def test_the_labels_of_a_pending_chart_are_checked_and_for_a_bar_chart_alone() -> None:
+    pending = _charts.ChartPending(labels=["a"])
+    for other in (
+        lambda: ui.grouped_bar_chart("T", labels=["a"], series=pending),
+        lambda: ui.line_chart("T", labels=["a"], series=pending),
+        lambda: ui.donut_chart("T", data=pending),
+    ):
+        with pytest.raises(MarkupError, match="for a bar_chart"):
+            other()
+
+    with pytest.raises(MarkupError, match="chart label"):
+        ui.bar_chart("T", data=_charts.ChartPending(labels=[" "]))
+
+    with pytest.raises(MarkupError, match="at most 200"):
+        ui.bar_chart("T", data=_charts.ChartPending(labels=["a"] * 201))
 
 
 def test_the_bars_of_a_pending_chart_are_fixed_and_round_only_at_their_ends() -> None:

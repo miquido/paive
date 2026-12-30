@@ -596,12 +596,12 @@ def _open_end(html: str) -> Sequence[str]:
 def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> None:
     html = render(ui.waterfall(_span("a", 0, 1), _span("b", 2, _running(2)), label="T"))
     # the range is 0 to 4 seconds: the running span ends where it has reached
-    assert '<rect x="50%" y="31.25%" width="50%" height="37.5%" fill="currentColor"' in html
+    assert '<rect x="50%" y="31.25%" width="50%" height="37.5%" rx="2" fill="currentColor"' in html
     assert len(_open_end(html)) == 1 + 8
     assert ">4.00 s</span></div>" in html
 
 
-def test_a_running_bar_is_square_and_fades_out_at_its_open_end_after_its_start_tick() -> None:
+def test_a_running_bar_starts_round_and_fades_out_at_its_open_end_after_its_start_tick() -> None:
     html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
     running, finished = html.split("<li ")[1:]
     # the tick of the start, then the bar once for its body and once for each step of the fade, all
@@ -610,8 +610,12 @@ def test_a_running_bar_is_square_and_fades_out_at_its_open_end_after_its_start_t
     assert set(_rects(running)[1:]) == {("0%", "25%")}
     assert _open_end(running) == [_OPEN_BODY.name, *(style.name for style in _OPEN_END)]
     assert "fill-opacity" not in running
-    assert "rx=" not in running
-    assert 'rx="2"' in finished
+    # round corners of 2px, the tick over the start of the bar has them as high
+    for bar in (running, finished):
+        corners = re.findall(r'<rect [^>]*width="([^"]+)"[^>]* rx="([^"]+)"(?: ry="([^"]+)")?', bar)
+        assert corners[0] == ("2", "1", "2")
+        assert {corner[1:] for corner in corners[1:]} == {("2", "")}
+        assert len(corners) == bar.count("<rect ")
     assert ' width="2" height="37.5%"' in finished
     assert _open_end(finished) == []
 

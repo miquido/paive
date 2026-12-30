@@ -2962,9 +2962,11 @@ While the data is on the way, give `ChartPending()` as the `data` (`bar_chart`, 
 the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars over the `labels` where the
 chart takes them, or a grey ring, with no values, no table and `aria-busy` on the figure, which is
 not dimmed; `ChartPending(text=...)` words it, else it says `loading` of the `ChartText`
-(`Loading`). A chart with no data keeps its plot: the gridlines without numbers, the category labels
-where the chart has some (`labels` without series), and the `empty` text in the middle of it (a
-donut: a grey ring with the text in its hole).
+(`Loading`). The names of the bars of a `bar_chart` come with its values: where they are known
+before, `ChartPending(labels=[...])` writes them, with a grey bar for each (the other charts refuse
+these `labels`). A chart with no data keeps its plot: the gridlines without numbers, the category
+labels where the chart has some (`labels` without series), and the `empty` text in the middle of it
+(a donut: a grey ring with the text in its hole).
 
 ```python
 from paive import ui
@@ -3078,9 +3080,9 @@ A node can say where it is in the board's way: a `status` (a `GraphStatus`, a ba
 its `label` as the title, then the badge, then the description, 8px apart, and the `content` after
 them; a node with neither draws its `content`, or its `label`, as before. `line="dashed"` draws the
 edge of a node dashed, for one which is skipped or optional; its text stays as readable, as the node
-can still be used. A `legend` under the graph (outside the zoom) is a list of `GraphLegendItem`s,
-each a sample of a `tone` and `line` of a link with its `label`: only the items some link of the
-graph has are drawn, and the list is named by `Texts.graph_legend_label`.
+can still be used. A `legend` under the graph (below the frame of a `viewport`) is a list of
+`GraphLegendItem`s, each a sample of a `tone` and `line` of a link with its `label`: only the items
+some link of the graph has are drawn, and the list is named by `Texts.graph_legend_label`.
 
 ```python
 from paive import ui

@@ -554,11 +554,17 @@ class ChartPending(State):
 
     Parameters
     ----------
+    labels : Sequence[str]
+        The names of the bars to come, for ``bar_chart``, whose names come with its values
+        otherwise: a grey bar is drawn for each. None, the default, is a few bars without a name.
+        Only for ``bar_chart``: the other charts take ``labels`` of their own or have none, and
+        refuse these with a ``MarkupError``.
     text : str | None
         What the chart says while it waits; not empty. ``None`` is ``loading`` of the
         ``ChartText``.
     """
 
+    labels: Sequence[str] = ()
     text: Annotated[str | None, Verifier(named_or_none("The text of a pending chart"))] = None
 
 
@@ -885,28 +891,36 @@ def _point_labels(
 ) -> Sequence[Node]:
     """The labels under the points of a line at ``at(index)``, thinned as the bands are, but for the
     last one, which is always written: one before it gives way where it would be nearer to it than
-    the others are to one another. Where the last does not fit centred it ends at the edge of the
-    drawing."""
+    the others are to one another. Where the first or the last does not fit centred it starts or
+    ends at the edge of the drawing."""
     last: int = len(labels) - 1
     step: int = max(1, math.ceil(_LABEL_SPACE / spacing))
     pitch: float = step * spacing
-    room: float = _WIDTH - at(last)
     chars: int = max(2, int(pitch / _CHAR))
-    centred: bool = _CHAR * min(len(labels[last]), chars) / 2 <= room
-    shown: Sequence[tuple[int, int]] = [
-        *((index, chars) for index in range(0, last - step + 1, step)),
-        (last, chars if centred else min(chars, max(2, int((pitch / 2 + room) / _CHAR)))),
-    ]
-    return [
-        svg.text(
-            _truncate(labels[index], limit),
-            x=round(at(index), 2) if centred or index != last else _WIDTH,
+
+    def written(index: int, /) -> Node:
+        # the edge of the drawing which is nearer, and the room up to it
+        x: float = at(index)
+        edge: float = 0 if x < _WIDTH / 2 else _WIDTH
+        room: float = abs(edge - x)
+        if index not in (0, last) or _CHAR * min(len(labels[index]), chars) / 2 <= room:
+            return svg.text(
+                _truncate(labels[index], chars),
+                x=round(x, 2),
+                y=round(y, 2),
+                text_anchor="middle",
+                css=_TICK_TEXT,
+            )
+
+        return svg.text(
+            _truncate(labels[index], min(chars, max(2, int((pitch / 2 + room) / _CHAR)))),
+            x=edge,
             y=round(y, 2),
-            text_anchor="middle" if centred or index != last else "end",
+            text_anchor="end" if edge else "start",
             css=_TICK_TEXT,
         )
-        for index, limit in shown
-    ]
+
+    return [written(index) for index in (*range(0, last - step + 1, step), last)]
 
 
 # -- the plane of a drawing with an axis of values
@@ -1095,13 +1109,18 @@ def _pairs_input(data: Sequence[Datum], /) -> tuple[Sequence[str], Sequence[floa
     return tuple(label for label, _ in pairs), tuple(value for _, value in pairs)
 
 
-def _grouped_input(
-    labels: Sequence[str], series: Sequence[Series] | ChartPending, /
-) -> tuple[Sequence[str], Sequence[Series] | ChartPending]:
+def _checked_categories(labels: Sequence[str], /) -> Sequence[str]:
     names: Sequence[str] = _checked_labels(labels)
     if len(names) > _MAX_CATEGORIES:
         raise MarkupError(f"A bar chart shows at most {_MAX_CATEGORIES} categories")
 
+    return names
+
+
+def _grouped_input(
+    labels: Sequence[str], series: Sequence[Series] | ChartPending, /
+) -> tuple[Sequence[str], Sequence[Series] | ChartPending]:
+    names: Sequence[str] = _checked_categories(labels)
     if isinstance(series, ChartPending):
         return names, series
 
@@ -1434,6 +1453,10 @@ def _blank_chart(
 
 
 def _pending_text(pending: ChartPending, words: ChartText, /) -> str:
+    if pending.labels:
+        # ``bar_chart`` took them out
+        raise MarkupError("The labels of a ChartPending are for a bar_chart")
+
     return words.loading if pending.text is None else pending.text
 
 
@@ -1648,7 +1671,8 @@ def bar_chart(
     available without the drawing. ``format`` writes a value as text. ``description`` is the muted
     line under the title (the period, the unit) - the ``summary`` describes the drawing. Without
     data the plot stays, with its gridlines and no numbers, and the ``empty`` text stands in it.
-    While the data is on the way, give a ``ChartPending`` as ``data``: grey bars, no table.
+    While the data is on the way, give a ``ChartPending`` as ``data``: grey bars, no table, over
+    the names of the bars where it has their ``labels``.
     The other words - table heads and the generated summary - are ``text``. The
     drawing fills its place up to 520px and shrinks with its text where the place is narrower
     (18px text at 520px, 10px at 300px); nothing scrolls.
@@ -1668,8 +1692,8 @@ def bar_chart(
     empty = texts.bar_chart_empty if empty is None else empty
     ident: str | None = own_id(id, what="Chart id")
     if isinstance(data, ChartPending):
-        categories: Sequence[str] = ()
-        groups: Sequence[Series] | ChartPending = data
+        categories: Sequence[str] = _checked_categories(data.labels)
+        groups: Sequence[Series] | ChartPending = data.updating(labels=())
         shares: Sequence[str] | None = None
 
     else:

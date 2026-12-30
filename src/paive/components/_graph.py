@@ -190,30 +190,41 @@ _VIEWPORTS: Final[Mapping[Size, Style]] = {
     "medium": htmx.style(height="32rem"),
     "large": htmx.style(height="max(32rem, 80dvh)"),
 }
-# the root of a viewport is the frame, as a ``scroll_area`` is, and its view fills it; the canvas
-# is as large as its content, which centres it where it is smaller than the view and lets the view
-# scroll where it is larger. The toolbar comes first, in its own row in the corner over the view, so
-# it never covers a node and Tab reaches it before the nodes
+# the root of a viewport is the frame and the legend under it; the frame, over the first two rows,
+# is drawn by ``::before``, and the view fills the second. The canvas is as large as its content,
+# which centres it where it is smaller than the view and lets the view scroll where it is larger.
+# The toolbar comes first, in its own row in the corner over the view, so it never covers a node and
+# Tab reaches it before the nodes
 _VIEWPORT: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(0, 1fr)",
     # the third row is the legend, which has none of the height when there is no legend
     grid_template_rows="auto minmax(0, 1fr) auto",
-    background=PANEL_FILL,
-    # an edge for forced-colors mode; an outline, so the view keeps its size
-    outline="1px solid transparent",
-    outline_offset="-1px",
     border_radius="var(--pv-radius-lg)",
-    # the halo which parts a label from its line is the ground it stands on
-    when={f" {_TEXT}": {"stroke": PANEL_FILL}},
+    when={
+        "::before": {
+            "content": '""',
+            "grid-area": "1 / 1 / 3",
+            "background": PANEL_FILL,
+            # an edge for forced-colors mode; an outline, so the view keeps its size
+            "outline": "1px solid transparent",
+            "outline-offset": "-1px",
+            "border-radius": "inherit",
+        },
+        " > ul": {"grid-area": "3 / 1", "padding": "0.75rem 0 0"},
+        # the halo which parts a label from its line is the ground it stands on
+        f" {_TEXT}": {"stroke": PANEL_FILL},
+    },
 )
 _VIEWPORT_VIEW: Final = htmx.style(
+    grid_area="2 / 1",
     display="flex",
     overscroll_behavior="contain",
     border_radius="inherit",
 )
 _VIEWPORT_CANVAS: Final = htmx.style(flex="none", margin="auto")
 _TOOLS: Final = htmx.style(
+    grid_area="1 / 1",
     justify_self="end",
     margin_block_start="0.75rem",
     margin_inline_end="1.25rem",
@@ -829,10 +840,10 @@ def graph(
     live graph shows the ``current`` each message sends. A node whose title
     takes the focus is scrolled into the view whole, with its ring.
 
-    A ``legend`` is a list under the view, outside the zoom: a sample (a short line in the colour
-    and the dash of the link) with the label of each item whose ``tone`` and ``line`` some link of
-    the graph has - the styles no link uses are left out, and so is the whole list when none is
-    used. It is named by the ``Texts`` field ``graph_legend_label``.
+    A ``legend`` is a list under the frame of the view, outside the zoom: a sample (a short line
+    in the colour and the dash of the link) with the label of each item whose ``tone`` and ``line``
+    some link of the graph has - the styles no link uses are left out, and so is the whole list
+    when none is used. It is named by the ``Texts`` field ``graph_legend_label``.
 
     Parameters
     ----------
