@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 Declared screens, fragments and actions, dialogs opened by the server, upload progress and a word
 about an upload or a chat message which was lost, a calendar, and the final design of forms, chat,
