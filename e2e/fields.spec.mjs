@@ -44,7 +44,7 @@ test("a checkbox, a radio and a switch in the focus have one ring", async ({ pag
 
 for (const [label, type] of [
   ["Stand-up", "time"],
-  ["Release", "datetime-local"],
+  ["Release: date", "date"],
 ]) {
   test(`an input of type ${type} shows the bar of the focus`, async ({ page }) => {
     await page.goto("/lab");
@@ -252,7 +252,7 @@ test("the tabs which do not fit stay on one line and scroll to the chosen one", 
 test("every stop of the keyboard in a date and a time is seen", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "only Chromium has a button in the input");
   await page.goto("/lab");
-  for (const label of ["Stand-up", "Release", "Billing month", "Sprint"]) {
+  for (const label of ["Stand-up", "Release: date", "Release: time", "Billing month", "Sprint"]) {
     const input = page.getByLabel(label, { exact: true });
     // the end of the box, where the button is
     const shot = async () => (await input.screenshot()).toString("base64");

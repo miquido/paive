@@ -113,7 +113,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
 | `ui.slider(label, *, name, min, max, ...)`                  | `step`, `value`, `id`, `disabled`, `hint`, `error`, `min_label`, `max_label` (texts at the ends of the track); the value is shown beside the label and follows the thumb                                                                                                                                                                                                                                                                                                     |
 | `ui.date_field(label, *, name, ...)`                        | `value: date \| None`, `min`, `max` (`date`s), `step` (whole days), `id`, `required`, `autocomplete`, `autofocus`, `hint`, `error`, `readonly`, `disabled`, `validate_endpoint`. An input of type `date` with the values written as `2026-01-31`; a `datetime` value is read on the `Formats.time_zone` wall clock (no time zone is UTC); a `min` after the `max` or a `step` which is not above zero is a `MarkupError`. `picker="calendar"` puts paive's calendar in place of the browser's picker, with a mouse and the client script (on touch, in Firefox and without the script the browser's stays); the words are `Texts.calendar`, the first weekday `Formats.week_start`, today the server's day in the `Formats.time_zone` |
 | `ui.time_field(label, *, name, ...)`                        | As `date_field` with `time`s and `step` in seconds. Written `HH:MM`, `HH:MM:SS` when the `step` is below a minute or a value has seconds; a time zone and fractions are dropped; a `min` after the `max` is a range over midnight (22:00 to 06:00), allowed |
-| `ui.datetime_field(label, *, name, ...)`                    | As `time_field` with `datetime`s (`datetime-local`, `2026-01-31T08:05`): written as the wall clock of the `time_zone` of the `Formats` of the context (no time zone is UTC), which `bind_form` reads it back in; `min` and `max` are compared as moments |
+| `ui.datetime_field(label, *, name, ...)`                    | A date and a time under one label, for a `datetime`: sent as `<name>-date` and `<name>-time`, which `bind_form` joins (one alone is a field error saying what is missing). Written as the wall clock of the `time_zone` of the `Formats` of the context (no time zone is UTC), which `bind_form` reads it back in. `value` is a `datetime` or the submitted mapping (`submitted.values`), which shows a refused half as typed. `min` and `max` are compared as moments and limit the date, the time only when both are on one day; `step` in seconds, whole days step the date; `picker` as for `date_field`. `id` is the group's, the inputs are `<id>-date` and `<id>-time`; `validate_endpoint` is asked once both are left |
 | `ui.month_field(label, *, name, ...)`                       | As `date_field` with the month of each `date` (`2026-03`) and `step` in whole months; a `min` after the `max` (as months) is a `MarkupError` |
 | `ui.week_field(label, *, name, ...)`                        | As `date_field` with the ISO week of each `date` (`2026-W10`, the ISO year: 2026-12-31 and 2027-01-01 are both `2026-W53`) and `step` in whole weeks; a `min` after the `max` (as weeks) is a `MarkupError` |
 | `ui.file_field(label, *, name, ...)`                        | `accept` (extensions and types: a hint to the dialog, never a check), `multiple`, `required`, `disabled`, `id`, `hint`, `error`. The form needs `multipart=True`                                                                                                                                                                                                                                                  |
@@ -166,7 +166,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
     which focuses the control (`ids` for the names whose control id is not `pv-<name>`; for a group
     it is the `id` of the fieldset).
 - **`bind_form(State, values)`** (`paive`) reads the submitted values into a `State` or answers
-    `FormErrors`; a `datetime` field sent without an offset (`datetime-local`, `ui.datetime_field`)
+    `FormErrors`; a `datetime` field sent without an offset (by `ui.datetime_field`, or in one text)
     is the wall clock of the `Formats.time_zone` of the context and is bound aware, in that zone (a
     time which the clocks of the zone show twice or never is a field error: `BindingText`
     `ambiguous_datetime`, `nonexistent_datetime`); pass `*errors.messages` to `ui.error_summary` and
@@ -185,7 +185,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
   name or form key: str | FieldText(label=, hint=None, placeholder=None, options=None)}` (words only), covering every
   field, never taken from attribute names. Controls: `str`/`UUID` text (required without a default),
   `Sensitive` `str` a password input which never holds a value, `int`/`float` number, `bool` checkbox,
-  `date`/`time`/`datetime` their inputs, `Literal` and enumerations `select` (checkbox group for a
+  `date`/`time` their inputs, `datetime` a `ui.datetime_field`, `Literal` and enumerations `select` (checkbox group for a
   `Sequence`/`Set`), `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a
   checkbox group, a `Sequence`/`Set` of `str`/`UUID`/`int`/`float`/`date`/`time`/`datetime` without `options` a `ui.value_list` (the inputs of a single such field; no `autofocus`). `value` is `None` (defaults), an instance (`form_values(instance)`) or the raw submission,
   shown as typed. `TypeError` for what `bind_form` cannot read, a sequence of anything but texts and choices given options,
@@ -206,9 +206,9 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
   `from paive import Bounds, Control, Length` (keyword-only haiway `State`s, `Length(max=80)`; a
   wrong value raises haiway's `ValidationError`, neither end, `min` above `max` or `Bounds` of different kinds a `ValueError`);
   `Annotated[str, Control(lines=4)]` is a text area, `Control(autocomplete="email")` goes to an
-  input, a text area or a select, `Annotated[date, Control(picker="calendar")]` has the calendar of
+  input, a text area or a select, `Annotated[date, Control(picker="calendar")]` (or a `datetime`) has the calendar of
   `ui.date_field`, `Annotated[str, Length(max=280), Control(counter=True)]` counts the characters; a `Control` the control cannot take (`lines` on anything but a text area,
-  `autocomplete` on a checkbox or a group, `picker` on anything but a single `date`, `counter` on
+  `autocomplete` on a checkbox or a group, `picker` on anything but a single `date` or `datetime`, `counter` on
   anything but a text with a `max`) is a `TypeError` of `fields_of`, and
   `bind_form` does not read it. A field with a `Length` or `Bounds` and no `hint` in its `FieldText`
   gets a default hint from the limits (`BindingText.hint_length_min`/`hint_length_max`/

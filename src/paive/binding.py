@@ -413,14 +413,15 @@ class Control(State):
     of that many rows. ``autocomplete`` belongs to a field whose control is an input, a text area
     or a select - a single ``str`` (a password too), number, ``UUID``, date, time or datetime, a
     single choice, or a single ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText``
-    - and not to a checkbox or a group of them. ``picker`` belongs to a single ``date`` and is the
-    one of ``ui.date_field``. What the control of its field cannot take is a ``TypeError`` of
-    ``ui.fields_of`` and ``ui.model_form``, which know the control: ``lines`` on anything but a text
-    area (a field which ``options`` make a select included), ``autocomplete`` on a checkbox or a
-    group, ``picker`` on anything but the input of a single date, ``counter`` on anything but the
-    input or the text area of a text with a ``Length`` which has a ``max``. A ``Control`` with
-    nothing set changes nothing. Which control takes the focus is no part of the type: it is the
-    ``autofocus`` of the call of ``ui.fields_of`` or ``ui.model_form``.
+    - and not to a checkbox or a group of them. ``picker`` belongs to a single ``date`` or
+    ``datetime`` and is the one of ``ui.date_field`` and ``ui.datetime_field``. What the control of
+    its field cannot take is a ``TypeError`` of ``ui.fields_of`` and ``ui.model_form``, which know
+    the control: ``lines`` on anything but a text area (a field which ``options`` make a select
+    included), ``autocomplete`` on a checkbox or a group, ``picker`` on anything but a single date
+    or datetime, ``counter`` on anything but the input or the text area of a text with a ``Length``
+    which has a ``max``. A ``Control`` with nothing set changes nothing. Which control takes the
+    focus is no part of the type: it is the ``autofocus`` of the call of ``ui.fields_of`` or
+    ``ui.model_form``.
 
     A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
 
@@ -509,6 +510,11 @@ _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)
 # what a checkbox sends while it is checked (internal): the one owner of the text
 CHECKED: Final = "true"
 
+# what the names, and the ids, of the two inputs of ``ui.datetime_field`` add to the one of the
+# field (internal): ``at-date`` and ``at-time``. No name of a field holds a ``-``, only an alias may
+DATE_PART: Final = "-date"
+TIME_PART: Final = "-time"
+
 
 @dataclass(frozen=True, slots=True)
 class Refused:
@@ -562,6 +568,13 @@ class FieldShape:
     bounds: Bounds | None
     # how the control is written, declared on the type with ``Control``
     control: Control | None
+
+    @property
+    def parts(self) -> Sequence[str]:
+        """What the keys a form sends the field under add to ``key``: nothing, and for a
+        ``datetime`` the two of ``ui.datetime_field`` as well.
+        """
+        return ("", DATE_PART, TIME_PART) if self.kind == "datetime" else ("",)
 
     @property
     def required(self) -> bool:
@@ -962,7 +975,7 @@ def _form(kind: type[State], /) -> _Form:
         kind, (), names="", keys="", preset=None, clearable=False
     )
     shapes: Sequence[FieldShape] = _shapes(members)
-    keys: Sequence[str] = [shape.key for shape in shapes]
+    keys: Sequence[str] = [shape.key + part for shape in shapes for part in shape.parts]
     if twice := sorted({key for key in keys if keys.count(key) > 1}):
         raise TypeError(
             f"{kind.__qualname__} has fields a form sends under the same key: {', '.join(twice)}"
@@ -1068,6 +1081,53 @@ def submitted_texts(value: str | Sequence[str] | None, /) -> Sequence[str]:
             return tuple(item for item in values if item.strip())
 
 
+def _submitted_moment(
+    values: Mapping[str, str | Sequence[str]], key: str, /
+) -> tuple[str | None, str | None] | None:
+    # what the date input and the time input of the field ``key`` sent, ``None`` for a blank one;
+    # ``None`` when the form holds neither, as one which sends the moment as one text does
+    keys: Sequence[str] = (key + DATE_PART, key + TIME_PART)
+    if not any(part in values for part in keys):
+        return None
+
+    day, clock = (submitted_texts(values.get(part)) for part in keys)
+    return (day[-1].strip() if day else None, clock[-1].strip() if clock else None)
+
+
+def shown_moment_parts(
+    values: Mapping[str, str | Sequence[str]], key: str, /
+) -> tuple[date | None, time | None]:
+    """The date and the time which the two inputs of ``ui.datetime_field`` show of a submission.
+
+    Read as ``bind_form`` reads them (internal): the two texts of the field, each on its own, or the
+    one of a whole moment, on the wall clock of the ``time_zone`` of the ``Formats``. ``None`` for a
+    part which is blank or which no input can hold.
+    """
+    parts: tuple[str | None, str | None] | None = _submitted_moment(values, key)
+    if parts is None:
+        whole: datetime | None = _read_or_none(
+            datetime.fromisoformat, next(reversed(submitted_texts(values.get(key))), None)
+        )
+        if whole is not None and whole.tzinfo is not None:
+            whole = shown_moment(whole)
+
+        return (None, None) if whole is None else (whole.date(), whole.time())
+
+    day, clock = parts
+    return _read_or_none(date.fromisoformat, day), _read_or_none(time.fromisoformat, clock)
+
+
+def _read_or_none[Value](read: Callable[[str], Value], text: str | None, /) -> Value | None:
+    if text is None:
+        return None
+
+    try:
+        return read(text.strip())
+
+    except ValueError:
+        return None
+
+
 def shown_text(shape: FieldShape, item: Any, /) -> str:
     """What a form sends for one value of the field, as ``bind_form`` reads it back (internal).
 
@@ -1134,16 +1194,17 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     The keys are the form keys (the alias of a field, else its name), the values the texts of the
     controls ``ui.fields_of`` writes: numbers as written, ``float`` by ``repr``, a ``date`` as
     ``2026-01-31``, a ``time`` as ``08:05`` (``:SS`` when it has seconds), a ``datetime`` as the
-    wall clock of the ``time_zone`` of the ``Formats`` of the context, an enumeration or a
-    ``Literal`` as the text of its value. A ``bool`` is ``"true"`` while it is ``True`` and left out
-    otherwise, as a checkbox sends nothing when unchecked, and so is a field which holds ``None``.
-    A choice in a ``Sequence`` or a ``Set`` is written once, in the order of the choices; any other
-    set in the order of its texts. A nested ``State`` writes its fields under their dotted keys
-    (``address.street``), as ``bind_form`` reads them; a nested field which holds ``None`` writes
-    nothing. Under ``pv-lists`` it writes the key of every ``Sequence`` and ``Set`` field which is
-    not ``Sensitive``, in the order of the fields - those inside a nested field which holds
-    ``None`` included -, as the list controls of a form send it: so an empty list reads back empty,
-    whatever its default.
+    wall clock of the ``time_zone`` of the ``Formats`` of the context in one text
+    (``2026-01-31T08:05``), which ``bind_form`` reads as the two texts of ``ui.datetime_field``, an
+    enumeration or a ``Literal`` as the text of its value. A ``bool`` is ``"true"`` while it is
+    ``True`` and left out otherwise, as a checkbox sends nothing when unchecked, and so is a field
+    which holds ``None``. A choice in a ``Sequence`` or a ``Set`` is written once, in the order of
+    the choices; any other set in the order of its texts. A nested ``State`` writes its fields under
+    their dotted keys (``address.street``), as ``bind_form`` reads them; a nested field which holds
+    ``None`` writes nothing. Under ``pv-lists`` it writes the key of every ``Sequence`` and ``Set``
+    field which is not ``Sensitive``, in the order of the fields - those inside a nested field which
+    holds ``None`` included -, as the list controls of a form send it: so an empty list reads back
+    empty, whatever its default.
 
     A field marked ``Sensitive`` is left out: a secret is shown by no form. A form which shows it
     sends nothing for it, and ``bind_form`` takes its default.
@@ -1260,10 +1321,8 @@ def _message(
     if isinstance(cause, _LimitError):
         return _limit_message(shape, cause, words)
 
-    if isinstance(cause, _WallClockError):
-        return (
-            words.ambiguous_datetime if cause.problem == "ambiguous" else words.nonexistent_datetime
-        )
+    if isinstance(cause, _MomentError):
+        return _moment_message(cause.problem, words)
 
     return _INVALID.get(shape.kind, lambda words: words.invalid)(words)
 
@@ -1547,17 +1606,72 @@ def limits_refuse(shape: FieldShape, text: str, /) -> bool:
     return False
 
 
-class _WallClockError(ValueError):
-    # a date and time which the clocks of the zone show twice or never; said by ``_message``, so
-    # the ``messages`` of the call come first, as for any other invalid value
-    def __init__(self, problem: WallClock, /) -> None:
-        super().__init__(f"The time is {problem} in the time zone")
-        self.problem: WallClock = problem
+# what keeps a date and a time from being one moment: one of them is not given, or the clocks of the
+# zone show the two together twice or never
+type _MomentProblem = Literal["dateless", "timeless"] | WallClock
+
+
+class _MomentError(ValueError):
+    # said by ``_message``, so the ``messages`` of the call come first, as for any other invalid
+    # value
+    def __init__(self, problem: _MomentProblem, /) -> None:
+        super().__init__(f"The date and time are {problem}")
+        self.problem: _MomentProblem = problem
+
+
+def _moment_message(problem: _MomentProblem, words: BindingText, /) -> str:
+    match problem:
+        case "dateless":
+            return words.missing_date
+
+        case "timeless":
+            return words.missing_time
+
+        case "ambiguous":
+            return words.ambiguous_datetime
+
+        case "nonexistent":
+            return words.nonexistent_datetime
+
+
+def _sent_texts(shape: FieldShape, values: Mapping[str, str | Sequence[str]], /) -> Sequence[str]:
+    # what the form sent for the field, blanks left out: the texts under its key, or the moment its
+    # two inputs hold, joined - one of them alone is refused
+    parts: tuple[str | None, str | None] | None = (
+        _submitted_moment(values, shape.key) if shape.kind == "datetime" else None
+    )
+    match parts:
+        case None:
+            return submitted_texts(values.get(shape.key))
+
+        case None, None:
+            return ()
+
+        case _, None:
+            raise _MomentError("timeless")
+
+        case None, _:
+            raise _MomentError("dateless")
+
+        case day, clock:
+            if shape.many:
+                # which date and which time belong together cannot be told once blanks are dropped
+                raise ValueError("The moments of a list are sent as one text each")
+
+            return (f"{day}T{clock}",)
+
+
+def _sends_nothing(shape: FieldShape, values: Mapping[str, str | Sequence[str]], /) -> bool:
+    try:
+        return not _sent_texts(shape, values)
+
+    except ValueError:
+        return False
 
 
 def _zoned(text: Any, /) -> Any:
-    # a ``datetime-local`` text has no offset: it is the wall clock of the ``time_zone`` of the
-    # ``Formats`` of the context (the one ``ui.datetime_field`` writes in), so it is written again
+    # a text of a wall clock has no offset: it is the one of the ``time_zone`` of the ``Formats``
+    # of the context (the one ``ui.datetime_field`` writes in), so it is written again
     # with the offset of that moment. A text with an offset, or one which is no datetime, is kept
     # as it was sent - the second is refused by the field itself. A time which is ambiguous in that
     # zone (the clocks go back) or does not exist in it (they go forward) is refused
@@ -1575,7 +1689,7 @@ def _zoned(text: Any, /) -> Any:
 
     # a wall clock time the clocks make twice, or skip, is no single moment: not guessed
     if (problem := wall_clock(at)) is not None:
-        raise _WallClockError(problem)
+        raise _MomentError(problem)
 
     return zoned_moment(at).isoformat()
 
@@ -1585,11 +1699,16 @@ class _Missing(Exception):
 
 
 def _read_field(
-    leaf: _Leaf, value: str | Sequence[str] | None, /, *, listed: AbstractSet[str], strip: bool
+    leaf: _Leaf,
+    values: Mapping[str, str | Sequence[str]],
+    /,
+    *,
+    listed: AbstractSet[str],
+    strip: bool,
 ) -> Any:
     # the value of the field - raises what bind_form collects as its failure
     shape: FieldShape = leaf.shape
-    present: Sequence[str] = submitted_texts(value)
+    present: Sequence[str] = _sent_texts(shape, values)
     if strip and shape.kind == "text" and not shape.sensitive:
         present = tuple(text.strip() for text in present)
 
@@ -1640,11 +1759,7 @@ def _read_leaf(
     # what a field which is no ``State`` adds to its ``State``, or its failure
     cause: BaseException | None
     try:
-        return {
-            leaf.attribute.name: _read_field(
-                leaf, values.get(leaf.shape.key), listed=listed, strip=strip
-            )
-        }
+        return {leaf.attribute.name: _read_field(leaf, values, listed=listed, strip=strip)}
 
     except _Missing:
         cause = None
@@ -1671,7 +1786,7 @@ def _read_nested(
         case "none":
             # every field of it blank - an unchecked checkbox included - is ``None``; the keys of
             # its lists in ``listed`` say nothing of it, as their controls send them always
-            if not any(submitted_texts(values.get(shape.key)) for shape in _shapes(nested.members)):
+            if all(_sends_nothing(shape, values) for shape in _shapes(nested.members)):
                 return {nested.attribute.name: None}
 
         case "fields":
@@ -1752,6 +1867,13 @@ def bind_form[S: State](
     ``False`` when absent, whatever its default. An absent optional field is left out, so its
     default applies.
 
+    A ``datetime`` is read from the two inputs of ``ui.datetime_field``, a date under its key and
+    ``-date`` and a time under its key and ``-time`` (``at-date``, ``at-time``), or from one text
+    under the key itself (``at=2026-01-31T08:05``), as ``form_values`` and an address write it: the
+    two win where the form holds either, blank or not. Both blank is a blank field; one alone is
+    refused, by ``missing_date`` or ``missing_time`` of ``Texts.binding``, never completed. A
+    ``Sequence`` of them is read from one text each, as a ``ui.value_list`` sends it.
+
     A ``Sequence`` or ``Set`` which sent no value but blanks is absent as well, unless the form
     names it under the key ``pv-lists``, which ``ui.value_list`` and ``ui.checkbox_group`` send
     with the key of their list beside their rows or boxes: then its rows were removed or its boxes
@@ -1797,9 +1919,10 @@ def bind_form[S: State](
     a ``Set`` or a union with anything but ``None``, or is marked ``Sensitive``, ``Length``,
     ``Bounds`` or ``Control`` - mark the fields of it instead -, and so does a form in which two
     fields have the same key (an alias ``"address.street"`` next to an ``address`` with a
-    ``street``) or the name of one is the key of another (an alias ``"address.street"`` next to an
-    ``address`` aliased ``"home"``), which ``messages`` could mean either of. The default of a
-    nested field is made once, when its type is first read, to tell ``None`` from an instance.
+    ``street``, an alias ``"at-date"`` next to a ``datetime`` ``at``) or the name of one is the key
+    of another (an alias ``"address.street"`` next to an ``address`` aliased ``"home"``), which
+    ``messages`` could mean either of. The default of a nested field is made once, when its type is
+    first read, to tell ``None`` from an instance.
 
     A field with a ``Length`` or ``Bounds`` (``Annotated[str, Length(max=80)]``) is refused when
     its value is outside them. A text is checked first, counted in UTF-16 code units with a

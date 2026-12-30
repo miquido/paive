@@ -2,12 +2,13 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from math import floor, isfinite
+from math import floor, gcd, isfinite
 from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._events import DATETIME_LEFT
 from paive._hooks import (
     CHECKBOX_SET,
     CHECKBOX_SET_ALL,
@@ -20,6 +21,7 @@ from paive._hooks import (
     COUNTER_PASSED,
     COUNTER_STATUS,
     COUNTER_TEXT,
+    DATETIME,
     ERROR_SUFFIX,
     HINT_SUFFIX,
     LISTS,
@@ -38,13 +40,12 @@ from paive._moments import (
     day_text,
     instant,
     local_moment,
-    moment_text,
     shown_moment,
     wants_seconds,
     whole_day,
 )
 from paive._routing import Address
-from paive.binding import text_length
+from paive.binding import DATE_PART, TIME_PART, shown_moment_parts, text_length
 from paive.components._base import (
     ERROR_PAINT,
     MARK_ACCENT,
@@ -703,6 +704,23 @@ _END_BUTTON: Final = htmx.style(
         '[aria-pressed="true"] > :first-child': {"display": "none"},
     },
 )
+# the date and the time of a moment: the time as wide as its text needs, the date the rest. Where
+# the two do not fit beside each other the time goes under the date
+_MOMENT: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.5rem",
+    when={
+        " > div": {"flex": "none", "min-width": "6.875rem"},
+        " > div:first-child": {"flex": "1 0 auto"},
+    },
+)
+# room for the seconds, before the icon which WebKit leaves none for
+_MOMENT_SECONDS: Final = htmx.style(when={" > div:last-child": {"min-width": "8.25rem"}})
+# the label of the two is as quiet as they are, as the one of a single input
+_MOMENT_FIELD: Final = htmx.style(
+    when={":has(input:disabled) > label": {"color": "var(--pv-text-disabled)"}}
+)
 _SLIDER_HEAD: Final = htmx.style(
     display="flex", justify_content="space-between", align_items="baseline", gap="0.75rem"
 )
@@ -863,6 +881,9 @@ STYLES: Final = Styles.of(
     _PICKER_ICON,
     _END_BOX,
     _END_BUTTON,
+    _MOMENT,
+    _MOMENT_SECONDS,
+    _MOMENT_FIELD,
     _SLIDER_HEAD,
     _SLIDER_ENDS,
     _SLIDER_LABEL,
@@ -1152,7 +1173,9 @@ def field_target(control_id: str, /) -> Target:
     return Target(id=f"{control_id}-field")
 
 
-def live_validation(validate_endpoint: Address | None, control_id: str) -> HxAttributes:
+def live_validation(
+    validate_endpoint: Address | None, control_id: str, *, trigger: str = "change"
+) -> HxAttributes:
     # the control asks the server once its value is committed (``change``: on leaving a text
     # control, at once for a select) and never while typing, so a screen reader is not
     # interrupted. The answer replaces the whole field, which keeps the id of the control, so
@@ -1167,7 +1190,7 @@ def live_validation(validate_endpoint: Address | None, control_id: str) -> HxAtt
             method="post",
             target=field_target(control_id),
             swap="outerHTML",
-            trigger="change",
+            trigger=trigger,
         )
     )
 
@@ -1209,6 +1232,24 @@ def _plain(number: float, /) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
+def _input_box(control: Node, shape: IconName | None, end: Child, /) -> Node:
+    # an input with the icon of its type and the button at its end, in the box which places them
+    if shape is None and end is None:
+        return control
+
+    return htmx.div(
+        control,
+        None
+        if shape is None
+        else htmx.span(icon(shape, size="small"), css=[SELECT_CHEVRON, _PICKER_ICON]),
+        end,
+        css=[
+            *([] if shape is None else [_PICKER_BOX]),
+            *([] if end is None else [_END_BOX]),
+        ],
+    )
+
+
 def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
@@ -1245,7 +1286,6 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     # button (``_END_BUTTON``) which stands in the box of the input, with what it opens
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
-    shape: IconName | None = _PICKER_ICONS.get(type)
     control: Node = htmx.input(
         id=control_id,
         name=name,
@@ -1281,19 +1321,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        control
-        if shape is None and end is None
-        else htmx.div(
-            control,
-            None
-            if shape is None
-            else htmx.span(icon(shape, size="small"), css=[SELECT_CHEVRON, _PICKER_ICON]),
-            end,
-            css=[
-                *([] if shape is None else [_PICKER_BOX]),
-                *([] if end is None else [_END_BOX]),
-            ],
-        ),
+        _input_box(control, _PICKER_ICONS.get(type), end),
         htmx.datalist(
             [htmx.option(value=suggestion) for suggestion in suggestions],
             id=suggestions_id,
@@ -1578,6 +1606,11 @@ def _refuse_reversed[Value: (date, timedelta, float)](
         raise MarkupError(f"The min of {what} exceeds its max")
 
 
+def _verified_picker(picker: Literal["native", "calendar"], /) -> None:
+    if picker not in ("native", "calendar"):
+        raise MarkupError(f"Unknown date picker: {picker!r}")
+
+
 def calendar_of(control_id: str, label: str, /, *, disabled: bool = False) -> Child:
     """The ``end`` of the input of a date which has the calendar of the library (internal)."""
     return calendar(control_id, label, css=_END_BUTTON, disabled=disabled)
@@ -1628,9 +1661,7 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         When ``min`` is after ``max``, ``step`` is not a whole number above zero, or ``picker`` is
         an unknown one.
     """
-    if picker not in ("native", "calendar"):
-        raise MarkupError(f"Unknown date picker: {picker!r}")
-
+    _verified_picker(picker)
     control_id: str = field_id(id, name)
     _verified_span(step, "a date field", whole="days")
     _refuse_reversed(whole_day(min), whole_day(max), "a date field")
@@ -1713,6 +1744,29 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     )
 
 
+_DAY_SECONDS: Final = 86_400
+
+
+def label_id(control_id: str, /) -> str:
+    """The id of the label of a field whose control is a group, which it names."""
+    return f"{control_id}-label"
+
+
+def _moment_steps(step: float | None, low: datetime | None, /) -> tuple[int | None, float | None]:
+    # the steps of the date and of the time which a step in seconds from ``low`` (or from midnight)
+    # leaves: whole days for the date, and for the time every time of day the step ever reaches - a
+    # step of 7 hours reaches each hour, on one day or another
+    if step is None or step != floor(step):
+        return None, step
+
+    whole: int = int(step)
+    start: int = 0 if low is None else low.hour * 3600 + low.minute * 60 + low.second
+    return (
+        whole // _DAY_SECONDS if whole % _DAY_SECONDS == 0 else None,
+        gcd(whole, _DAY_SECONDS, start),
+    )
+
+
 @names_control
 def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
@@ -1722,62 +1776,166 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     required: bool = False,
     autocomplete: str | None = None,
     autofocus: bool = False,
-    value: datetime | None = None,
+    value: datetime | Mapping[str, str | Sequence[str]] | None = None,
     hint: str | None = None,
     error: str | None = None,
     step: float | None = None,
     min: datetime | None = None,  # noqa: A002
     max: datetime | None = None,  # noqa: A002
+    picker: Literal["native", "calendar"] = "native",
     readonly: bool = False,
     disabled: bool = False,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled input for a moment (``datetime-local``), with the values written for you.
+    """A labelled field for a moment: a date and a time beside each other, under one label.
 
-    Everything but the values is the one of ``field``. The input has no time zone, so ``value``,
-    ``min`` and ``max`` are written as the wall clock of the ``time_zone`` of the ``Formats`` of
-    the context: a datetime without a time zone is UTC (as in ``paive.formatting``), one with a
-    time zone is converted, and the text is ``2026-01-31T08:05``, with ``:SS`` when ``step`` is
-    below a minute or one of them has seconds. ``bind_form`` reads such a text back in the same
-    zone. ``step`` is in seconds. A ``value`` outside ``min`` and ``max`` is written as it is - the
-    browser shows it as invalid. ``min`` and ``max`` are compared as moments, before they are
-    written, so an hour which the clocks repeat does not make a range look reversed; one whose
-    wall clock is past an end of the calendar (the last hours of the year 9999 in Tokyo, say) is
-    not written, as the input cannot hold it.
+    The two inputs send ``<name>-date`` (``2026-01-31``) and ``<name>-time`` (``08:05``), which
+    ``bind_form`` reads as the one ``datetime`` ``name`` and refuses, saying what is missing, when
+    only one is filled in. They stand in a group with the id ``id``, or ``pv-<name>`` when not
+    given, which is what ``ui.error_summary`` links to; the ``label`` names it, the ``hint`` and the
+    ``error`` describe it. The inputs have the ids ``<id>-date`` and ``<id>-time`` and names of
+    their own, ``Texts.datetime_field_date_label`` and ``Texts.datetime_field_time_label``.
+
+    The inputs have no time zone, so ``value``, ``min`` and ``max`` are written as the wall clock of
+    the ``time_zone`` of the ``Formats`` of the context: a datetime without a time zone is UTC (as
+    in ``paive.formatting``), one with a time zone is converted. The time has its seconds when
+    ``step`` is below a minute or one of them has seconds. ``bind_form`` reads the wall clock back
+    in the same zone. A ``value`` may be what was sent, too: the values of the submitted form
+    (``read_form``, ``read_form_values``, ``Submitted.values``), of which the field shows its own as
+    they were typed, one of the two alone as well. With an ``error``, the one which is missing is
+    marked invalid, else both are.
+
+    ``min`` and ``max`` limit the date, and the time only when both are on one day: on any other the
+    limit of the time depends on the date chosen, which the server checks (``Bounds`` of
+    ``bind_form``). A ``value`` outside them is written as it is - the browser shows it as invalid.
+    They are compared as moments, before they are written, so an hour which the clocks repeat does
+    not make a range look reversed; one whose wall clock is past an end of the calendar (the last
+    hours of the year 9999 in Tokyo, say) is not written, as the input cannot hold it. ``step`` is
+    in seconds: one of whole days steps the date as well. ``picker`` is what the days are chosen
+    from, as for ``date_field``.
+
+    ``autofocus`` gives the focus to the date, ``autocomplete`` is written to both inputs, and
+    ``validate_endpoint`` checks the moment live, as for a ``field``, once the reader changed it and
+    left both inputs, not on the way from the date to the time.
 
     Raises
     ------
     MarkupError
-        When ``min`` is after ``max`` (as moments), or ``step`` is not a number of seconds above
-        zero.
+        When ``min`` is after ``max`` (as moments), ``step`` is not a number of seconds above zero,
+        or ``picker`` is an unknown one.
     """
+    _verified_picker(picker)
     _verified_span(step, "a datetime field")
     _refuse_reversed(
         None if min is None else instant(min),
         None if max is None else instant(max),
         "a datetime field",
     )
-    local_value = None if value is None else local_moment(value).replace(tzinfo=None)
+    match value:
+        case None:
+            day, clock = None, None
+
+        case datetime():
+            shown: datetime = local_moment(value)
+            day, clock = shown.date(), shown.time()
+
+        case sent:
+            day, clock = shown_moment_parts(sent, name)
+
     # a bound past an end of the calendar on the wall clock is not written: the input cannot hold it
-    local_min, local_max = (None if at is None else shown_moment(at) for at in (min, max))
-    seconds: bool = wants_seconds(step, local_value, local_min, local_max)
-    return labelled_input(
-        label,
-        name=name,
-        id=id,
-        type="datetime-local",
-        required=required,
-        autocomplete=autocomplete,
-        autofocus=autofocus,
-        value=None if local_value is None else moment_text(local_value, seconds=seconds),
-        hint=hint,
-        error=error,
-        step=step,
-        min=None if local_min is None else moment_text(local_min, seconds=seconds),
-        max=None if local_max is None else moment_text(local_max, seconds=seconds),
-        readonly=readonly,
-        disabled=disabled,
-        validate_endpoint=validate_endpoint,
+    low, high = (None if at is None else shown_moment(at) for at in (min, max))
+    seconds: bool = wants_seconds(step, clock, low, high)
+    # the time has limits of its own only where both bounds are on one day: any other time of that
+    # day is out of them. Not where the clocks go back between them, which turns the two around
+    limits: tuple[str | None, str | None] = (None, None)
+    if low is not None and high is not None and low.date() == high.date() and low <= high:
+        limits = clock_text(low.time(), seconds=seconds), clock_text(high.time(), seconds=seconds)
+
+    day_step, clock_step = _moment_steps(step, low if limits == (None, None) else None)
+    texts: Texts = state_of(Texts)
+    group_id: str = field_id(id, name)
+    day_id: str = f"{group_id}{DATE_PART}"
+
+    def part(
+        suffix: str,
+        kind: Literal["date", "time"],
+        named_by: str,
+        *,
+        shown: str | None,
+        invalid: bool,
+        step: float | None,
+        limits: tuple[str | None, str | None],
+        focus: bool = False,
+        end: Child = None,
+    ) -> Node:
+        return _input_box(
+            htmx.input(
+                id=f"{group_id}{suffix}",
+                name=f"{name}{suffix}",
+                type=kind,
+                required=required,
+                autocomplete=autocomplete,
+                autofocus=focus,
+                value=shown,
+                step=step,
+                min=limits[0],
+                max=limits[1],
+                readonly=readonly,
+                disabled=disabled,
+                aria_label=named_by.format(label=label),
+                aria_invalid=True if error and invalid else None,
+                css=FIELD_INPUT,
+            ),
+            _PICKER_ICONS[kind],
+            end,
+        )
+
+    return htmx.div(
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            id=label_id(group_id),
+            for_=day_id,
+            css=FIELD_LABEL,
+        ),
+        htmx.div(
+            part(
+                DATE_PART,
+                "date",
+                texts.datetime_field_date_label,
+                shown=None if day is None else day.isoformat(),
+                # with an error, the one which is missing is the invalid one, else both are
+                invalid=day is None or clock is not None,
+                step=day_step,
+                limits=(
+                    None if low is None else low.date().isoformat(),
+                    None if high is None else high.date().isoformat(),
+                ),
+                focus=autofocus,
+                end=calendar_of(day_id, label, disabled=disabled or readonly)
+                if picker == "calendar"
+                else None,
+            ),
+            part(
+                TIME_PART,
+                "time",
+                texts.datetime_field_time_label,
+                shown=None if clock is None else clock_text(clock, seconds=seconds),
+                invalid=clock is None or day is not None,
+                step=clock_step,
+                limits=limits,
+            ),
+            id=group_id,
+            role="group",
+            aria_labelledby=label_id(group_id),
+            aria_describedby=described(group_id, hint=hint, error=error),
+            data={DATETIME: ""},
+            css=[_MOMENT, *([_MOMENT_SECONDS] if seconds else [])],
+            **live_validation(validate_endpoint, group_id, trigger=DATETIME_LEFT),
+        ),
+        field_notes(group_id, hint=hint, error=error, live=validate_endpoint is not None),
+        id=wrapper_id(validate_endpoint, group_id),
+        css=[FIELD, _MOMENT_FIELD],
     )
 
 

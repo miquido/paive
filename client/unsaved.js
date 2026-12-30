@@ -11,7 +11,7 @@
 // was sent is not reset: forms.js).
 import { filled, onContent } from "./dom.js";
 import { afterReset, resetsOnSuccess } from "./forms.js";
-import { UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM } from "./hooks.js";
+import { DATETIME, UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM } from "./hooks.js";
 
 const STATUS = `[data-${UNSAVED}]`;
 const MARK = `[data-${UNSAVED_CHANGED}]`;
@@ -68,12 +68,14 @@ const differs = (control) => {
   return control.value !== control.defaultValue && control.value !== resetValue(control);
 };
 
-// the changes: a control which differs counts once, and so does a group of radio buttons, which
-// holds one value
+// the changes: a control which differs counts once, and so do a group of radio buttons and the date
+// and the time of a moment, which hold one value
 const changesOf = (controls) =>
-  controls.filter((control) => control.type !== "radio").length +
-  new Set(controls.filter((control) => control.type === "radio").map((control) => control.name))
-    .size;
+  new Set(
+    controls.map((control) =>
+      control.type === "radio" ? control.name : (control.closest(`[data-${DATETIME}]`) ?? control),
+    ),
+  ).size;
 
 // where the mark of a choice goes: at the end of what names it - the text its "aria-labelledby"
 // points at, else the label it is in - so it is read with the name, once

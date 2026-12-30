@@ -324,6 +324,8 @@ POLISH = Language(
         # the words of a button, which bandit takes for a password by their name
         password_field_reveal_label="Pokaż: {label}",  # nosec B106
         password_field_hide_label="Ukryj: {label}",
+        datetime_field_date_label="{label}: data",
+        datetime_field_time_label="{label}: godzina",
         json_view_keys="kluczy: {count}",
         json_view_one_key="1 klucz",
         json_view_items="pozycji: {count}",
@@ -437,6 +439,8 @@ POLISH = Language(
         ),
         chat_log_new_text="Nowe wiadomości: {count}",
         binding=BindingText(
+            missing_date="Podaj też datę",
+            missing_time="Podaj też godzinę",
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
             too_small="Wpisz wartość nie mniejszą niż {min}",

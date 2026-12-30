@@ -347,6 +347,11 @@ def bound() -> Mapping[str, str]:
         if not isinstance(limited, Limited):
             written.update({f"{name} {key}": text for key, text in limited.fields.items()})
 
+    for name, sent in (("no date", {"moment-time": "8:05"}), ("no time", {"moment-date": "x"})):
+        half = bind_form(Probe, sent)
+        if not isinstance(half, Probe):
+            written[f"{name} moment"] = half.fields["moment"]
+
     return written
 
 

@@ -705,7 +705,8 @@ def unsaved_status(
     The client script counts the controls of the form which differ from what the form was given
     - their values as the page wrote them - at each change, and writes ``text`` with ``{count}``,
     ``unsaved_status_text`` of ``Texts`` when not given. A control counts when it has a name, is
-    enabled and is not hidden, a file input does not; a group of radio buttons is one control.
+    enabled and is not hidden, a file input does not; a group of radio buttons is one control, and
+    so are the date and the time of a ``datetime_field``.
     The form is the one the status is in, or the one whose id is ``form``. A checkbox or a radio
     button which differs gets a dot after its label, which says ``changed_text`` to assistive
     technology (``unsaved_status_changed_text``) as part of its name.

@@ -48,6 +48,11 @@ DOWNLOAD: Final = "pv:download"
 # ``DOWNLOAD`` is
 DIALOG_CLOSE: Final = "pv:dialog-close"
 
+# the event the group of the two inputs of a ``ui.datetime_field`` receives once one of them was
+# changed and the focus left both, on which its live validation asks the server. Internal: written
+# as the trigger of the group and sent by the script
+DATETIME_LEFT: Final = "pv:datetime-left"
+
 
 def verified_key(value: str) -> str:
     # a key becomes part of a trigger, which htmx splits at commas and spaces: any of them (or an

@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import IntEnum
 from zoneinfo import ZoneInfo
@@ -39,7 +40,7 @@ from paive.components._fields import (
 from paive.components._forms import error_summary
 from paive.components._inputs import segmented
 from paive.formatting import number
-from paive.markup import MarkupError, Style, render
+from paive.markup import MarkupError, Node, Style, render
 from paive.texts import Texts
 from tests._helpers import contrast, scheme_values, styles_of
 
@@ -754,31 +755,173 @@ def test_a_time_field_writes_seconds_only_when_they_matter() -> None:
     assert 'value="09:05"' in render(time_field("T", name="t", value=time(9, 5, 0, 900)))
 
 
+def inputs_of(html: str, /) -> Sequence[Mapping[str, str]]:
+    """The attributes of the inputs of a field, in their order."""
+    return [
+        dict(re.findall(r'([a-z-]+)(?:="([^"]*)")?', tag))
+        for tag in re.findall(r"<input ([^>]*)>", html)
+    ]
+
+
 @pytest.mark.asyncio
 async def test_a_datetime_field_writes_the_wall_clock_of_the_time_zone_of_the_formats() -> None:
     naive = datetime(2026, 1, 31, 8, 5)
     aware = datetime(2026, 7, 1, 8, 5, tzinfo=UTC)
     offset = datetime(2026, 1, 31, 12, 0, tzinfo=timezone(timedelta(hours=-5)))
-    html = render(datetime_field("At", name="at", value=naive, min=offset, max=aware))
-    assert 'type="datetime-local"' in html
-    assert 'value="2026-01-31T08:05"' in html
-    assert 'max="2026-07-01T08:05"' in html
-    assert 'min="2026-01-31T17:00"' in html
-
-    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
-        html = render(datetime_field("At", name="at", value=naive, min=offset, max=aware))
-        assert 'value="2026-01-31T09:05"' in html
-        # summer time is two hours
-        assert 'max="2026-07-01T10:05"' in html
-        # an offset is converted: 12:00 at UTC-5 is 17:00 UTC, 18:00 in Warsaw
-        assert 'min="2026-01-31T18:00"' in html
-        html = render(datetime_field("At", name="at", value=offset, step=1))
-        assert 'value="2026-01-31T18:00:00"' in html
-        assert 'step="1"' in html
-
-    assert 'value="2026-01-31T08:05:09"' in render(
-        datetime_field("At", name="at", value=datetime(2026, 1, 31, 8, 5, 9))
+    day, clock = inputs_of(
+        render(datetime_field("At", name="at", value=naive, min=offset, max=aware))
     )
+    assert (day["type"], day["name"], day["value"]) == ("date", "at-date", "2026-01-31")
+    assert (clock["type"], clock["name"], clock["value"]) == ("time", "at-time", "08:05")
+    assert (day["min"], day["max"]) == ("2026-01-31", "2026-07-01")
+
+    async with ctx.scope("test", Formats(time_zone="Asia/Tokyo")):
+        day, clock = inputs_of(
+            render(datetime_field("At", name="at", value=offset, min=naive, max=offset, step=1))
+        )
+        # an offset is converted: 12:00 at UTC-5 is 17:00 UTC, 02:00 of the next day in Tokyo
+        assert (day["value"], clock["value"]) == ("2026-02-01", "02:00:00")
+        assert (day["min"], day["max"]) == ("2026-01-31", "2026-02-01")
+        assert clock["step"] == "1"
+
+    _, clock = inputs_of(
+        render(datetime_field("At", name="at", value=datetime(2026, 1, 31, 8, 5, 9)))
+    )
+    assert clock["value"] == "08:05:09"
+
+
+def test_a_datetime_field_is_a_group_of_two_named_inputs() -> None:
+    html = render(
+        datetime_field(
+            "Start",
+            name="run.start",
+            required=True,
+            autofocus=True,
+            autocomplete="off",
+            hint="In UTC",
+        )
+    )
+    assert '<label id="pv-run-start-label" for="pv-run-start-date"' in html
+    assert (
+        '<div id="pv-run-start" role="group" aria-labelledby="pv-run-start-label" '
+        'aria-describedby="pv-run-start-hint" data-datetime=""'
+    ) in html
+    day, clock = inputs_of(html)
+    assert (day["id"], day["aria-label"]) == ("pv-run-start-date", "Start: date")
+    assert (clock["id"], clock["aria-label"]) == ("pv-run-start-time", "Start: time")
+    assert (day["name"], clock["name"]) == ("run.start-date", "run.start-time")
+    assert "autofocus" in day
+    assert "autofocus" not in clock
+    for part in (day, clock):
+        assert "required" in part
+        assert part["autocomplete"] == "off"
+        assert "aria-invalid" not in part
+        assert "value" not in part
+
+    for flag in ("readonly", "disabled"):
+        assert all(flag in part for part in inputs_of(render(field_with(flag))))
+
+
+def field_with(flag: str, /) -> Node:
+    return datetime_field("At", name="at", readonly=flag == "readonly", disabled=flag == "disabled")
+
+
+def test_a_datetime_field_shows_what_was_sent_and_marks_the_half_which_is_missing() -> None:
+    def shown(sent: Mapping[str, str | Sequence[str]]) -> Sequence[tuple[str | None, bool]]:
+        html = render(datetime_field("At", name="at", value=sent, error="Wrong"))
+        return [(part.get("value"), "aria-invalid" in part) for part in inputs_of(html)]
+
+    both = [("2026-01-31", True), ("08:05", True)]
+    assert shown({"at-date": "2026-01-31", "at-time": "08:05"}) == both
+    assert shown({"at-date": ["2026-01-31"], "at-time": ["", "08:05"]}) == both
+    assert shown({"at": "2026-01-31T08:05"}) == both
+    assert shown({"at": "2026-01-31T10:05+02:00"}) == both
+    assert shown({"at-date": "2026-01-31", "at-time": ""}) == [("2026-01-31", False), (None, True)]
+    assert shown({"at-time": "08:05"}) == [(None, True), ("08:05", False)]
+    # cleared, whatever is beside it under the name of the field
+    assert shown({"at": "2026-01-31T08:05", "at-date": "", "at-time": " "}) == [
+        (None, True),
+        (None, True),
+    ]
+    assert shown({"other-date": "2026-01-31"}) == [(None, True), (None, True)]
+    # no input can hold these
+    assert shown({"at": "yesterday"}) == [(None, True), (None, True)]
+    assert shown({"at-date": "31.01.2026", "at-time": "08:05"}) == [(None, True), ("08:05", False)]
+
+
+@pytest.mark.asyncio
+async def test_the_time_is_limited_only_where_both_bounds_are_on_one_day() -> None:
+    def limits(low: datetime | None, high: datetime | None) -> Sequence[Sequence[str | None]]:
+        html = render(datetime_field("At", name="at", min=low, max=high))
+        return [(part.get("min"), part.get("max")) for part in inputs_of(html)]
+
+    nine, five = datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17, 30)
+    assert limits(nine, five) == [("2026-01-01", "2026-01-01"), ("09:00", "17:30")]
+    assert limits(nine, datetime(2026, 1, 2, 17)) == [("2026-01-01", "2026-01-02"), (None, None)]
+    assert limits(nine, None) == [("2026-01-01", None), (None, None)]
+    assert limits(None, five) == [(None, "2026-01-01"), (None, None)]
+    # one day in UTC is two in Honolulu
+    async with ctx.scope("test", Formats(time_zone="Pacific/Honolulu")):
+        assert limits(nine, five) == [("2025-12-31", "2026-01-01"), (None, None)]
+
+
+@pytest.mark.parametrize(
+    ("step", "low", "written"),
+    [
+        (900, None, (None, "900")),
+        (0.5, None, (None, "0.5")),
+        # whole days step the date, and leave the time of the first one
+        (86_400, None, ("1", "86400")),
+        (604_800, None, ("7", "86400")),
+        # 7 hours after 7 hours reach every hour of a day, on one day or another
+        (25_200, None, (None, "3600")),
+        # quarters of an hour from 08:10 are no quarters from midnight
+        (900, datetime(2026, 1, 1, 8, 10), (None, "300")),
+        (900, datetime(2026, 1, 1, 8, 15), (None, "900")),
+        (86_400, datetime(2026, 1, 1, 6), ("1", "21600")),
+    ],
+)
+def test_the_step_of_a_moment_is_split_between_the_date_and_the_time(
+    step: float, low: datetime | None, written: tuple[str | None, str | None]
+) -> None:
+    day, clock = inputs_of(render(datetime_field("At", name="at", step=step, min=low)))
+    assert (day.get("step"), clock.get("step")) == written
+
+
+def test_the_time_steps_from_its_own_min_where_it_has_one() -> None:
+    html = render(
+        datetime_field(
+            "At",
+            name="at",
+            step=1800,
+            min=datetime(2026, 1, 1, 8, 10),
+            max=datetime(2026, 1, 1, 9, 40),
+        )
+    )
+    _, clock = inputs_of(html)
+    assert (clock["min"], clock["max"], clock["step"]) == ("08:10", "09:40", "1800")
+
+
+def test_a_datetime_field_is_checked_live_as_one() -> None:
+    html = render(datetime_field("At", name="at", validate_endpoint="check/at", error="Wrong"))
+    assert html.startswith('<div id="pv-at-field"')
+    assert html.count("hx-post") == 1
+    group = re.search(r'<div id="pv-at" [^>]*>', html)
+    assert group is not None
+    assert 'hx-post="check/at" hx-target="#pv-at-field"' in group[0]
+    assert 'hx-trigger="pv:datetime-left"' in group[0]
+    assert 'role="alert"' in html
+
+
+def test_a_datetime_field_with_a_calendar() -> None:
+    html = render(datetime_field("At", name="at", picker="calendar"))
+    assert 'data-calendar="pv-at-date"' in html
+    assert 'aria-label="Choose At"' in html
+    plain = render(datetime_field("At", name="at"))
+    assert plain == render(datetime_field("At", name="at", picker="native"))
+    assert "data-calendar" not in plain
+    with pytest.raises(MarkupError, match="picker"):
+        datetime_field("At", name="at", picker="other")  # pyright: ignore[reportArgumentType]
 
 
 def test_the_typed_fields_refuse_a_range_turned_around_and_a_step_below_one() -> None:
@@ -807,9 +950,9 @@ async def test_a_datetime_range_at_the_ends_of_the_calendar_is_compared_and_writ
     html = render(datetime_field("At", name="at", min=first, max=datetime(2026, 1, 1)))
     # a bound past an end of the calendar on the wall clock is not written
     assert "min=" not in html
-    assert 'max="2026-01-01T00:00"' in html
+    assert 'max="2026-01-01"' in html
     html = render(datetime_field("At", name="at", min=datetime(2026, 1, 1), max=last))
-    assert 'min="2026-01-01T00:00"' in html
+    assert 'min="2026-01-01"' in html
     assert "max=" not in html
     assert "min=" not in render(datetime_field("At", name="at", min=first, max=last))
 
@@ -821,7 +964,7 @@ async def test_a_datetime_range_at_the_ends_of_the_calendar_is_compared_and_writ
         html = render(datetime_field("At", name="at", max=datetime(9999, 12, 31, 20, 0)))
         assert "max=" not in html
         html = render(datetime_field("At", name="at", max=datetime(9999, 12, 31, 14, 59)))
-        assert 'max="9999-12-31T23:59"' in html
+        assert 'max="9999-12-31"' in html
 
 
 def test_a_time_field_takes_a_range_over_midnight() -> None:
@@ -837,8 +980,9 @@ async def test_a_datetime_range_is_compared_as_moments_not_as_wall_clocks() -> N
     last = datetime(2026, 10, 25, 1, 15, tzinfo=UTC)
     async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
         html = render(datetime_field("At", name="at", min=first, max=last))
-        assert 'min="2026-10-25T02:45"' in html
-        assert 'max="2026-10-25T02:15"' in html
+        # one day, and no limits of the time, whose wall clocks are the other way round
+        assert html.count('min="2026-10-25" max="2026-10-25"') == 1
+        assert html.count("min=") == 1
 
         with pytest.raises(MarkupError, match="min"):
             datetime_field("At", name="at", min=last, max=first)
@@ -1095,8 +1239,9 @@ async def test_the_folds_of_one_zone_are_compared_as_moments() -> None:
     last = datetime(2026, 10, 25, 2, 15, tzinfo=zone, fold=1)  # 01:15 UTC
     async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
         html = render(datetime_field("At", name="at", min=first, max=last))
-        assert 'min="2026-10-25T02:45"' in html
-        assert 'max="2026-10-25T02:15"' in html
+        # one day, and no limits of the time, whose wall clocks are the other way round
+        assert html.count('min="2026-10-25" max="2026-10-25"') == 1
+        assert html.count("min=") == 1
 
         with pytest.raises(MarkupError, match="min"):
             datetime_field("At", name="at", min=last, max=first)

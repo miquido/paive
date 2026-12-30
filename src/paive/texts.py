@@ -193,7 +193,8 @@ def _names(count: int, /) -> Verifying[Sequence[str]]:
 
 
 class CalendarText(State):
-    """The words of the calendar of ``ui.date_field`` - to be written in the language of the page.
+    """The words of the calendar of ``ui.date_field`` and ``ui.datetime_field`` - to be written in
+    the language of the page.
 
     Every field has an English default and none may be blank. The order of the days in the
     calendar is the ``week_start`` of the ``Formats``, not the one of the names here.
@@ -368,6 +369,8 @@ class BindingText(State):
         A required field which is absent or blank.
     missing_choice : str
         The same for a field of options (an enumeration or a ``Literal``).
+    missing_date, missing_time : str
+        A date and time of which the reader gave only the time, or only the date.
     invalid : str
         A value of a field which has no message of its own kind - text, ``UUID``, a flag.
     invalid_int, invalid_float, invalid_date, invalid_datetime, invalid_time : str
@@ -415,6 +418,8 @@ class BindingText(State):
 
     missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
     missing_choice: Annotated[str, Verifier(_filled_template())] = "Choose an option"
+    missing_date: Annotated[str, Verifier(_filled_template())] = "Enter the date too"
+    missing_time: Annotated[str, Verifier(_filled_template())] = "Enter the time too"
     invalid: Annotated[str, Verifier(_filled_template())] = "Enter a valid value"
     invalid_int: Annotated[str, Verifier(_filled_template())] = "Enter a whole number"
     invalid_float: Annotated[str, Verifier(_filled_template())] = "Enter a number"
@@ -666,6 +671,9 @@ class Texts(State):
     password_field_reveal_label, password_field_hide_label : str
         ``ui.password_field``: the name of the button which reveals what was typed, and its tooltip
         while the text is revealed - ``{label}`` is the label of the field, which has to be in each.
+    datetime_field_date_label, datetime_field_time_label : str
+        ``ui.datetime_field``: the names of its two inputs, the date and the time - ``{label}`` is
+        the label of the field, which has to be in each.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -871,7 +879,7 @@ class Texts(State):
     guard_no_script : str
         ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
     calendar : CalendarText
-        The words of the calendar of ``ui.date_field``.
+        The words of the calendar of ``ui.date_field`` and ``ui.datetime_field``.
     chart : ChartText
         The words of the charts which are not their data.
     binding : BindingText
@@ -946,6 +954,12 @@ class Texts(State):
     password_field_hide_label: Annotated[
         str, Verifier(_filled_template("label", required={"label"}))
     ] = "Hide {label}"
+    datetime_field_date_label: Annotated[
+        str, Verifier(_filled_template("label", required={"label"}))
+    ] = "{label}: date"
+    datetime_field_time_label: Annotated[
+        str, Verifier(_filled_template("label", required={"label"}))
+    ] = "{label}: time"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
     text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"

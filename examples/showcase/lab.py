@@ -68,6 +68,7 @@ from paive.components import (
     WaterfallRunning,
     WaterfallSpan,
 )
+from paive.formatting import moment
 from paive.markup import htmx
 from paive.pages import RELEASE
 
@@ -355,6 +356,26 @@ class Contact(State):
 
     name: Annotated[str, Length(min=1, max=40)]
     phone: Annotated[str, Length(max=20)] = ""
+
+
+# when a maintenance may start: in this year, in the time zone of the formats
+type MaintenanceStart = Annotated[
+    datetime,
+    Bounds(min=datetime(2026, 1, 1, tzinfo=UTC), max=datetime(2026, 12, 31, 23, 59, tzinfo=UTC)),
+]
+
+
+class MaintenanceStarts(State):
+    """The start alone, which is checked live."""
+
+    starts: MaintenanceStart
+
+
+class Maintenance(State):
+    """A planned maintenance: each moment is sent as a date and a time."""
+
+    starts: MaintenanceStart
+    ends: datetime | None = None
 
 
 CONTACT_LABELS: Mapping[str, str | FieldText] = {"name": "Full name", "phone": "Phone"}
@@ -677,6 +698,57 @@ def contact_form(
         endpoint=save_contact,
         label="Contact",
         native_validation=False,
+    )
+
+
+def maintenance_start(
+    value: datetime | Mapping[str, str | Sequence[str]] | None, error: str | None, /
+) -> Node:
+    """The start of a maintenance, checked live: a moment, or what was sent, one half of it too."""
+    return ui.datetime_field(
+        "Starts",
+        name="starts",
+        value=value,
+        min=datetime(2026, 1, 1, tzinfo=UTC),
+        max=datetime(2026, 12, 31, 23, 59, tzinfo=UTC),
+        picker="calendar",
+        required=True,
+        hint="Any time in 2026",
+        error=error,
+        validate_endpoint=check_maintenance_start,
+    )
+
+
+@view_of(name="lab-maintenance")
+def maintenance_form(
+    sent: Mapping[str, str | Sequence[str]] | None = None,
+    refused: FormErrors | None = None,
+    saved: Maintenance | None = None,
+    /,
+) -> Node:
+    """Two moments in a form which the server checks: refused, it shows what was sent."""
+    errors: Mapping[str, str] = {} if refused is None else refused.fields
+    return ui.region(
+        ui.form(
+            None
+            if refused is None
+            else ui.error_summary(*refused.messages, id="lab-window-errors"),
+            maintenance_start(sent, errors.get("starts")),
+            ui.datetime_field("Ends", name="ends", value=sent, error=errors.get("ends")),
+            ui.form_actions(
+                ui.unsaved_status(),
+                ui.button("Plan it", "submit"),
+                ui.button("Reset", "reset", variant="secondary"),
+            ),
+            endpoint=plan_maintenance,
+            label="Maintenance",
+            native_validation=False,
+        ),
+        None
+        if saved is None
+        else ui.message(f"Planned from {moment(saved.starts)}", tone="success"),
+        id=maintenance_form.target(),
+        live="off",
     )
 
 
@@ -1016,6 +1088,11 @@ def sections(base: str) -> Node:
                 hint="Every other week",
             ),
             title="Times",
+        ),
+        ui.section(
+            maintenance_form(),
+            title="Maintenance",
+            description="A date and a time under one label, checked together",
         ),
         ui.section(
             ui.waterfall(
@@ -1519,6 +1596,25 @@ async def delete_contact() -> Response:
         Remove(target=contact_view.target()),
         Close(target=CONTACT_EDITOR),
         ui.toast("Contact deleted.", tone="success"),
+    )
+
+
+@action("/lab/maintenance", limit=LIMIT)
+async def plan_maintenance(submitted: Submitted[Maintenance]) -> Response:
+    """The form again: what was read, or what was sent with what is wrong."""
+    match submitted.result:
+        case FormErrors() as refused:
+            return update(maintenance_form(submitted.values, refused), status_code=422)
+
+        case planned:
+            return update(maintenance_form(submitted.values, None, planned))
+
+
+@action("/lab/maintenance/start", limit=LIMIT)
+async def check_maintenance_start(submitted: Submitted[MaintenanceStarts]) -> Response:
+    """The live check of the start: the whole field again, with what was sent."""
+    return fragment_response(
+        maintenance_start(submitted.values, actions.error_of(submitted, "starts"))
     )
 
 

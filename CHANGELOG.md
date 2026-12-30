@@ -51,11 +51,17 @@ charts and data. Changes which need work in an application are marked **Breaking
     texts: `Texts.drop_zone_processing` (`Processing`) and `Texts.drop_zone_progress_label`
     (`Upload of {name}`), the name of the bar.
 - `ui.date_field(picker="calendar")`: a calendar drawn by paive in place of the browser's picker,
-    with the look and the language of the application; `Control(picker="calendar")` is the same for
-    a `date` of `ui.fields_of` and `ui.model_form`. The input stays a date input, and the browser's
+    with the look and the language of the application, and `ui.datetime_field(picker="calendar")` for
+    its date; `Control(picker="calendar")` is the same for a `date` or a `datetime` of
+    `ui.fields_of` and `ui.model_form`. The input stays a date input, and the browser's
     picker stays on touch, in Firefox and without the client script. New: `Texts.calendar` (a
     `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
     buttons) and `Formats.week_start` (`"monday"`).
+- `value` of `ui.datetime_field` takes the submitted values as well (`Submitted.values`, what
+    `read_form` answers), so a refused form shows a date without its time as it was typed. New
+    texts: `Texts.datetime_field_date_label` (`{label}: date`) and `datetime_field_time_label`
+    (`{label}: time`), the names of its inputs, and `BindingText.missing_date` (`Enter the date
+    too`) and `missing_time` (`Enter the time too`).
 - `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
     typed, hidden again when the form is sent or reset; without the client script it is a plain
     password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
@@ -111,6 +117,21 @@ charts and data. Changes which need work in an application are marked **Breaking
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
     button of `ui.password_field`, which reveals what was typed. Where it must not be revealed, use
     `ui.field(type="password")` in place of that control of `ui.fields_of`.
+- **Breaking:** `ui.datetime_field`, also as `ui.fields_of` and `ui.model_form` write it, is two
+    inputs under one label, a date and a time, in place of one `datetime-local`. A field `at` is
+    sent as `at-date` (`2026-01-31`) and `at-time` (`08:05`):
+    - `bind_form`, `Submitted` and a declared handler read them as the one `datetime` `at`, so an
+        application which uses these has nothing to do. The one text `at` (`2026-01-31T08:05`) is
+        read as before, and `form_values` and the addresses of handlers write it. Code which reads
+        `at` from the submitted values has to read the two keys, or the `State`.
+    - The id of the field, `pv-at`, is the one of the group of the two, `pv-at-date` and `pv-at-time`
+        are the inputs: a script, a style or a test which looks for the input has to follow.
+    - Only one of the two filled in is a field error, which says what is missing.
+    - `min` and `max` limit the time in the browser only when both are on one day. `Bounds` checks
+        the whole moment, as before.
+    - Several `ui.datetime_field`s of one name are not read as a `Sequence[datetime]` any more: use
+        `ui.value_list(type="datetime-local")`.
+    - A `State` with a `datetime` `at` and a field aliased `at-date` or `at-time` is a `TypeError`.
 - **Breaking:** `ui.text_diff` has the line numbers and the marks of each text at its own left,
     where they were in the middle, between the texts; a changed line is marked on both sides, and
     the place of a line which one side does not have has no fill. The names and the arguments are

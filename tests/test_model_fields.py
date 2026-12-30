@@ -12,6 +12,7 @@ from haiway import Alias, Sensitive, State, ValidationError, ctx
 from paive import FieldMessage, FormErrors, Length, Texts, bind_form, ui, view
 from paive.components import FieldText, Option, OptionGroup
 from paive.markup import MarkupError, Node, render
+from tests._browser import sent_by
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -78,7 +79,8 @@ def test_the_controls_follow_the_types_of_the_fields() -> None:
     assert 'type="date"' in html["day"]
     assert "required" not in html["day"]
     assert 'type="time"' in html["clock"]
-    assert 'type="datetime-local"' in html["moment"]
+    assert 'name="moment-date" type="date"' in html["moment"]
+    assert 'name="moment-time" type="time"' in html["moment"]
     assert 'type="text"' in html["ident"]
     assert "<select" in html["colour"]
     assert "<select" in html["rank"]
@@ -101,7 +103,8 @@ def test_the_defaults_fill_the_controls() -> None:
     assert 'value="1"' in html["count"]
     assert 'value="0.5"' in html["ratio"]
     assert 'value="08:05"' in html["clock"]
-    assert 'value="2026-01-31T08:05"' in html["moment"]
+    assert 'value="2026-01-31"' in html["moment"]
+    assert 'value="08:05"' in html["moment"]
     assert '<option value="red" selected>' in html["colour"]
     assert '<option value="1" selected>' in html["rank"]
     assert '<option value="low" selected>' in html["level"]
@@ -707,3 +710,31 @@ def test_the_error_summary_is_the_root_of_a_view_which_gives_it_its_id() -> None
 
     assert 'id="summary-view"' in html
     assert 'aria-labelledby="summary-view-title"' in html
+
+
+@pytest.mark.parametrize(
+    ("day", "clock"),
+    [("2026-01-31", "08:05"), ("2026-01-31", ""), ("", "08:05:09"), ("", "")],
+)
+def test_a_refused_form_shows_each_half_of_a_moment_as_it_was_sent(day: str, clock: str) -> None:
+    class Run(State):
+        at: datetime
+
+    sent = {"at-date": [day], "at-time": [clock]}
+    fields = ui.fields_of(Run, labels={"at": "At"}, value=sent)
+    assert sent_by(render(fields["at"])) == sent
+
+
+def test_the_ids_of_the_halves_of_a_moment_are_its_own() -> None:
+    class Run(State):
+        at: datetime
+        day: Annotated[str, Alias("at_date")] = ""
+
+    ui.fields_of(Run, labels={"at": "At", "day": "Day"})
+
+    class Twice(State):
+        at: datetime
+        day: Annotated[str, Alias("at.time")] = ""
+
+    with pytest.raises(MarkupError, match="writes the id pv-at-time twice"):
+        ui.fields_of(Twice, labels={"at": "At", "day": "Day"})

@@ -512,6 +512,11 @@ UNSAVED: Final = "unsaved"
 UNSAVED_FORM: Final = f"{UNSAVED}-form"
 UNSAVED_CHANGED: Final = f"{UNSAVED}-changed"
 
+# the attribute of the group of the two inputs of a ``datetime_field``: the client script counts
+# them as one change, sends the group ``DATETIME_LEFT`` once the reader left both, and brings a link
+# of an error summary to the one which is missing
+DATETIME: Final = "datetime"
+
 # the attribute which marks the root of a ``value_list``, the one the client script adds rows to and
 # removes them from; its value is the label of the list, which the names of the rows are written
 # with. Its parts carry ``-part``: the list of ``rows``, each ``row``, the ``remove`` button of a

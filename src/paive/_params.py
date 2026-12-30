@@ -12,6 +12,7 @@ from collections.abc import (
     Mapping,
     MutableMapping,
     MutableSequence,
+    MutableSet,
     Sequence,
     Set,
 )
@@ -238,7 +239,10 @@ class Parameters:
     def read(self, path: Mapping[str, Any], query: QueryParams, /) -> Mapping[str, Any] | None:
         """The arguments of the function from an address, ``None`` when it names nothing."""
         sent: MutableMapping[str, Sequence[str]] = {
-            key: query.getlist(key) for key in self.shapes if key in query
+            name: query.getlist(name)
+            for key, shape in self.shapes.items()
+            for name in (key + part for part in ([""] if key in self.in_path else shape.parts))
+            if name in query
         }
         # Starlette converted some already; the path wins over a query of the same name
         sent.update((key, (str(path[key]),)) for key in self.in_path)
@@ -462,7 +466,12 @@ class Parameters:
         return bind_form(
             self.kind,
             {
-                **{self.shapes[key].key: texts for key, texts in sent.items()},
+                **{
+                    shape.key + part: sent[key + part]
+                    for key, shape in self.shapes.items()
+                    for part in shape.parts
+                    if key + part in sent
+                },
                 LISTS: [self.shapes[key].key for key in listed if key in self.shapes],
             },
         )
@@ -611,6 +620,7 @@ def _addressed(kind: type[State], in_path: Set[str], /) -> Mapping[str, FieldSha
     # its key, the fields of a ``State`` by their keys within it
     tops: Mapping[str, str] = {attribute.name: attribute.key for attribute in kind.__FIELDS__}
     found: MutableMapping[str, FieldShape] = {}
+    taken: MutableSet[str] = {LISTS}
     for shape in field_shapes(kind):
         top, nested, _ = shape.name.partition(".")
         key: str = shape.key.removeprefix(f"{tops[top]}.") if nested else shape.key
@@ -619,8 +629,11 @@ def _addressed(kind: type[State], in_path: Set[str], /) -> Mapping[str, FieldSha
         if shape.sensitive:
             raise TypeError(f"{where} is Sensitive: an address is kept in histories and logs")
 
-        if key in found or key == LISTS:
-            raise TypeError(f"{where} is sent as {key!r}, as another parameter or a form is")
+        for name in (key + part for part in shape.parts):
+            if name in taken:
+                raise TypeError(f"{where} is sent as {name!r}, as another parameter or a form is")
+
+            taken.add(name)
 
         found[key] = shape
 

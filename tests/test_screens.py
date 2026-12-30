@@ -488,6 +488,47 @@ async def test_a_state_parameter_is_the_query_read_as_a_form() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_moment_in_an_address_is_one_text_or_the_two_of_a_form() -> None:
+    received: Received = []
+
+    class Window(State):
+        until: Annotated[datetime | None, Alias("to")] = None
+
+    @screen("/runs/{at}")
+    async def runs(at: datetime, window: Window, since: datetime | None = None) -> Response:
+        received.append({"at": at, "window": window, "since": since})
+        return PlainTextResponse("ok")
+
+    routes = declared(runs)
+    at = datetime(2026, 1, 31, 8, 5, tzinfo=UTC)
+    whole = "/runs/2026-01-31T08:05:00Z?to=2026-01-31T08:05:00Z&since=2026-01-31T08:05:00Z"
+    assert (await written(runs.at(at, Window(until=at), at), routes)).replace("%3A", ":") == whole
+    expected = {"at": at, "window": Window(until=at), "since": at}
+    assert await opened(whole, routes) == 200
+    assert received.pop() == expected
+    # as a form with the method "get" sends it; the path is not taken from the query
+    base = "/runs/2026-01-31T08:05"
+    sent = "since-date=2026-01-31&since-time=08:05&to-date=2026-01-31&to-time=08:05"
+    assert await opened(f"{base}?{sent}&at-date=2027-01-01&at-time=09:00", routes) == 200
+    assert received.pop() == expected
+    blank = "since-date=&since-time=&to-date=&to-time="
+    assert await opened(f"{base}?{blank}", routes) == 200
+    assert received.pop() == {"at": at, "window": Window(), "since": None}
+    # half of a moment is none
+    assert await opened(f"{base}?since-date=2026-01-31&since-time=", routes) == 404
+
+
+def test_a_parameter_sent_as_a_half_of_a_moment_is_refused() -> None:
+    async def runs(
+        since: datetime | None = None, day: Annotated[str, Alias("since-date")] = ""
+    ) -> Response:
+        return PlainTextResponse("ok")
+
+    with pytest.raises(TypeError, match="since-date"):
+        screen("/runs")(runs)
+
+
+@pytest.mark.asyncio
 async def test_a_state_parameter_may_have_a_default() -> None:
     received: Received = []
 

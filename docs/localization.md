@@ -124,7 +124,10 @@ own a default hint, in the words of `hint_length_min`, `hint_length_max`, `hint_
 `hint_length_exact` (a `Length`), `hint_number_min`, `hint_number_max` and `hint_number_range` (an
 `int` or a `float`) and `hint_earliest`, `hint_latest` and `hint_period` (a date, a time or a
 datetime) of `BindingText`, each with its placeholder (`{count}`, `{min}`, `{max}`); a `hint` of the
-application replaces the default whole.
+application replaces the default whole. A `datetime` of which only the date or only the time was
+filled in is refused with `missing_time` or `missing_date`, and its two inputs are named after the
+label of the field by `datetime_field_date_label` and `datetime_field_time_label` of `Texts`, each
+with the required `{label}`.
 
 ```python
 from haiway import State, ctx

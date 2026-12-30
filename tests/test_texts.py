@@ -92,6 +92,9 @@ NOT_ON_A_PAGE = {
     "chart.one_category",
     "chart.donut_zero_summary",
     "binding.missing_choice",
+    # a datetime of which only one half was sent
+    "binding.missing_date",
+    "binding.missing_time",
     "binding.invalid",
     "binding.invalid_float",
     "binding.invalid_date",
@@ -129,6 +132,9 @@ NOT_ON_A_PAGE = {
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
 OUTSIDE_UI = {
+    # the names of the two inputs of a datetime field, which its label is a part of
+    "datetime_field_date_label",
+    "datetime_field_time_label",
     # the messages the client script says of a file which a drop zone refuses
     "drop_zone_wrong_type",
     "drop_zone_too_large",
@@ -540,6 +546,8 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
         ("password_field_reveal_label", "Show"),
         ("password_field_hide_label", " "),
         ("password_field_hide_label", "Hide {name}"),
+        ("datetime_field_date_label", "Date"),
+        ("datetime_field_time_label", "{label} {time}"),
         ("json_view_keys", "{count!r}"),
         ("json_view_one_key", "{count}"),
         ("link_new_tab_text", " "),
@@ -591,6 +599,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
     for field in (
         "missing",
         "missing_choice",
+        "missing_date",
+        "missing_time",
         "invalid",
         "invalid_int",
         "invalid_float",
