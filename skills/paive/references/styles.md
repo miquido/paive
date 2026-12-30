@@ -189,7 +189,9 @@ css = BRANDING.stylesheet()
     links in the default accent. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
     under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme and
     `--pv-accent-fg` in the dark one.
-- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
+- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups, and
+    in the dark scheme the ground of code, JSON, values to copy, the details of a waterfall row, the
+    canvas of a graph with a viewport and the folds of `ui.text_diff` (`--pv-bg` in the light one);
     `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
     `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
     `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
@@ -228,7 +230,7 @@ css = BRANDING.stylesheet()
 | `--pv-radius`, `--pv-radius-lg`                                     | corner radius of controls, and the one for larger boxes (dialog, drop zone) | `6px`, `12px`                                              | same                                                             |
 | `--pv-radius-sm`, `--pv-radius-md`, `--pv-radius-full`              | small parts (menu items, tags, chips); panels (popovers, menus, messages, cards); pills (badges, switch tracks) | `4px`, `8px`, `999px`      | same                                                             |
 | `--pv-gap`                                                          | standard spacing                                       | `1rem`                                                           | same                                                             |
-| `--pv-bg`, `--pv-surface`, `--pv-surface-2`                         | page, card; fields, segmented track, tonal groups                      | `#f7f7f7`, `#ffffff`, `#eeeeee`                                  | `#090909`, `#171717`, `#262626`                                  |
+| `--pv-bg`, `--pv-surface`, `--pv-surface-2`                         | page, card; fields, track, groups, dark code panels    | `#f7f7f7`, `#ffffff`, `#eeeeee`                                  | `#090909`, `#171717`, `#262626`                                  |
 | `--pv-border`                                                       | borders                                                | `#e2e2e2`                                                        | `#404040`                                                        |
 | `--pv-border-strong`                                                | boundary of form controls (3:1)                        | `#737373`                                                        | `#737373`                                                        |
 | `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`                 | secondary button: rest, hover, pressed                 | `rgb(9 9 9 / 0.08)`, `rgb(9 9 9 / 0.12)`, `rgb(9 9 9 / 0.18)`    | `rgb(255 255 255 / 0.1)`, `rgb(255 255 255 / 0.15)`, `rgb(255 255 255 / 0.22)` |

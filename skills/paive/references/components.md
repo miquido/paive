@@ -634,7 +634,7 @@ def editing(value: str, error: str | None = None) -> Node:
     `role="log"` (`id` is a string or a `Target`). The client script shows its end when it appears
     and keeps it in view as messages arrive, only while the reader is at the end; to a reader
     scrolled up a floating button tells how many arrived (`Texts.chat_log_new_text`, `"New
-    messages: {count}"`, hook `CHAT_NEW`) and scrolls to the end. `empty` is a
+    messages: {count}"`, hook `data-chat-new`) and scrolls to the end. `empty` is a
     `ChatEmpty(title, description=None)` (exported by `paive.components`): a spark, the title and a
     muted line, shown only while the log holds no item, the spark glinting once as it appears
     (never under reduced motion). With `live_endpoint` (an address) it
@@ -691,12 +691,12 @@ def editing(value: str, error: str | None = None) -> Node:
     which failed (4xx, 5xx, no answer, one which broke off) is given back whole, its text with the
     caret at its end and its files, only into a composer which is still empty: once anything was
     typed or attached meanwhile, neither comes back. No answer at all also shows
-    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`), and an answer which
-    broke off `Texts.chat_composer_not_received_text` (hook `CHAT_NOT_RECEIVED`), as the server may
-    have the message. A stream which broke off before a reply was begun says that too, and leaves the
-    composer empty when the reader's own `side="outgoing"` message was shown; one which ends without
-    `STREAM_END` (`event_stream_response` writes it) counts as broken. Enter sends,
-    Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
+    `Texts.chat_composer_not_sent_text` under the field (hook `data-chat-not-sent`), and an answer
+    which broke off `Texts.chat_composer_not_received_text` (hook `data-chat-not-received`), as the
+    server may have the message. A stream which broke off before a reply was begun says that too,
+    and leaves the composer empty when the reader's own `side="outgoing"` message was shown; one
+    which ends without `STREAM_END` (`event_stream_response` writes it) counts as broken. Enter
+    sends, Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
     nothing. While the area holds a text the keys are told under it in place of `hint`
     (`Texts.chat_composer_keys_text`): do not write them in `hint`. The server refuses a message (an empty one) with a 4xx and the error text as the
         body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The body of

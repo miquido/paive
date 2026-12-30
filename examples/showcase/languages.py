@@ -134,7 +134,6 @@ class ShowcaseTexts(State):
     system_role_kept: str
     role_not_found: str
     to_the_roles: str
-    form_too_large: str
 
 
 ENGLISH = Language(
@@ -307,7 +306,6 @@ ENGLISH = Language(
             system_role_kept="A system role cannot be deleted.",
             role_not_found="Nothing is kept under this address.",
             to_the_roles="Back to the roles",
-            form_too_large="The form is too large.",
         )
     ],
 )
@@ -639,7 +637,6 @@ POLISH = Language(
             system_role_kept="Roli systemowej nie można usunąć.",
             role_not_found="Nic nie ma pod tym adresem.",
             to_the_roles="Wróć do ról",
-            form_too_large="Formularz jest za duży.",
         )
     ],
 )

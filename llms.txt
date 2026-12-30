@@ -1484,7 +1484,9 @@ Branding(
     links in the default accent. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
     under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme and
     `--pv-accent-fg` in the dark one.
-- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
+- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups, and
+    in the dark scheme the ground of code, JSON, values to copy, the details of a waterfall row, the
+    canvas of a graph with a viewport and the folds of `ui.text_diff` (`--pv-bg` in the light one);
     `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
     `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
     `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),

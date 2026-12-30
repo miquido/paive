@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Declared screens, fragments and actions, dialogs opened by the server, upload progress and a word
+about an upload or a chat message which was lost, a calendar, and the final design of forms, chat,
+charts and data. Changes which need work in an application are marked **Breaking** under Changed.
+
 ### Added
 
 - Declared handlers: `@screen(path)` (a page), `@fragment(path)` (what a page asks for with `GET`: a
@@ -14,172 +18,183 @@
     paive takes one, and so is the handler itself when nothing has to be given.
     `declared(*sources)` makes the routes of the handlers of modules, and of single handlers, for
     `routes=` or a `Mount`, beside plain `Route`s.
-- `@screen(path, parent=other_screen)`: the screen a screen is below. What the address of the parent
-    cannot do without is given by the parameters of the child of the same names, checked at the
-    declaration. `ui.nav_list` and `ui.nav_tabs` mark the item of the parent when none leads to the
-    screen itself, and `ui.back_link()` leads to it.
-- `ui.back_link(label=None, *, href=None)`: a link with a chevron pointing back, for
-    `ui.header_bar(leading=)`, to the parent of the declared screen being served or to `href`. New
-    text: `Texts.back_link_label` (`Back`).
-- `Submitted[F]`, the form of a declared action, its first parameter:
-    `@action(path, limit=65_536)` on `async def save(submitted: Submitted[TaskForm], ...)`. It has the
-    `values` as sent, the `files` and the `result`, the `TaskForm` or the `FormErrors` of `bind_form`,
-    whose `strip` and `messages` `action` takes too, `messages` also as a function called for each
-    form (for the language of the request). `limit`, the most bytes of the body, is required with
-    it; a larger body is a `413`, one which is no form a `400`. It is refused with
-    `method="delete"`, whose fields htmx sends in the query.
-- The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
-    handlers. The quick start is written with them.
 - `Handler`, and so `Address`, includes the declared handlers. `update(navigate=)` takes a declared
     screen, and refuses a fragment or an action, and so do the `push_url` of a `NavTab` and
     `push_url=True` of an `Action`, as a reload would not show the page.
-- `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
-    `ui.markdown`.
-- `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
-    as a small key.
-- `ui.visually_hidden(*content)`: a `span` only assistive technology reads.
-- `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
-    typed, hidden again when the form is sent or reset; without the client script it is a plain
-    password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
-    `Texts.password_field_reveal_label` (`Show {label}`) and `password_field_hide_label`
-    (`Hide {label}`).
-- `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
-    after its label and read as a part of its name.
+- `@screen(path, parent=other_screen)`: the screen a screen is below. What the address of the parent
+    cannot do without is given by the parameters of the child of the same names, checked at the
+    declaration.
+- `ui.back_link(label=None, *, href=None)`: a link with a chevron pointing back, for
+    `ui.header_bar(leading=)`, to the parent of the declared screen being served or to `href`. New
+    text: `Texts.back_link_label` (`Back`).
+- `Submitted[F]`, the form of a declared action, its first parameter: `@action(path, limit=65_536)`
+    on `async def save(submitted: Submitted[TaskForm], ...)`. It has the `values` as sent, the
+    `files` and the `result`, the `TaskForm` or the `FormErrors` of `bind_form`, whose `strip` and
+    `messages` `action` takes too, `messages` also as a function called for each form (for the
+    language of the request). `limit`, the most bytes of the body, is required with it; a larger
+    body is a `413`, one which is no form a `400`. It is refused with `method="delete"`, whose
+    fields htmx sends in the query.
+- The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
+    handlers. The quick start is written with them.
 - `Open(dialog=...)` and `Close(target=...)` (exported by `paive`), changes of `update`: an answer
-    opens a dialog which the page does not hold - what `ui.dialog`, `ui.sheet` or `ui.confirm_dialog`
-    writes - and closes one, beside its other changes. An opened dialog replaces one of its id, gives
-    the focus back and leaves the page once it is closed. The answer of `update` to a request of such
-    a dialog is placed also when the dialog was closed meanwhile.
-- A form of a dialog which the server refuses after the reader closed the dialog opens it again, with
-    the form as the answer places it. Nothing was shown before, so the form could seem saved. It
-    holds for the dialogs the page wrote too.
+    opens a dialog which the page does not hold - what `ui.dialog`, `ui.sheet` or
+    `ui.confirm_dialog` writes - and closes one, beside its other changes. An opened dialog replaces
+    one of its id, gives the focus back and leaves the page once it is closed. The answer of
+    `update` to a request of such a dialog is placed also when the dialog was closed meanwhile.
 - The files of a `ui.drop_zone` and the chips of a `ui.chat_composer` show how much of their request
     was sent: the bar, now a `progressbar`, fills with it, the same for every file of the request.
     Once all of it was sent they say so until the server answers, over the running stripe. New
     texts: `Texts.drop_zone_processing` (`Processing`) and `Texts.drop_zone_progress_label`
     (`Upload of {name}`), the name of the bar.
-- `ui.date_field(picker="calendar")`: a calendar drawn by paive in place of the browser's picker, with
-    the look and the language of the application. The input stays a date input, and the browser's
+- `ui.date_field(picker="calendar")`: a calendar drawn by paive in place of the browser's picker,
+    with the look and the language of the application; `Control(picker="calendar")` is the same for
+    a `date` of `ui.fields_of` and `ui.model_form`. The input stays a date input, and the browser's
     picker stays on touch, in Firefox and without the client script. New: `Texts.calendar` (a
     `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
     buttons) and `Formats.week_start` (`"monday"`).
-- `Control(picker="calendar")`: the same calendar for a `date` of `ui.fields_of` and `ui.model_form`.
-- `htmx.style` takes the pseudo-element `::-webkit-calendar-picker-indicator`.
-- An upload of a `ui.drop_zone` which gets no answer (the network failed, its time ran out, the
-    browser stopped it) is told in the error of the zone until its files are sent again or changed.
-    New text: `Texts.drop_zone_not_sent` (`The files were not sent. Try again.`). One whose answer
-    broke off is told by a text of its own, as the server may have taken the files:
-    `Texts.drop_zone_not_received` (`The answer was not received. Check whether the files were
-    saved.`).
-- A message of a `ui.chat_composer` whose answer began and broke off, or whose time ran out while it
-    was read, is given back with its files, and the composer says so, as the server may have taken
-    it. It was gone without a word. New text: `Texts.chat_composer_not_received_text` (`The answer was
-    not received. Check whether the message was sent.`). An answer which is an event stream says the
-    same when it broke off before anything but the reader's own message was shown; the composer then
-    stays empty if that message is in the log. A stream of your own, not written by
-    `event_stream_response`, ends with the event `STREAM_END`, or it is taken for a broken one.
-- `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
-    says of an attempt to add a file while its files are sent.
-- The token `--pv-ok-soft-text`, the text of a success, beside `--pv-bad-soft-text`, now the text of
-    every error.
-- `htmx.style(when=)` takes `::-webkit-search-cancel-button`, the button which clears a search.
+- `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
+    typed, hidden again when the form is sent or reset; without the client script it is a plain
+    password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
+    `Texts.password_field_reveal_label` (`Show {label}`) and `password_field_hide_label`
+    (`Hide {label}`).
 - `counter` of `ui.field` and `ui.text_area`: the characters typed and the most the server takes
-    (`62 / 280`), counted as a `Length` of `bind_form` counts them. Nothing is cut; a screen reader is
-    told once as the limit nears and once as it is passed. `Control(counter=True)` shows it in
+    (`62 / 280`), counted as a `Length` of `bind_form` counts them. Nothing is cut; a screen reader
+    is told once as the limit nears and once as it is passed. `Control(counter=True)` shows it in
     `ui.fields_of` and `ui.model_form`, against the `max` of the `Length`. New texts:
     `Texts.field_counter_text` (`{count} / {limit}`), `Texts.field_counter_left_text` (`Characters
     left: {count}`) and `Texts.field_counter_over_text` (`Characters over the limit: {count}`).
 - `min_label` and `max_label` of `ui.slider`: texts at the ends of the track.
-- `disabled` of `ui.download_button`: a disabled button in place of the link, without the address.
-- `{browse}` in the prompt of a `ui.drop_zone` is `Texts.drop_zone_browse_text` (`browse`), drawn as
-    a link, and while files are held over the zone `drop_text`, by default
-    `Texts.drop_zone_drop_text` (`Drop to upload`), takes the place of the prompt. A zone with a prompt
-    of your own is as before until that text is worded too.
-- The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
+- `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
+    after its label, in the colours of the accent on the chosen tab, and read as a part of its name.
 - `show_share=` of `ui.bar_chart`: the tip of a bar adds its share of the total (`share_head` of
     `ChartText`), for values which are parts of a whole. A negative value is then a `MarkupError`.
+- `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
+    `ui.markdown`.
+- `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
+    as a small key.
+- `ui.visually_hidden(*content)`: a `span` only assistive technology reads.
+- `disabled` of `ui.download_button`: a disabled button in place of the link, without the address.
+- The token `--pv-ok-soft-text`, the text of a success, beside `--pv-bad-soft-text`, now the text of
+    every error.
+- `htmx.style(when=)` takes the pseudo-elements `::-webkit-calendar-picker-indicator` and
+    `::-webkit-search-cancel-button`, the button which clears a search.
 
 ### Changed
 
-- `ui.nav_list` and `ui.nav_tabs` without `current=` mark, on a page of a declared screen, the item
-    which leads to the screen, else to its nearest ancestor; anywhere else none, as before. `current`
-    of `ui.nav_tabs` is optional for it.
-- `current=` of `ui.nav_list` and `ui.nav_tabs` tells the addresses of a declared handler apart by a
-    parameter of its own which is named as the one of the language and has its value.
-- The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
-    is unchanged.
+- **Breaking:** a request which carries files chosen in a `ui.drop_zone` or a `ui.chat_composer` is
+    sent by an `XMLHttpRequest`, as `fetch` does not tell how much was sent: a `window.fetch` which
+    the application replaced does not see it. To keep such a request on a `fetch` of your own, set
+    `ctx.fetch` in a listener of `htmx:config:request`. One with an `hx_config` option only `fetch`
+    has, or to another origin, is sent as before. A proxy which buffers the body of a request makes
+    the measure run ahead of the server.
+- **Breaking:** an event stream of your own which answers a `ui.chat_composer`, not written by
+    `event_stream_response`, has to end with the event `STREAM_END` (`pv:end`), or it is taken for a
+    broken one: the composer may say the answer was not received. Send that event last.
+- **Breaking:** `ui.chat_message`, `ui.chat_step` and `ui.chat_notice` show an entry of today by its
+    time alone (`14:01`) and an older one by its date and time (`2026-12-12 14:01`), in the time
+    zone of the `Formats`, which is not written any more. A test which reads the shown time has to
+    follow; the `datetime` of the `time` is unchanged.
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
-    button of `ui.password_field`, which reveals what was typed.
-- A request which carries files chosen in a `ui.drop_zone` or a `ui.chat_composer` is sent by an
-    `XMLHttpRequest`, as `fetch` does not tell how much was sent: a `window.fetch` which the
-    application replaced does not see it. One whose `ctx.fetch` a listener set, or with an
-    `hx_config` option only `fetch` has, or to another origin, is sent as before. A proxy which
-    buffers the body of a request makes the measure run ahead of the server.
+    button of `ui.password_field`, which reveals what was typed. Where it must not be revealed, use
+    `ui.field(type="password")` in place of that control of `ui.fields_of`.
+- **Breaking:** `ui.text_diff` has the line numbers and the marks of each text at its own left,
+    where they were in the middle, between the texts; a changed line is marked on both sides, and
+    the place of a line which one side does not have has no fill. The names and the arguments are
+    the same; `change` of `DiffGutter` is the heading of the marks of both sides. Its table has
+    other cells: a style or a test of an application which counts or picks them has to follow. A row
+    has three cells for each side (number, mark, text), and one cell over all three for a side
+    without the line.
+- **Breaking:** the marks of the accent - a ticked checkbox, radio and switch, a slider, the bar of
+    a progress and of an upload, the line under the selected tab, the bar of the current row of a
+    list - are `--pv-accent` in the light theme, the purple of the primary button, and
+    `--pv-accent-hover` under the pointer. So are the bars and the mark of the current row of
+    `ui.waterfall` and the mark of the current row of `ui.table`; the dark theme has
+    `--pv-accent-fg` for these. An application which overrides only `--pv-accent-fg` has to override
+    `--pv-accent` and `--pv-accent-hover` too, with a `--pv-accent` of 3:1 or more on the light
+    surfaces.
+- **Breaking:** the texts of a success and of an error (a badge, a message, the error of a field)
+    are `--pv-ok-soft-text` and `--pv-bad-soft-text`, no longer mixed from `--pv-ok` and `--pv-bad`:
+    an application which overrides those has to override these as well.
+- **Breaking:** in the dark scheme `ui.code_block`, `ui.json_block`, `ui.json_view`,
+    `ui.copy_value`, the details of a row of `ui.waterfall` and the canvas of a `ui.graph` with a
+    `viewport` are lighter than a card (`--pv-surface-2`) and no longer nearly black. The light
+    scheme is as it was. 0.8.0 had `--pv-bg` for these in both schemes: an application which
+    overrides the dark `--pv-bg` or `--pv-surface-2` has to set the dark `--pv-surface-2`, the fill
+    of the fields too, to a ground which suits these panels as well. In a chat bubble `ui.json_view`
+    and `ui.copy_value` stand on `--pv-surface`, as code does.
+- `ui.nav_list` and `ui.nav_tabs` without `current=` mark, on a page of a declared screen, the item
+    which leads to the screen, else to its nearest ancestor; anywhere else none, as before.
+    `current` of `ui.nav_tabs` is optional for it. `current=` of both tells the addresses of a
+    declared handler apart by a parameter of its own which is named as the one of the language and
+    has its value.
+- A `ui.drop_zone` has its label above the box, and in it an icon, the invitation and the hint; the
+    whole box opens the dialog of the files. The default of `Texts.drop_zone_prompt` is `Drop files
+    here or {browse}`, where `{browse}` is `Texts.drop_zone_browse_text` (`browse`), drawn as a
+    link. While files are held over the zone `drop_text`, by default `Texts.drop_zone_drop_text`
+    (`Drop to upload`), takes the place of the prompt. Beside a prompt of your own that default is
+    not shown: word that text too.
+- A `ui.drop_zone` takes no other file while a request with its files is in flight: its input is
+    `aria-disabled` and the zone has the look of a disabled one. An attempt to add one is told by
+    `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`). A file added meanwhile
+    used to be shown as sent, though the request did not carry it.
+- The limit of time of a request which carries files chosen in a `ui.drop_zone` or a
+    `ui.chat_composer` (`timeout` of `hx_config`, else `defaultTimeout`) starts again whenever more
+    of it was sent, so it ends an upload which stands still and not one which takes long. A request
+    sent by `fetch` has the one limit as before.
+- `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
+    at once that the stream is open.
 - A failed message of a `ui.chat_composer` comes back whole or not at all: once anything was typed
     or attached meanwhile, neither its text nor its files are put back. Its files used to be held
     beside the new text, and were sent with it.
-- `ui.chat_message`, `ui.chat_step` and `ui.chat_notice` show an entry of today by its time alone
-    (`14:01`) and an older one by its date and time (`2026-12-12 14:01`), in the time zone of the
-    `Formats`, which is not written any more. The `datetime` of the `time` is unchanged.
 - The chat has the look of the final design: a file held in the composer has a file icon, an empty
-    log one star, Stop a smaller square; code in an open `ui.chat_step` is 12/18 in the full colour of
-    a text, and the rail of a waiting step and the star are lighter in the dark scheme.
-- A `ui.drop_zone` takes no other file while a request with its files is in flight: its input is
-    `aria-disabled` and the zone has the look of a disabled one. A file added meanwhile used to be
-    shown as sent, though the request did not carry it.
-- The limit of time of a request which carries files chosen in a `ui.drop_zone` or a
-    `ui.chat_composer` (`timeout` of `hx_config`, else `defaultTimeout`) starts again whenever more of
-    it was sent, so it ends an upload which stands still and not one which takes long. A request sent
-    by `fetch` has the one limit as before.
-- `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
-    at once that the stream is open.
-- The marks of the accent - a ticked checkbox, radio and switch, a slider, the bar of a progress and
-    of an upload, the line under the selected tab, the bar of the current row of a list - are `--pv-accent` in
-    the light theme, the purple of the primary button, and `--pv-accent-hover` under the pointer. An
-    application which overrides only `--pv-accent-fg` has to override these two for them, with a `--pv-accent` of 3:1 or more on the light surfaces. The dark theme is
-    unchanged.
-- The texts of a success and of an error (a badge, a message, the error of a field) are
-    `--pv-ok-soft-text` and `--pv-bad-soft-text`, no longer mixed from `--pv-ok` and `--pv-bad`: an
-    application which overrides those has to override these as well.
-- A `ui.drop_zone` has its label above the box, and in it an icon, the invitation and the hint; the
-    whole box opens the dialog of the files. The default of `Texts.drop_zone_prompt` is `Drop files
-    here or {browse}`.
-- `ui.tabs` and `ui.nav_tabs` stay on one line: where the tabs do not fit the list scrolls sideways,
-    with the chosen tab in view. The count of the chosen tab has the colours of the accent.
-- A combobox and a multi-select have the chevron of a `ui.select`, and the fields of a date and a time
-    a calendar or a clock where the browser drew its own; a search shows the button which clears it
-    whenever it has a text. The empty option of a `ui.select` is drawn as a placeholder.
+    log one star, Stop a smaller square; code in an open `ui.chat_step` is 12/18 in the full colour
+    of a text, and the rail of a waiting step and the star are lighter in the dark scheme.
+- A combobox and a multi-select have the chevron of a `ui.select`, and the fields of a date and a
+    time a calendar or a clock where the browser drew its own; a search shows the button which
+    clears it whenever it has a text. The empty option of a `ui.select` is drawn as a placeholder.
+- The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
 - The hint and the error of a checkbox and a switch stand under the label, the list of
-    `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of its
-    text.
-- `ui.text_diff` has the line numbers and the marks of each text at its own left, where they were in
-    the middle, between the texts; a changed line is marked on both sides, and the place of a line
-    which one side does not have has no fill. The names and the arguments are the same; `change` of
-    `DiffGutter` is the heading of the marks of both sides. Its table has other cells: a style or a
-    test of an application which counts them has to follow.
-- In the dark scheme `ui.code_block`, `ui.json_block`, `ui.json_view`, `ui.copy_value`, the details of a row of
-    `ui.waterfall` and the canvas of a `ui.graph` with a `viewport` are lighter than a card
-    (`--pv-surface-2`) and no longer nearly black. The light scheme is as it was. In a chat bubble
-    `ui.json_view` and `ui.copy_value` stand on `--pv-surface`, as code does.
-- In the light scheme the bars and the mark of the current row of `ui.waterfall`, and the mark of the
-    current row of `ui.table`, have the colour of the main button (`--pv-accent`); in the dark one
-    they have `--pv-accent-fg`.
+    `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of
+    its text.
+- `ui.tabs` and `ui.nav_tabs` stay on one line: where the tabs do not fit the list scrolls sideways,
+    with the chosen tab in view.
 - The legend of `ui.grouped_bar_chart` and `ui.line_chart` is a row over the plot, which takes the
     whole width; it stood beside the plot. The tip of a line chart is below the plot. The tip of a
     bar of one series has the value beside its head, as the tip of a slice has.
 - `ui.json_view` shows its keys without quotes. A selection which is copied still has them.
 - A table of `ui.markdown` is as wide as its content.
+- The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
+    is unchanged.
 
 ### Fixed
 
-- `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form` take a union of enumerations and
-    `Literal`s (`Status | Literal["all"]`, optional or in a `Sequence` or `Set` too) as the choices of
-    each, in their order. Such a field was refused as one no form can hold.
 - An `Endpoint` whose path parameters make a path which a browser takes elsewhere is refused: one
-    which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to another
-    site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
+    which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to
+    another site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
 - So is one whose values the route splits otherwise (`kind="tar.gz"` of `/{name}.{kind}`), which led
     to another page of the application or to none.
+- A form of a dialog which the server refused after the reader had closed the dialog seemed saved:
+    nothing was shown. The dialog now opens again, with the form as the answer places it, whether
+    the page wrote the dialog or `Open` opened it.
+- A toast is shown above an open modal dialog and can be used there: it was dimmed, under the
+    backdrop and out of reach. It goes on after the dialog closed, with the time it had left, and a
+    toast sent with a `Close` or an `Open` is placed so that it is announced once. The page script
+    holds the toast region in the topmost dialog meanwhile, and at the end of the `body` afterwards.
+    In a `ui.sheet` the toasts are at the top, off its close button and the buttons at its end.
+- The button of a popover or a menu says it is closed (`aria-expanded`) also when a modal dialog
+    closed it, which Safari does not tell of.
+- An upload of a `ui.drop_zone` which got no answer (the network failed, its time ran out, the
+    browser stopped it) was not told. The error of the zone now says so until its files are sent
+    again or changed: `Texts.drop_zone_not_sent` (`The files were not sent. Try again.`). An answer
+    which broke off has a text of its own, as the server may have taken the files:
+    `Texts.drop_zone_not_received` (`The answer was not received. Check whether the files were
+    saved.`).
+- A message of a `ui.chat_composer` whose answer began and broke off, or whose time ran out while it
+    was read, was gone without a word. It is given back with its files, and the composer says so, as
+    the server may have taken it: `Texts.chat_composer_not_received_text` (`The answer was not
+    received. Check whether the message was sent.`). An answer which is an event stream says the
+    same when it broke off before anything but the reader's own message was shown; the composer then
+    stays empty if that message is in the log.
 - A long file name no longer makes a `ui.chat_composer` wider than a phone, which moved Send off the
     screen, nor a message of a `ui.chat_log` wider than the log: it is cut short.
 - A `ui.chat_step` whose words wrap keeps its height in a full log: the next entry lay over it.
@@ -188,29 +203,27 @@
 - A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.
-- `ui.progress` keeps its fill in forced colours (the high contrast of the system), where the bar
-    was empty at any value, and its track has an outline there, and so has the one of `ui.meter`.
-- A toast is shown above an open modal dialog and can be used there: it was dimmed, under the
-    backdrop and out of reach. It goes on after the dialog closed, with the time it had left, and a
-    toast sent with a `Close` or an `Open` is placed so that it is announced once. The page script
-    holds the toast region in the topmost dialog meanwhile, and at the end of the `body` afterwards.
-    In a `ui.sheet` the toasts are at the top, off its close button and the buttons at its end.
-- The button of a popover or a menu says it is closed (`aria-expanded`) also when a modal dialog closed
-    it, which Safari does not tell of.
+- `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form` take a union of enumerations and
+    `Literal`s (`Status | Literal["all"]`, optional or in a `Sequence` or `Set` too) as the choices
+    of each, in their order. Such a field was refused as one no form can hold.
 - A checkbox, a radio and a switch have one focus ring; the browser drew its own beside it.
 - `ui.date_field` and the other fields of a date and a time show the focus in Safari.
 - A choice of a `ui.multi_select` longer than the box wraps in its chip; it ran out of it.
 - The icon of the error of a field and of `ui.error_summary` is drawn in forced colours.
+- `ui.progress` keeps its fill in forced colours (the high contrast of the system), where the bar
+    was empty at any value, and its track has an outline there, and so has the one of `ui.meter`.
 - A `ui.waterfall` lines the description of a span with an icon up with its name (it stood up to 3px
-    off), and centres the times of the scale on their gridlines (the inner ones were up to 11px off).
-- A chart whose data is on the way (`ChartPending`) is no longer dimmed as a busy area, which left its
-    title and its bars hard to see. The `labels` it was given are written.
+    off), and centres the times of the scale on their gridlines (the inner ones were up to 11px
+    off).
+- A chart whose data is on the way (`ChartPending`) is no longer dimmed as a busy area, which left
+    its title and its bars hard to see. The `labels` it was given are written.
 - The values at the bars of a chart keep their contrast while another bar is hovered: only the bars
     fade. The tip of a horizontal bar stands beside it and covers no other bar.
 - `ui.line_chart` always labels its last point.
 - The control which shows the data of a chart has the focus ring of the other controls.
+- A long title of a chart, or name in its legend, without a place to break no longer widens the
+    page.
 - A row of `ui.json_view` has its hover and its focus ring over the whole width of the view.
-- A long title of a chart, or name in its legend, without a place to break no longer widens the page.
 
 ## 0.8.0
 

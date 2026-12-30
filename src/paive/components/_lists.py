@@ -279,7 +279,7 @@ def list_row(
     ``routing()`` middleware. With an ``href`` the title is a link which covers the whole row, so
     the row is one big target - the ``trailing`` content stays above it and clickable, and so
     does nothing else: put no controls into ``leading``. The ``current`` row (one which needs an
-    ``href``) is marked ``aria-current="page"``, and by a border and a bold title as well. A row
+    ``href``) is marked ``aria-current="page"``, and by a border and an accent tint as well. A row
     is at least 3rem high.
     """
     if current and href is None:
