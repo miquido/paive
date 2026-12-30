@@ -2,11 +2,13 @@ from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from typing import Final, Literal, cast, get_args
 
 from paive._context import state_of
+from paive._events import EDIT_LEFT
 from paive._hooks import (
     ERROR_SUMMARY,
     FILTER_BUTTON,
     FILTER_BUTTON_CLEAR,
     FILTER_BUTTON_VALUE,
+    FILTERS,
     FILTERS_CLEAR,
     FORM_RESET,
     UNSAVED,
@@ -86,8 +88,11 @@ _FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
 # have no Enter - a select, and the inputs which are not editable text (checkbox, radio, range; the
 # trigger grammar takes no attribute selector, ``:read-only`` tells them). Enter fires ``change`` of
 # a text field too, and the request of the second event would abort the one of the first
-# (``this:replace``), logging an ``AbortError``
-_FILTERS_TRIGGER: Final = "submit, change target:select, change target:input:read-only"
+# (``this:replace``), logging an ``AbortError``. A date and a time say ``change`` while they are
+# typed: the script tells the end of the edit, Enter included (``client/edits.js``)
+_FILTERS_TRIGGER: Final = (
+    f"submit, change target:select, change target:input:read-only, {EDIT_LEFT}"
+)
 # the filters of which one is applied: an enabled ``filter_button`` whose chosen option is not the
 # first, the empty one - it is after another one or in a group
 _APPLIED: Final = (
@@ -184,7 +189,8 @@ _FILTER_BUTTON: Final = htmx.style(
     min_width=0,
     max_width="100%",
     min_height="2rem",
-    padding="0 calc(0.5rem - 1px) 0 calc(0.75rem - 1px)",
+    padding_block=0,
+    padding_inline="calc(0.75rem - 1px) calc(0.5rem - 1px)",
     color="var(--pv-text)",
     white_space="nowrap",
     background="var(--pv-surface)",
@@ -199,6 +205,8 @@ _FILTER_BUTTON: Final = htmx.style(
         f"{_UNSET_ENABLED}:hover": {"border-color": "var(--filter-edge-hover)"},
         f"{_UNSET_ENABLED}:active": {"border-color": "var(--filter-edge-pressed)"},
         ":has(> select:focus-visible)": focus_ring(2),
+        # a name longer than the box is cut short, as the value is
+        " > label": {"min-width": 0, "overflow": "hidden", "text-overflow": "ellipsis"},
         # the colon, the value and the button which clears it while there is one, else the chevron
         f" > [data-{FILTER_BUTTON_VALUE}]": {
             "display": "var(--filter-scripted, block)",
@@ -208,7 +216,7 @@ _FILTER_BUTTON: Final = htmx.style(
             "color": "var(--pv-accent-fg)",
             "font-weight": 500,
         },
-        " > span:last-of-type": {"display": "none", "color": "var(--pv-icon)"},
+        " > span:last-of-type": {"display": "none", "flex": "none", "color": "var(--pv-icon)"},
         f" > [data-{FILTER_BUTTON_CLEAR}]": {
             "display": "var(--filter-scripted, inline-flex)",
             # over the select, and to the edge of the box, whose padding its icon keeps
@@ -517,11 +525,13 @@ def filters(
     ``routing()`` middleware.
 
     Its answer goes to ``target``. A choice (a select, a checkbox, a radio button, a range) sends
-    as soon as it changes; a text, number or date field sends on ``submit`` - Enter - only. Enter
+    as soon as it changes; a text or number field sends on ``submit`` - Enter - only. Enter
     in a text field fires ``change`` and ``submit`` both, and the second request would abort the
-    first (an ``AbortError`` in the console), so those fields take no part in ``change``. A text
-    area sends nothing by itself (Enter starts a new line in it): its value goes with the next
-    request of another field. A ``trigger`` given replaces this one.
+    first (an ``AbortError`` in the console), so those fields take no part in ``change``. A date, a
+    time, a month, a week and a ``datetime_field`` send once the reader changed them and left them,
+    or on Enter in them. A text area sends nothing by itself (Enter starts a new line in it): its
+    value goes with the next request of another field. A ``trigger`` given replaces this one. A
+    ``datetime_field`` with only its date or only its time filled in is sent blank.
 
     Where a ``filter_button`` is among the ``children``, a button after them clears every one of
     them which is applied, in one request, and is shown only while there is one. It is worded
@@ -545,6 +555,7 @@ def filters(
         if clears
         else None,
         role="search",
+        data={FILTERS: ""},
         autocomplete="off" if clears else None,
         aria_label=accessible_name(label, what="A filters label"),
         hx_get=address_for(endpoint, "get"),

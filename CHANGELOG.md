@@ -267,7 +267,15 @@ charts and data. Changes which need work in an application are marked **Breaking
 - `ui.line_chart` always labels its last point, and the label of its first point is no longer cut
     off at the left.
 - A long label of a button without a place to break no longer widens a phone page: on a narrow
-    screen the label wraps, but not in a `ui.table`, which scrolls.
+    screen the label wraps, but not in a `ui.table`, which scrolls. In a `ui.hstack` a button is at
+    least as wide as its longest word, and a `ui.icon_button` keeps its size beside a long text.
+- A date, a time, a month or a week in `ui.filters` could not be applied by itself: neither leaving
+    it nor Enter sent anything. It now sends once it was changed and left, or on Enter, and so does
+    a `ui.datetime_field`, whose half alone is sent blank.
+- A field with a `validate_endpoint` which was checked counts as an unsaved change still, and a
+    reset of the form (`reset=True` after a success too) empties it: the value which was checked
+    became what the form goes back to. An answer which comes after a reset no longer undoes it.
+- The details of a row of `ui.waterfall` are indented on the right side of a right-to-left page.
 - The control which shows the data of a chart has the focus ring of the other controls.
 - A long title of a chart, or name in its legend, without a place to break no longer widens the
     page.

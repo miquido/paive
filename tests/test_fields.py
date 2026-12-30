@@ -844,6 +844,9 @@ def test_a_datetime_field_shows_what_was_sent_and_marks_the_half_which_is_missin
         (None, True),
     ]
     assert shown({"other-date": "2026-01-31"}) == [(None, True), (None, True)]
+    # an invalid one is described by the error: the link of an error summary leads to it
+    html = render(datetime_field("At", name="at", value={"at-time": "08:05"}, error="Wrong"))
+    assert [part.get("aria-describedby") for part in inputs_of(html)] == ["pv-at-error", None]
     # no input can hold these
     assert shown({"at": "yesterday"}) == [(None, True), (None, True)]
     assert shown({"at-date": "31.01.2026", "at-time": "08:05"}) == [(None, True), ("08:05", False)]
@@ -888,6 +891,25 @@ def test_the_step_of_a_moment_is_split_between_the_date_and_the_time(
     assert (day.get("step"), clock.get("step")) == written
 
 
+def test_the_steps_of_a_time_without_limits_are_counted_from_midnight() -> None:
+    def base(
+        step: float | None, value: datetime | None = None, low: datetime | None = None
+    ) -> Sequence[str | None]:
+        _, clock = inputs_of(
+            render(datetime_field("At", name="at", step=step, value=value, min=low))
+        )
+        return clock.get("min"), clock.get("max")
+
+    off = datetime(2026, 3, 1, 8, 7)
+    # the browser would count them from 08:07, and refuse 08:15
+    assert base(900, off, datetime(2026, 1, 1)) == ("00:00", None)
+    assert base(900, off) == ("00:00", None)
+    assert base(1, off) == ("00:00:00", None)
+    # no whole seconds, no step, and whole days, of which only midnight would be left
+    for step in (0.5, None, 86_400):
+        assert base(step, off) == (None, None)
+
+
 def test_the_time_steps_from_its_own_min_where_it_has_one() -> None:
     html = render(
         datetime_field(
@@ -909,7 +931,7 @@ def test_a_datetime_field_is_checked_live_as_one() -> None:
     group = re.search(r'<div id="pv-at" [^>]*>', html)
     assert group is not None
     assert 'hx-post="check/at" hx-target="#pv-at-field"' in group[0]
-    assert 'hx-trigger="pv:datetime-left"' in group[0]
+    assert 'hx-trigger="pv:edit-left"' in group[0]
     assert 'role="alert"' in html
 
 

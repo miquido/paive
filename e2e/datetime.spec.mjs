@@ -180,12 +180,52 @@ test("a form is sent by a press which leaves the field, however fast the check i
   await time(page, "Starts").fill(CLOCK);
   await submit(page).hover();
   await page.mouse.down();
-  // the answer of the check would take the status away and move the button
+  // an answer of the check now may move the button from under the pointer
   await page.waitForTimeout(PAUSE);
   expect(checks).toEqual([]);
   await page.mouse.up();
   await expect(formOf(page).locator("..")).toContainText(`Planned from ${DAY} ${CLOCK}`);
   expect(forms).toHaveLength(1);
+});
+
+test("a press which became a drag does not hold back the next check", async ({ page }) => {
+  await open(page);
+  const sent = sentTo(page, CHECK);
+  await date(page, "Starts").fill(DAY);
+  await time(page, "Starts").focus();
+  const link = page.getByRole("link").first();
+  await link.dispatchEvent("mousedown");
+  await link.dispatchEvent("dragend");
+  await expect(time(page, "Starts")).toBeFocused();
+  await date(page, "Ends").focus();
+  await expect.poll(() => sent).toHaveLength(1);
+});
+
+test("a time off the steps can be changed to one of them", async ({ page }) => {
+  await open(page);
+  const steps = await page.getByLabel("Release: time").evaluate((input) =>
+    ["08:07", "08:15"].map((value) => {
+      input.value = value;
+      return input.validity.valid;
+    }),
+  );
+  expect(steps).toEqual([false, true]);
+});
+
+test("what was checked live is unsaved still, and a reset takes it back", async ({ page }) => {
+  await open(page);
+  const status = formOf(page).locator("[data-unsaved]");
+  await date(page, "Starts").fill(DAY);
+  await time(page, "Starts").fill(CLOCK);
+  const answer = checked(page);
+  await date(page, "Ends").focus();
+  await answer;
+  await expect(date(page, "Starts")).toHaveAttribute("value", "");
+  await expect(date(page, "Starts")).toHaveValue(DAY);
+  await expect(status).toHaveText("Unsaved changes: 1");
+  await formOf(page).getByRole("button", { name: "Reset" }).click();
+  await expect(date(page, "Starts")).toHaveValue("");
+  await expect(status).toHaveText("");
 });
 
 test("a moment is one unsaved change, and a reset takes both halves back", async ({ page }) => {

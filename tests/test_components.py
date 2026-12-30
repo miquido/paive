@@ -605,7 +605,11 @@ def test_a_button_in_flight_shows_a_ring_in_place_of_its_icon_and_keeps_its_labe
         rule.suffix: dict(rule.declarations) for rule in _BUTTON.rules if rule.condition is None
     }
     busy = '[class~="htmx-request"]'
-    assert selectors[busy] == {"cursor": "progress"}
+    assert selectors[busy] == {
+        "cursor": "progress",
+        "--button-flow": "row",
+        "--button-across": "center",
+    }
     assert selectors[f"{busy} > svg"] == {"display": "none"}
     ring = selectors[f"{busy}::before"]
     # the ring of 14px takes the place of the icon of 16px, so the width does not jump
@@ -707,12 +711,16 @@ def test_unknown_variant_tone_and_size_are_markup_errors() -> None:
         columns(htmx.div("a"), layout="nope")  # pyright: ignore[reportArgumentType]
 
 
+# the script tells the end of the edit of a date (e2e/filters.spec.mjs)
+FILTERS_TRIGGER = "submit, change target:select, change target:input:read-only, pv:edit-left"
+
+
 def test_stats_filters_code_and_columns() -> None:
     assert "<span>runs</span><strong>12</strong>" in render(stats(stat("runs", value="12")))
     found = render(filters(field("Q", name="q"), endpoint="items", target="#items", label="Find"))
     assert 'role="search"' in found
     assert 'hx-get="items"' in found
-    assert 'hx-trigger="submit, change target:select, change target:input:read-only"' in found
+    assert f'hx-trigger="{FILTERS_TRIGGER}"' in found
     assert "&lt;script&gt;" in render(code_block(HOSTILE))
     assert render(columns(htmx.div("a"), layout="even")).startswith("<div class=")
     assert render(columns(htmx.div("a"), layout="even")) != render(columns(htmx.div("a")))
@@ -991,7 +999,7 @@ def test_enter_in_a_search_field_sends_one_request() -> None:
     # Enter fires change and submit, the second would abort the first: the text fields do not
     # trigger on change - the choices which have no Enter do
     written = render(filters(endpoint="items", target="#items", label="Filters"))
-    assert 'hx-trigger="submit, change target:select, change target:input:read-only"' in written
+    assert f'hx-trigger="{FILTERS_TRIGGER}"' in written
     assert 'hx-trigger="submit"' in render(
         filters(endpoint="i", target="#i", label="F", trigger="submit")
     )

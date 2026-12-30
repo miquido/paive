@@ -224,7 +224,8 @@ const tell = (root, text) => {
 };
 
 // the options shown: those the text matches - where the options are the page's own; what an
-// endpoint answers is already what the text asks for. The ids the keys need are given here, and the list says when it is empty
+// endpoint answers is already what the text asks for. The ids the keys need are given here, and the
+// list says when it is empty
 const refresh = (root) => {
   const { input, list } = partsOf(root);
   const words = typed.has(input) ? input.value.trim().toLowerCase() : "";
@@ -641,11 +642,15 @@ const onClick = (event) => {
   const { input, list } = partsOf(root);
   if (item && list.contains(item)) {
     // the list of a multi-select stays where it is, though the box may have grown: the next option
-    // is under the pointer. It goes back to the box once the pointer leaves it (onMouseOut)
+    // is under the pointer. It goes back to the box once the pointer leaves it (onMouseOut), and
+    // at once after a touch, which has no pointer to leave it
     if (item.getAttribute("aria-disabled") !== "true") {
       pick(root, item);
     }
     input.focus({ preventScroll: true });
+    if (touched && partsOf(root).kind === COMBOBOX_MULTIPLE) {
+      follow(root);
+    }
     return;
   }
   const remove = target.closest(`[${PART}=${COMBOBOX_REMOVE}]`);
@@ -665,6 +670,12 @@ const onClick = (event) => {
 // the list is no place for the focus: pressing on it leaves it in the text, and so does the button
 // of a chip, for which an open list would close in WebKit, where a button takes no focus
 const NO_FOCUS = `[${PART}=${COMBOBOX_LIST}], [${PART}=${COMBOBOX_REMOVE}]`;
+// whether the last press was a touch: not every browser says it of the click which follows
+let touched = false;
+const onPointerDown = ({ pointerType }) => {
+  touched = pointerType === "touch";
+};
+
 const onMouseDown = (event) => {
   if (event.target instanceof Element && event.target.closest(NO_FOCUS)) {
     event.preventDefault();
@@ -845,6 +856,7 @@ export const install = () => {
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("input", onInput);
   document.addEventListener("click", onClick);
+  document.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("mousedown", onMouseDown);
   document.addEventListener("mouseout", onMouseOut);
   document.addEventListener("focusout", onFocusOut);

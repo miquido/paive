@@ -701,6 +701,26 @@ def contact_form(
     )
 
 
+class Shifts(State):
+    """What the shifts are filtered by."""
+
+    q: str = ""
+    worker: str | None = None
+    day: date | None = None
+    since: datetime | None = None
+
+
+@view_of(name="lab-shifts")
+def shifts(asked: Shifts, /) -> Node:
+    """What the filters asked for: a date and a moment ask once they are left, or on Enter."""
+    return ui.key_values(
+        Term(name="Search", value=asked.q),
+        Term(name="Worker", value=asked.worker or "Anyone"),
+        Term(name="Day", value="Any" if asked.day is None else asked.day.isoformat()),
+        Term(name="Since", value="Ever" if asked.since is None else moment(asked.since)),
+    )
+
+
 def maintenance_start(
     value: datetime | Mapping[str, str | Sequence[str]] | None, error: str | None, /
 ) -> Node:
@@ -1068,8 +1088,10 @@ def sections(base: str) -> Node:
             ui.datetime_field(
                 "Release",
                 name="release",
-                value=datetime(2026, 3, 2, 14, 0, tzinfo=UTC),
+                # off the steps, which are counted from midnight: 14:15 can be chosen
+                value=datetime(2026, 3, 2, 14, 7, tzinfo=UTC),
                 min=datetime(2026, 1, 1, tzinfo=UTC),
+                step=900,
                 hint="In the time zone of the formats of the application",
             ),
             ui.month_field(
@@ -1088,6 +1110,20 @@ def sections(base: str) -> Node:
                 hint="Every other week",
             ),
             title="Times",
+        ),
+        ui.section(
+            ui.filters(
+                ui.field("Search", name="q", type="search"),
+                ui.filter_button("Worker", name="worker", options=ASSIGNEES),
+                ui.date_field("Day", name="day", picker="calendar"),
+                ui.datetime_field("Since", name="since"),
+                endpoint=filtered_shifts,
+                target=shifts.target(),
+                label="Filter shifts",
+            ),
+            shifts(Shifts()),
+            title="Shifts",
+            description="Filters with a date and a moment",
         ),
         ui.section(
             maintenance_form(),
@@ -1597,6 +1633,12 @@ async def delete_contact() -> Response:
         Close(target=CONTACT_EDITOR),
         ui.toast("Contact deleted.", tone="success"),
     )
+
+
+@fragment("/lab/shifts")
+async def filtered_shifts(asked: Shifts) -> Response:
+    """What the filters ask for, read from the address."""
+    return update(shifts(asked))
 
 
 @action("/lab/maintenance", limit=LIMIT)

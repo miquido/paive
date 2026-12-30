@@ -150,6 +150,9 @@ FILTER_BUTTON_VALUE: Final = f"{FILTER_BUTTON}-value"
 FILTER_BUTTON_CLEAR: Final = f"{FILTER_BUTTON}-clear"
 # the attribute of the button of ``filters`` which clears every ``filter_button`` in it
 FILTERS_CLEAR: Final = "filters-clear"
+# the attribute of the form of ``filters``, whose requests send a date without its time, or a time
+# without its date, as none
+FILTERS: Final = "filters"
 # the query parameter which carries what was typed to the endpoint of ``Suggestions``
 QUERY_PARAM: Final = "query"
 
@@ -297,6 +300,8 @@ AUTOFOCUS: Final = "autofocus"
 # the suffix of the id of the error of a control: ``<control id>-error``. The error summary and the
 # client script (the chat composer, the drop zone, the JSON editor) find the element by it
 ERROR_SUFFIX: Final = "-error"
+# what the id of a control is given to name the whole field, which a live validation answers with
+FIELD_SUFFIX: Final = "-field"
 # the suffix of the id of the hint of a control: ``<control id>-hint``. An error replaces the hint,
 # and the drop zone hides it by this id while its script shows one
 HINT_SUFFIX: Final = "-hint"
@@ -513,7 +518,7 @@ UNSAVED_FORM: Final = f"{UNSAVED}-form"
 UNSAVED_CHANGED: Final = f"{UNSAVED}-changed"
 
 # the attribute of the group of the two inputs of a ``datetime_field``: the client script counts
-# them as one change, sends the group ``DATETIME_LEFT`` once the reader left both, and brings a link
+# them as one change, sends the group ``EDIT_LEFT`` once the reader left both, and brings a link
 # of an error summary to the one which is missing
 DATETIME: Final = "datetime"
 

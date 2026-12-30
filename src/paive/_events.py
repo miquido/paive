@@ -48,10 +48,10 @@ DOWNLOAD: Final = "pv:download"
 # ``DOWNLOAD`` is
 DIALOG_CLOSE: Final = "pv:dialog-close"
 
-# the event the group of the two inputs of a ``ui.datetime_field`` receives once one of them was
-# changed and the focus left both, on which its live validation asks the server. Internal: written
-# as the trigger of the group and sent by the script
-DATETIME_LEFT: Final = "pv:datetime-left"
+# the event which ends an edit, sent by the script to the group of the two inputs of a
+# ``ui.datetime_field`` and to a date or a time in ``ui.filters`` once it was changed and left.
+# Internal: the trigger of the live validation of the group and one of those of the filters
+EDIT_LEFT: Final = "pv:edit-left"
 
 
 def verified_key(value: str) -> str:

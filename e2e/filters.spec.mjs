@@ -257,3 +257,141 @@ test("a filter shows its focus and its box in forced colours", async ({ browserN
   await expect(button(assignee(page))).toHaveCSS("border-top-width", "1px");
   await expect(clearAssignee(page)).toBeVisible();
 });
+
+for (const width of NARROW) {
+  test(`a long name of a filter is cut short at ${width}px, its button in view`, async ({
+    page,
+  }) => {
+    await quiet(page);
+    await page.setViewportSize({ height: 800, width });
+    await page.goto(ONE_VALUE);
+    const filter = button(page.locator("#pv-assignee"));
+    await filter.locator("label").evaluate((label) => {
+      label.firstChild.textContent = "The name of a filter which no narrow screen can hold";
+    });
+    const box = await filter.boundingBox();
+    expect(box.height).toBe(HEIGHT);
+    expect(box.x + box.width).toBeLessThanOrEqual(width - MARGIN);
+    const clear = await clearAssignee(page).boundingBox();
+    expect(clear.width).toBe(HIT_AREA);
+    expect(clear.x + clear.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+test("the padding of a filter follows the direction of the page", async ({ page }) => {
+  await page.goto("/tasks");
+  const paddings = (dir) =>
+    button(assignee(page)).evaluate((element, direction) => {
+      document.documentElement.dir = direction;
+      const { paddingLeft, paddingRight } = getComputedStyle(element);
+      return [paddingLeft, paddingRight];
+    }, dir);
+  expect(await paddings("ltr")).toEqual(["11px", "7px"]);
+  expect(await paddings("rtl")).toEqual(["7px", "11px"]);
+});
+
+// ---- a date and a moment in the filters of the shifts of the lab ----------------------------
+
+const DAY = "2026-03-10";
+const CLOCK = "14:30";
+const NONE = { day: "", q: "", "since-date": "", "since-time": "", worker: "" };
+const shifts = (page) => page.getByRole("search", { name: "Filter shifts" });
+const by = (page, label) => shifts(page).getByLabel(label, { exact: true });
+
+/** The queries of the filters of the shifts, which the server answers. */
+const shiftsAsked = async (page) => {
+  const asked = [];
+  page.on("request", (request) => {
+    const { pathname, searchParams } = new URL(request.url());
+    if (pathname === "/lab/shifts") {
+      asked.push(Object.fromEntries(searchParams));
+    }
+  });
+  await page.goto("/lab");
+  await expect(shifts(page).getByRole("button", { name: "Choose Day" })).toBeVisible();
+  return asked;
+};
+
+test("a date filters once it is left, not while it is typed", async ({ browserName, page }) => {
+  const asked = await shiftsAsked(page);
+  await by(page, "Day").focus();
+  if (browserName === "chromium") {
+    // the day and the month in either order; WebKit takes no typed keys here
+    await page.keyboard.type("03032026");
+    await expect(by(page, "Day")).toHaveValue("2026-03-03");
+  }
+  await by(page, "Day").fill(DAY);
+  expect(await settled(page, asked)).toEqual([]);
+  await by(page, "Search").focus();
+  expect(await settled(page, asked)).toEqual([{ ...NONE, day: DAY }]);
+  await expect(page.locator("#lab-shifts")).toContainText(DAY);
+
+  // passed through, or changed and changed back, it asks nothing
+  await by(page, "Day").focus();
+  await by(page, "Search").focus();
+  await by(page, "Day").fill("2026-03-11");
+  await by(page, "Day").fill(DAY);
+  await by(page, "Search").focus();
+  expect(await settled(page, asked)).toHaveLength(1);
+});
+
+test("Enter in a date sends it once", async ({ page }) => {
+  const asked = await shiftsAsked(page);
+  await by(page, "Day").press("Enter");
+  expect(await settled(page, asked)).toEqual([]);
+  await by(page, "Day").fill(DAY);
+  await by(page, "Day").press("Enter");
+  expect(await settled(page, asked)).toEqual([{ ...NONE, day: DAY }]);
+  await by(page, "Day").press("Enter");
+  await by(page, "Search").focus();
+  expect(await settled(page, asked)).toHaveLength(1);
+
+  await by(page, "Since: date").fill(DAY);
+  await by(page, "Since: time").fill(CLOCK);
+  await by(page, "Since: time").press("Enter");
+  expect(await settled(page, asked)).toHaveLength(2);
+  expect(asked[1]).toEqual({ ...NONE, day: DAY, "since-date": DAY, "since-time": CLOCK });
+  await expect(page.locator("#lab-shifts")).toContainText(`${DAY} ${CLOCK}`);
+});
+
+test("a text beside a date sends on Enter alone", async ({ page }) => {
+  const asked = await shiftsAsked(page);
+  await by(page, "Search").fill("night");
+  await by(page, "Day").focus();
+  expect(await settled(page, asked)).toEqual([]);
+  await by(page, "Search").press("Enter");
+  expect(await settled(page, asked)).toEqual([{ ...NONE, q: "night" }]);
+});
+
+test("a day of the calendar filters once the date is left", async ({ page }) => {
+  const asked = await shiftsAsked(page);
+  await by(page, "Day").fill(DAY);
+  await shifts(page).getByRole("button", { name: "Choose Day" }).click();
+  await page.locator('#pv-day-calendar [data-calendar-day="2026-03-12"]').click();
+  await expect(by(page, "Day")).toHaveValue("2026-03-12");
+  expect(await settled(page, asked)).toEqual([]);
+  await page.getByRole("heading", { name: "Shifts" }).click();
+  expect(await settled(page, asked)).toEqual([{ ...NONE, day: "2026-03-12" }]);
+});
+
+test("a moment filters once both halves are left, and half of one is none", async ({ page }) => {
+  const asked = await shiftsAsked(page);
+  await by(page, "Since: date").fill(DAY);
+  await by(page, "Since: time").focus();
+  expect(await settled(page, asked)).toEqual([]);
+  // to the server nothing changed yet
+  await by(page, "Search").focus();
+  expect(await settled(page, asked)).toEqual([]);
+
+  // the other filters work beside it, and it stays as it was typed
+  await shifts(page).getByRole("combobox", { name: "Worker" }).selectOption(ADA);
+  await expect(page.locator("#lab-shifts")).toContainText(ADA);
+  expect(await settled(page, asked)).toEqual([{ ...NONE, worker: ADA }]);
+  await expect(by(page, "Since: date")).toHaveValue(DAY);
+
+  await by(page, "Since: time").fill(CLOCK);
+  await by(page, "Search").focus();
+  expect(await settled(page, asked)).toHaveLength(2);
+  expect(asked[1]).toMatchObject({ "since-date": DAY, "since-time": CLOCK, worker: ADA });
+});

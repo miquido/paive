@@ -1689,12 +1689,14 @@ def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
 `filters`:
 
 - A `GET` form with `role="search"` named by `label`. A choice (a select, checkbox, radio button,
-    range) sends as soon as it changes; a text, number or date field sends on `submit`, that is
-    Enter, only: Enter in a text field fires `change` and `submit` both, and the second request
-    would abort the first. A text area sends nothing by itself, as Enter in it starts a new line:
-    its text goes along with the next request of another control of the form. A `trigger` given
-    replaces the default. The answer is placed in `target`, and a newer request replaces one still
-    running
+    range) sends as soon as it changes; a text or number field sends on `submit`, that is Enter,
+    only: Enter in a text field fires `change` and `submit` both, and the second request would abort
+    the first. A date, a time, a month, a week and a `datetime_field` send once they were changed
+    and left, or on Enter in them, one request each; a `datetime_field` with only its date or only
+    its time filled in is sent blank, so the other filters go on working. A text area sends nothing
+    by itself, as Enter in it starts a new line: its text goes along with the next request of
+    another control of the form. A `trigger` given replaces the default. The answer is placed in
+    `target`, and a newer request replaces one still running
 - A `filter_button` is a filter of one value, drawn as a button: its `label` and a chevron while
     nothing is chosen, `label: value` and a button which clears it once it is applied. A press opens
     the list of the `options`, whose first one, worded `any_text`, chooses nothing. It is a native
@@ -2038,7 +2040,8 @@ async def plan_release(submitted: Submitted[Release]) -> Response:
     texts in it
 - `min` and `max` limit the date. They limit the time only when both are on one day: on any other
     the limit of the time depends on the date chosen, and the server checks it (`Bounds`)
-- A `step` of whole days steps the date too
+- A `step` of whole days steps the date; the steps of any other are counted from `min`, or from
+    midnight without one, not from the `value`
 - `picker="calendar"` gives the date the calendar below
 - `validate_endpoint` is asked once the reader changed the moment and left both inputs, not on the
     way from the date to the time. `unsaved_status` counts the two as one change

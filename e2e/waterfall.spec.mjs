@@ -565,3 +565,21 @@ test("the dashboard stacks its two sections on a phone", async ({ page }) => {
   expect(newest.x).toBe(progress.x);
   expect(newest.y).toBeGreaterThan(progress.y);
 });
+
+test("the open details of a row are indented from the start of it in either direction", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const details = page.locator("details").filter({ hasText: "SELECT * FROM orders" }).first();
+  await details.locator("summary").first().click();
+  const insets = (dir) =>
+    details.evaluate((element, direction) => {
+      document.documentElement.dir = direction;
+      const content = element.lastElementChild.getBoundingClientRect();
+      const { left, right } = element.getBoundingClientRect();
+      return [content.left - left, right - content.right].map(Math.round);
+    }, dir);
+  expect(await insets("ltr")).toEqual([60, 8]);
+  expect(await insets("rtl")).toEqual([8, 60]);
+});

@@ -230,7 +230,7 @@ Forms and fields:
     control inside it, not when it was edited meanwhile); `multipart=True` for `file_field` and `drop_zone` (a file
     input in a form without it raises `MarkupError`); `native_validation=False` leaves the checks to
     the server. `ui.filters(*children, endpoint, target, label, trigger=, clear_label=None)` is a `GET` form (`role="search"`):
-    choices send on change, text fields on Enter; `trigger` is a text, a `Trigger` or a `Poll`.
+    choices send on change, text fields on Enter, dates and times (a `datetime_field` as one) once changed and left or on Enter; `trigger` is a text, a `Trigger` or a `Poll`.
     `ui.filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None,
     clear_label=None)`: a filter of `ui.filters` as a button - `label` and a chevron, or
     `label: value` and a button which clears it - over a native `select`, which sends the value (a

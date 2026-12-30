@@ -308,7 +308,8 @@ _MARK_INNER: Final = htmx.style(
 _CONTENT: Final = htmx.style(
     # code and values in the details stand off their fill in the dark scheme
     {PANEL_GROUND: "light-dark(var(--pv-bg), var(--pv-surface))"},
-    margin="0 0.5rem 0.25rem 3.75rem",
+    margin_block="0 0.25rem",
+    margin_inline="3.75rem 0.5rem",
     padding="0.75rem 1rem",
     background=PANEL_FILL,
     border_radius="var(--pv-radius-md)",

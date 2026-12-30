@@ -80,7 +80,7 @@ def test_filters_have_a_clear_all_only_with_a_filter_button() -> None:
     button = ui.filter_button("S", name="s", options=["a"])
     one = filters_of(button)
     # what the browser would put back on the way back is not what the list was filtered by
-    assert '<form role="search" autocomplete="off"' in one
+    assert '<form role="search" data-filters="" autocomplete="off"' in one
     assert one.count(CLEAR_ALL) == 1
     assert re.search(rf'<button type="button" {CLEAR_ALL}=""[^>]*>Clear all</button></form>', one)
     # wherever it is among them

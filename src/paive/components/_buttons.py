@@ -48,7 +48,8 @@ def pending_rules(within: str = "", /) -> Mapping[str, Mapping[str, str]]:
     """
     flight: str = f'[class~="htmx-request"]{within}'
     return {
-        flight: {"cursor": "progress"},
+        # the ring stands before the label, also of a button of a label alone (``_BUTTON``)
+        flight: {"cursor": "progress", "--button-flow": "row", "--button-across": "center"},
         f"{flight} > svg": {"display": "none"},
         f"{flight}::before": {
             "content": '""',
@@ -91,6 +92,12 @@ _BUTTON: Final = htmx.style(
         "font-weight": 500,
         # the spinner of a request in flight
         "--button-spin": f"{SPIN} {SPINNER}",
+        # what it may shrink to in an ``hstack``: the automatic minimum, its content
+        "--pvi-item-min": "auto",
+        # a label alone, on a phone, lies across a column: as an item of a row it would be as wide
+        # as its longest word also where the button is narrower
+        "--button-flow": "column",
+        "--button-across": "stretch",
     },
     display="inline-flex",
     align_items="center",
@@ -113,12 +120,16 @@ _BUTTON: Final = htmx.style(
         ":focus-visible": focus_ring(2),
         **_when_disabled({"cursor": "not-allowed"}),
         **pending_rules(),
+        # beside an icon the label is an item of a row
+        ":has(> *)": {"--button-flow": "row", "--button-across": "center"},
     },
     # on a phone a label longer than its container wraps, within a word too, and the button grows:
     # it would widen the page. In a row of others it keeps the width of its label, up to that of the
     # container
     media={
         NARROW: {
+            "flex-direction": "var(--button-flow, row)",
+            "align-items": "var(--button-across, center)",
             "flex-shrink": "var(--pvi-button-shrink, 0)",
             "max-width": "100%",
             "height": "auto",
@@ -127,7 +138,7 @@ _BUTTON: Final = htmx.style(
             "text-align": "center",
             # not in a table, whose columns would take the width from the buttons first
             "white-space": "var(--pvi-button-wrap, normal)",
-            "overflow-wrap": "anywhere",
+            "overflow-wrap": "var(--pvi-button-break, anywhere)",
         }
     },
 )
@@ -217,7 +228,7 @@ _BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
 }
 _BUTTON_BLOCK: Final = htmx.style(display="flex", width="100%")
 # a button of an icon alone: a square as high as the button is
-_ICON_BUTTON: Final = htmx.style(padding="0", width="2rem")
+_ICON_BUTTON: Final = htmx.style(padding="0", width="2rem", flex="none")
 _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     # the minimum width keeps the target at 24px whatever the root size is

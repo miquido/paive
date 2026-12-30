@@ -8,7 +8,7 @@ const GAP = 4;
 
 const field = (page, name) => page.getByRole("combobox", { name });
 const list = (page, name) => page.getByRole("listbox", { name });
-const option = (page, name) => page.getByRole("option", { exact: true, name });
+const option = (page, name) => page.getByRole("listbox").getByRole("option", { exact: true, name });
 const chips = (page, name) => page.getByRole("list", { exact: true, name }).getByRole("listitem");
 const sent = (page, id) =>
   page
@@ -197,4 +197,26 @@ test("the box of a chosen option differs in forced colours", async ({ browserNam
   const fill = (name) =>
     option(page, name).evaluate((element) => getComputedStyle(element, "::before").backgroundColor);
   expect(await fill("Instructions")).not.toBe(await fill("Evaluation"));
+});
+
+test.describe("by touch", () => {
+  test.use({ hasTouch: true });
+
+  for (const width of [390, 320]) {
+    test(`the open list never covers the box as chips are added, ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ height: 900, width });
+      await page.goto(PAGE);
+      await field(page, "Modules").tap();
+      const { height } = await box(page, "Modules").boundingBox();
+      for (const name of ["Knowledge", "Evaluation", "Guardrails"]) {
+        await option(page, name).tap();
+        await expect(option(page, name)).toHaveAttribute("aria-selected", "true");
+        const around = await box(page, "Modules").boundingBox();
+        const open = await list(page, "Modules").boundingBox();
+        expect(open.y >= around.y + around.height || open.y + open.height <= around.y).toBe(true);
+      }
+      expect((await box(page, "Modules").boundingBox()).height).toBeGreaterThan(height);
+      await expect(field(page, "Modules")).toBeFocused();
+    });
+  }
 });

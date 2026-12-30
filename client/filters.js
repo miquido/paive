@@ -2,9 +2,18 @@
 // the styles follow it, so what is left is the text of the option chosen ("-value"), which the
 // answer of the filters does not write again as it goes elsewhere, the button which clears one
 // ("-clear") and the one of the form which clears them all (FILTERS_CLEAR).
+// Of the form itself (FILTERS) a moment filled in by half is sent as none, so that the other filters
+// go on working while it is. When a date sends the form: edits.js.
 import { onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
-import { FILTER_BUTTON, FILTER_BUTTON_CLEAR, FILTER_BUTTON_VALUE, FILTERS_CLEAR } from "./hooks.js";
+import {
+  DATETIME,
+  FILTER_BUTTON,
+  FILTER_BUTTON_CLEAR,
+  FILTER_BUTTON_VALUE,
+  FILTERS,
+  FILTERS_CLEAR,
+} from "./hooks.js";
 
 const FILTER = `[data-${FILTER_BUTTON}]`;
 
@@ -63,7 +72,23 @@ const onChange = ({ target }) => {
   }
 };
 
+const onConfig = (event) => {
+  const { request, sourceElement } = event.detail.ctx;
+  if (!sourceElement.matches?.(`form[data-${FILTERS}]`)) {
+    return;
+  }
+  for (const group of sourceElement.querySelectorAll(`[data-${DATETIME}]`)) {
+    const names = [...group.querySelectorAll("input")].map(({ name }) => name);
+    if (names.some((name) => request.body.get(name) === "")) {
+      for (const name of names) {
+        request.body.set(name, "");
+      }
+    }
+  }
+};
+
 export const install = () => {
+  document.addEventListener("htmx:config:request", onConfig);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
   afterReset.push(refreshWithin);

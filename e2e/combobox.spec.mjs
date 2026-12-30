@@ -462,12 +462,12 @@ test("a form reset puts the widgets back to what the server wrote", async ({ pag
 
   await page.getByRole("form", { name: "Task" }).evaluate((form) => form.reset());
   await expect(chips(page)).toHaveCount(0);
-  // the team was checked live, and the field which the server answered holds it: that is what the
-  // reset goes back to
-  await expect(team(page)).toHaveValue("Design");
+  // the team was checked live, and the field which the server answered holds it: the reset goes back
+  // to what the form was given all the same
+  await expect(team(page)).toHaveValue("");
   await expect(assignee(page)).toHaveValue("Ada Lovelace");
   await expect(labels(page)).toHaveValue("");
-  expect(await chosen(page, "pv-team")).toBe("Design");
+  expect(await chosen(page, "pv-team")).toBe("");
   expect(await chosen(page, "pv-assignee")).toBe("Ada Lovelace");
   expect(await chosenAll(page, "pv-labels")).toEqual([]);
   await expect(page.locator("#pv-labels-native option[value='temporary']")).toHaveCount(0);

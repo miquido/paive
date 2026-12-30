@@ -8,7 +8,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._events import DATETIME_LEFT
+from paive._events import EDIT_LEFT
 from paive._hooks import (
     CHECKBOX_SET,
     CHECKBOX_SET_ALL,
@@ -23,6 +23,7 @@ from paive._hooks import (
     COUNTER_TEXT,
     DATETIME,
     ERROR_SUFFIX,
+    FIELD_SUFFIX,
     HINT_SUFFIX,
     LISTS,
     PASSWORD_REVEAL,
@@ -1170,7 +1171,7 @@ def field_target(control_id: str, /) -> Target:
             error=message,
         )
     """
-    return Target(id=f"{control_id}-field")
+    return Target(id=f"{control_id}{FIELD_SUFFIX}")
 
 
 def live_validation(
@@ -1811,8 +1812,9 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     They are compared as moments, before they are written, so an hour which the clocks repeat does
     not make a range look reversed; one whose wall clock is past an end of the calendar (the last
     hours of the year 9999 in Tokyo, say) is not written, as the input cannot hold it. ``step`` is
-    in seconds: one of whole days steps the date as well. ``picker`` is what the days are chosen
-    from, as for ``date_field``.
+    in seconds: one of whole days steps the date as well, any other is counted from ``min``, or from
+    midnight without one, not from the ``value``. ``picker`` is what the days are chosen from, as
+    for ``date_field``.
 
     ``autofocus`` gives the focus to the date, ``autocomplete`` is written to both inputs, and
     ``validate_endpoint`` checks the moment live, as for a ``field``, once the reader changed it and
@@ -1852,6 +1854,11 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
         limits = clock_text(low.time(), seconds=seconds), clock_text(high.time(), seconds=seconds)
 
     day_step, clock_step = _moment_steps(step, low if limits == (None, None) else None)
+    # the browser counts the steps of an input without a ``min`` from the value it is written with.
+    # A step of whole days, which would leave midnight alone, keeps the time of the value
+    if limits == (None, None) and isinstance(clock_step, int) and clock_step < _DAY_SECONDS:
+        limits = clock_text(time(), seconds=seconds), None
+
     texts: Texts = state_of(Texts)
     group_id: str = field_id(id, name)
     day_id: str = f"{group_id}{DATE_PART}"
@@ -1884,6 +1891,8 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
                 disabled=disabled,
                 aria_label=named_by.format(label=label),
                 aria_invalid=True if error and invalid else None,
+                # the group says it on the way in only: a link of an error summary leads here
+                aria_describedby=described(group_id, hint=None, error=error) if invalid else None,
                 css=FIELD_INPUT,
             ),
             _PICKER_ICONS[kind],
@@ -1931,7 +1940,7 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
             aria_describedby=described(group_id, hint=hint, error=error),
             data={DATETIME: ""},
             css=[_MOMENT, *([_MOMENT_SECONDS] if seconds else [])],
-            **live_validation(validate_endpoint, group_id, trigger=DATETIME_LEFT),
+            **live_validation(validate_endpoint, group_id, trigger=EDIT_LEFT),
         ),
         field_notes(group_id, hint=hint, error=error, live=validate_endpoint is not None),
         id=wrapper_id(validate_endpoint, group_id),
