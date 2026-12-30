@@ -229,8 +229,14 @@ Forms and fields:
     its own target; `reset=True` clears it once its own submit succeeded (not for a request of a
     control inside it, not when it was edited meanwhile); `multipart=True` for `file_field` and `drop_zone` (a file
     input in a form without it raises `MarkupError`); `native_validation=False` leaves the checks to
-    the server. `ui.filters(*children, endpoint, target, label, trigger=)` is a `GET` form (`role="search"`):
+    the server. `ui.filters(*children, endpoint, target, label, trigger=, clear_label=None)` is a `GET` form (`role="search"`):
     choices send on change, text fields on Enter; `trigger` is a text, a `Trigger` or a `Poll`.
+    `ui.filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None,
+    clear_label=None)`: a filter of `ui.filters` as a button - `label` and a chevron, or
+    `label: value` and a button which clears it - over a native `select`, which sends the value (a
+    cleared one blank, as an empty option); the button follows the choice without an answer of the
+    server. With one in it `ui.filters` writes a "Clear all" button, shown while one is applied: one
+    request (`Texts.filter_button_any_text`, `filter_button_clear_label`, `filters_clear_label`).
     `ui.fieldset(legend, *children, id=, hint=, error=)`, `ui.form_actions(*buttons, align="start",
     sticky=False)` (`start|end|between`; `sticky=True` pins the row to the bottom of what scrolls,
     as the last child of the form). `ui.unsaved_status(text=None, *, form=None, changed_text=None)`:
@@ -291,7 +297,8 @@ Forms and fields:
     many options, searched by typing, an enhancement of a native control (`select`, an input with a
     `datalist` for a `custom` combobox, `select multiple`) which owns the value, so without script
     it works as is and a `multi_select` sends a repeated `name` (`read_form_values`). With script: a
-    text input, a listbox popup and (multi) chips; the text typed is bold in the options. `value`/`values` are texts or `Option` (the label
+    text input, a listbox popup and (multi) chips; the list of a `multi_select` has a checkbox before
+    each option and stays open while options are picked and taken back (click, Enter); the text typed is bold in the options. `value`/`values` are texts or `Option` (the label
     of a value which is none of the options, allowed with `custom=True` or `suggestions`). The input
     shows the label of the option chosen (its value only without a label); a `custom` combobox sends
     the option's value, or the text typed, through a hidden input the script adds (without script
@@ -911,7 +918,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
-`multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
+`multi_select_removed_text`, `filter_button_any_text` (`"Any"`), `filter_button_clear_label` (`"Clear {label} filter"`), `filters_clear_label` (`"Clear all"`), `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `page_side_label` (`SideCollapse(label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_browse_text`, `drop_zone_drop_text`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_processing`, `drop_zone_progress_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`, `drop_zone_busy`, `drop_zone_not_sent`, `drop_zone_not_received`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`), the chat composer words (`chat_composer_keys_text`, `chat_composer_not_sent_text`, `chat_composer_not_received_text`, `chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`), `chat_earlier_loading` (`ui.chat_earlier`), `chat_log_new_text` with the required `{count}` (`ui.chat_log`), the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`), `meter_warning_text` and `meter_error_text` (`ui.meter`), `field_counter_text` (required `{count}` and `{limit}`), `field_counter_left_text` and `field_counter_over_text` (required `{count}`; a `counter`) and the `graph_*` texts (`graph_links_label`,

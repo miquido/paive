@@ -63,6 +63,14 @@ charts and data. Changes which need work in an application are marked **Breaking
     `ui.fields_of` and `ui.model_form`, against the `max` of the `Length`. New texts:
     `Texts.field_counter_text` (`{count} / {limit}`), `Texts.field_counter_left_text` (`Characters
     left: {count}`) and `Texts.field_counter_over_text` (`Characters over the limit: {count}`).
+- `ui.filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None,
+    clear_label=None)`, a filter of `ui.filters` drawn as a button: its name and a chevron, or
+    `name: value` and a button which clears it with one request. It is a native `select`, whose
+    value is sent as that of any select, a cleared one blank, and it follows the choice without an
+    answer of the server. `ui.filters` with one in it writes a button which clears them all, shown
+    while one is applied (`clear_label=`). New texts: `Texts.filter_button_any_text` (`Any`),
+    `Texts.filter_button_clear_label` (`Clear {label} filter`) and `Texts.filters_clear_label`
+    (`Clear all`).
 - `min_label` and `max_label` of `ui.slider`: texts at the ends of the track.
 - `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
     after its label, in the colours of the accent on the chosen tab, and read as a part of its name.
@@ -153,6 +161,10 @@ charts and data. Changes which need work in an application are marked **Breaking
     time a calendar or a clock where the browser drew its own; a search shows the button which
     clears it whenever it has a text. The empty option of a `ui.select` is drawn as a placeholder.
 - The text typed in a `ui.combobox` or a `ui.multi_select` is bold in the options which hold it.
+- The list of a `ui.multi_select` shows a checkbox before each option and stays open while options
+    are picked, by a click or by Enter; the chosen ones stay in it, checked, and picking one again
+    takes the choice back. Escape, Tab and a click elsewhere close it. It used to close at each
+    choice and to leave out the chosen ones.
 - The hint and the error of a checkbox and a switch stand under the label, the list of
     `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of
     its text.

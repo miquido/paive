@@ -624,6 +624,13 @@ class Texts(State):
     multi_select_added_text, multi_select_removed_text : str
         ``ui.multi_select``: said in its status when a chip is added or removed - ``{label}`` is
         its text; a text without it is followed by the text.
+    filter_button_any_text : str
+        ``ui.filter_button``: the choice of no value, the first of its list; not empty.
+    filter_button_clear_label : str
+        ``ui.filter_button``: the name of the button which clears it - ``{label}`` is the name of
+        the filter. A text without it is followed by the name.
+    filters_clear_label : str
+        ``ui.filters``: the button which clears every ``ui.filter_button`` in it.
     download_failed_text : str
         The toast of ``ui.download_button`` and ``Download`` when a file of another origin could
         not be saved - written by ``ui.toast_region``, shown by the script of the page; not empty.
@@ -909,6 +916,11 @@ class Texts(State):
     multi_select_removed_text: Annotated[str, Verifier(_filled_template("label"))] = (
         "{label} removed"
     )
+    filter_button_any_text: Annotated[str, Verifier(_filled)] = "Any"
+    filter_button_clear_label: Annotated[str, Verifier(_filled_template("label"))] = (
+        "Clear {label} filter"
+    )
+    filters_clear_label: Annotated[str, Verifier(_filled)] = "Clear all"
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"

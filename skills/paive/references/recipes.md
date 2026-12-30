@@ -1922,7 +1922,7 @@ async def people(request: Request) -> Response:
         ),
         ui.sheet(
             ui.filters(
-                ui.select(
+                ui.filter_button(
                     "Status", name="status", options=[Option(value="active", label="Active")]
                 ),
                 endpoint="people/list",

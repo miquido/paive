@@ -29,6 +29,7 @@ from paive._hooks import (
 from paive._routing import Address
 from paive.components._base import (
     ANCHORED_PANEL,
+    MARK_RADIUS,
     TEXT_STYLES,
     Action,
     Target,
@@ -43,6 +44,9 @@ from paive.components._fields import (
     FIELD_INPUT,
     FIELD_LABEL,
     FIELD_LABEL_WHAT,
+    MARK_CHECK,
+    MARK_COLORS,
+    MARK_SYSTEM_COLORS,
     SELECT_CHEVRON,
     Option,
     OptionGroup,
@@ -227,6 +231,54 @@ _LISTBOX: Final = htmx.style(
     },
 )
 
+# the list of a multi-select: the box of a checkbox before each option tells the chosen ones, in
+# place of their ground and weight. It is drawn in the option and is no control. The line which says
+# there is nothing to offer has none
+_OPTION_BOXED: Final = f" [role=option]:not([data-{OPTION_EMPTY}])"
+_CHECKLIST: Final = htmx.style(
+    MARK_COLORS,
+    media={"(forced-colors: active)": MARK_SYSTEM_COLORS},
+    when={
+        _OPTION_BOXED: {"position": "relative", "gap": "0.5rem"},
+        f"{_OPTION_BOXED}::before": {
+            "content": '""',
+            "flex": "none",
+            "box-sizing": "border-box",
+            "width": "1rem",
+            "height": "1rem",
+            "border": "1px solid var(--mark-edge)",
+            "border-radius": MARK_RADIUS,
+            "background": "var(--mark-ground)",
+            "forced-color-adjust": "none",
+        },
+        ' [role=option][aria-selected="true"]': {"font-weight": 400, "background": "transparent"},
+        ' [role=option][aria-selected="true"]:hover': {"background": "var(--pv-fill-ghost-hover)"},
+        f' [role=option][aria-selected="true"][data-{OPTION_ACTIVE}]': {
+            "background": "var(--pv-fill-ghost-hover)"
+        },
+        ' [role=option][aria-selected="true"]::before': {
+            "border-color": "var(--mark-fill)",
+            "background": "var(--mark-fill)",
+        },
+        ' [role=option][aria-selected="true"]::after': {
+            "content": '""',
+            "position": "absolute",
+            "inset-inline-start": "0.5rem",
+            "top": "calc(50% - 0.5rem)",
+            "width": "1rem",
+            "height": "1rem",
+            "background": "var(--mark-check)",
+            "clip-path": MARK_CHECK,
+            "forced-color-adjust": "none",
+        },
+        ' [role=option][aria-disabled="true"]': {
+            "--mark-edge": "var(--mark-off)",
+            "--mark-fill": "var(--mark-off-fill)",
+            "--mark-check": "var(--mark-off-check)",
+        },
+    },
+)
+
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _BOX,
@@ -237,6 +289,7 @@ STYLES: Final = Styles.of(
     _CHIP_REMOVE,
     ANCHORED_PANEL,
     _LISTBOX,
+    _CHECKLIST,
 )
 
 
@@ -386,7 +439,7 @@ def _listbox(control_id: str, kind: _Kind, /) -> Node:
         aria_labelledby=f"{control_id}-label",
         aria_multiselectable=True if kind == "multiple" else None,
         data={COMBOBOX_PART: COMBOBOX_LIST},
-        css=[ANCHORED_PANEL, _LISTBOX],
+        css=[ANCHORED_PANEL, _LISTBOX, *([_CHECKLIST] if kind == "multiple" else [])],
     )
 
 
@@ -701,10 +754,13 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
     The native control owns the values: a ``select multiple`` sends them as a key which repeats
     (``read_form_values``, a ``Sequence`` field of ``bind_form``), and without script it works as
     it is. With the script a text input and a list of the options stand in for it, as for a
-    ``combobox``, and the chosen ones are a list of chips before the input. ``Enter`` chooses the
-    option the arrow keys reached; with ``custom`` it adds the text typed when it is none of the
-    options. ``Backspace`` in the empty input removes the last chip. The additions and removals are
-    told in a polite status.
+    ``combobox``, and the chosen ones are a list of chips before the input. The list shows a
+    checkbox before each option, those chosen checked, and stays open while they are picked: a
+    click, or ``Enter`` on the option the arrow keys reached, chooses it or takes the choice back.
+    ``Escape``, ``Tab`` and a click elsewhere close it. The text which narrowed the list stays,
+    selected, so the next one typed replaces it. With ``custom``, ``Enter`` adds the text typed when
+    it is none of the options. ``Backspace`` in the empty input removes the last chip. The additions
+    and removals are told in a polite status.
 
     ``suggestions``, ``values``, ``placeholder``, ``required``, ``id`` and ``hint`` are as for a
     ``combobox`` (the placeholder is shown by the text input, once the script is there); each

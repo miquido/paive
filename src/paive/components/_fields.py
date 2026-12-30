@@ -327,7 +327,7 @@ _MARK_PRESSED: Final = (
     "light-dark(color-mix(in srgb, var(--pv-accent-hover), var(--pv-text) 25%), "
     "color-mix(in srgb, var(--pv-accent-fg), var(--pv-text) 45%))"
 )
-_MARK_COLORS: Final[Mapping[str, str]] = {
+MARK_COLORS: Final[Mapping[str, str]] = {
     "--mark-rest": "var(--pv-border-strong)",
     "--mark-invalid": "var(--pv-bad)",
     "--mark-on": MARK_ACCENT,
@@ -343,22 +343,22 @@ _MARK_COLORS: Final[Mapping[str, str]] = {
     "--mark-edge": "var(--mark-rest)",
     "--mark-fill": "var(--mark-on)",
 }
+MARK_SYSTEM_COLORS: Final[Mapping[str, str]] = {
+    "--mark-rest": "ButtonText",
+    "--mark-invalid": "ButtonText",
+    "--mark-on": "Highlight",
+    "--mark-on-hover": "color-mix(in srgb, Highlight, ButtonText 25%)",
+    "--mark-on-pressed": "color-mix(in srgb, Highlight, ButtonText 45%)",
+    "--mark-strong": "ButtonText",
+    "--mark-ground": "Canvas",
+    "--mark-check": "HighlightText",
+    "--mark-focus": "Highlight",
+    "--mark-off": "GrayText",
+    "--mark-off-fill": "GrayText",
+    "--mark-off-check": "Canvas",
+}
 _MARK_FORCED: Final[Mapping[str, Mapping[str, str]]] = {
-    "(forced-colors: active)": {
-        "forced-color-adjust": "none",
-        "--mark-rest": "ButtonText",
-        "--mark-invalid": "ButtonText",
-        "--mark-on": "Highlight",
-        "--mark-on-hover": "color-mix(in srgb, Highlight, ButtonText 25%)",
-        "--mark-on-pressed": "color-mix(in srgb, Highlight, ButtonText 45%)",
-        "--mark-strong": "ButtonText",
-        "--mark-ground": "Canvas",
-        "--mark-check": "HighlightText",
-        "--mark-focus": "Highlight",
-        "--mark-off": "GrayText",
-        "--mark-off-fill": "GrayText",
-        "--mark-off-check": "Canvas",
-    },
+    "(forced-colors: active)": {"forced-color-adjust": "none", **MARK_SYSTEM_COLORS},
 }
 # what a checkbox and a radio share: the 24px input draws nothing itself, its ``::before`` the 1rem
 # box in the middle, which the focus ring goes around; under the pointer and pressed the edge and
@@ -402,11 +402,15 @@ _MARK_INPUT: Final[Mapping[str, str | int]] = {
     "outline": "none",
     "cursor": "pointer",
 }
-# a checkbox: a 1rem box with a 2px corner; checked, filled with the mark and a check cut out of a
-# square by ``clip-path`` (the path ``M3.5 7.2l2.3 2.3 4.7-5`` of the design, 1.6 wide, on the 14px
-# inside of the box); partly checked (``indeterminate``), the edge of the mark and a 0.5rem square
+# the check of a checkbox, cut out of a square by ``clip-path``: the path ``M3.5 7.2l2.3 2.3 4.7-5``
+# of the design, 1.6 wide, on the 14px inside of the box
+MARK_CHECK: Final = (
+    "polygon(31.7% 47.7%, 42.4% 58.4%, 68.2% 31%, 75.5% 37.8%, 42.6% 72.8%, 24.6% 54.8%)"
+)
+# a checkbox: a 1rem box with a 2px corner; checked, filled with the mark and the check; partly
+# checked (``indeterminate``), the edge of the mark and a 0.5rem square
 CHECKBOX: Final = htmx.style(
-    {**_MARK_COLORS, **_MARK_INPUT},
+    {**MARK_COLORS, **_MARK_INPUT},
     when={
         **_MARK_STATES,
         "::before": {
@@ -418,10 +422,7 @@ CHECKBOX: Final = htmx.style(
             "content": '""',
             "inset": "calc(50% - 0.5rem)",
             "background": "var(--mark-check)",
-            "clip-path": (
-                "polygon(31.7% 47.7%, 42.4% 58.4%, 68.2% 31%, 75.5% 37.8%, 42.6% 72.8%, "
-                "24.6% 54.8%)"
-            ),
+            "clip-path": MARK_CHECK,
         },
         ":indeterminate::before": {
             "border-color": "var(--mark-fill)",
@@ -446,7 +447,7 @@ CHECKBOX: Final = htmx.style(
 )
 # a radio: a 1rem circle; chosen, the edge of the mark and a 0.5rem dot
 _RADIO: Final = htmx.style(
-    {**_MARK_COLORS, **_MARK_INPUT, "border-radius": "50%"},
+    {**MARK_COLORS, **_MARK_INPUT, "border-radius": "50%"},
     when={
         **_MARK_STATES,
         "::before": {**_MARK_STATES["::before"], "border-radius": "50%"},
@@ -582,7 +583,7 @@ _SET_MONO: Final = htmx.style(TEXT_STYLES["code-small"])
 # under ``prefers-reduced-motion``
 _SWITCH: Final = htmx.style(
     {
-        **_MARK_COLORS,
+        **MARK_COLORS,
         **_MARK_INPUT,
         "width": "2.5rem",
         "border-radius": "var(--pv-radius-full)",
@@ -2105,6 +2106,25 @@ def _select_option(option: str | Option, /, *, value: str | None) -> Node:
     )
 
 
+def select_options(
+    options: Sequence[str | Option | OptionGroup], /, *, value: str | None
+) -> Sequence[Node]:
+    # the options of a ``select`` but its empty one, ``value`` selected, which is an enabled one
+    known: Sequence[Option] = resolved_options(options)
+    if value is not None and value not in (option.value for option in known if not option.disabled):
+        raise MarkupError(f"Select value {value!r} is not one of its enabled options")
+
+    return [
+        htmx.optgroup(
+            [_select_option(option, value=value) for option in entry.options],
+            label=entry.label,
+        )
+        if isinstance(entry, OptionGroup)
+        else _select_option(entry, value=value)
+        for entry in options
+    ]
+
+
 @names_control
 def select(  # noqa: PLR0913 - the attributes of a select, each one optional
     label: str,
@@ -2136,10 +2156,7 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
     ``validate_endpoint`` checks the choice live, as for a ``field``.
     """
     value = chosen_value(value)
-    known: Sequence[Option] = resolved_options(options)
-    if value is not None and value not in (option.value for option in known if not option.disabled):
-        raise MarkupError(f"Select value {value!r} is not one of its enabled options")
-
+    choices: Sequence[Node] = select_options(options, value=value)
     control_id: str = field_id(id, name)
     return htmx.div(
         htmx.label(
@@ -2157,15 +2174,7 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
                 None
                 if value is not None and required
                 else htmx.option(placeholder, value="", selected=value is None),
-                [
-                    htmx.optgroup(
-                        [_select_option(option, value=value) for option in entry.options],
-                        label=entry.label,
-                    )
-                    if isinstance(entry, OptionGroup)
-                    else _select_option(entry, value=value)
-                    for entry in options
-                ],
+                choices,
                 id=control_id,
                 name=name,
                 required=required,

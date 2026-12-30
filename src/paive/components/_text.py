@@ -550,7 +550,7 @@ def tag(
 
     remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
     remove_label = accessible_name(remove_label, what="The remove button of a tag")
-    name = _remove_name(remove_label, text)
+    name = label_placed(remove_label, text)
     return htmx.span(
         text,
         htmx.button(
@@ -565,8 +565,9 @@ def tag(
     )
 
 
-def _remove_name(template: str, text: Child, /) -> str:
-    # checked as the fields of ``Texts`` are: only the plain ``{label}``
+def label_placed(template: str, text: Child, /) -> str:
+    # the name of a button from its template, ``{label}`` being ``text``; a template without a place
+    # for it is followed by it. Checked as the fields of ``Texts`` are: only the plain ``{label}``
     checked: str = checked_text(template, frozenset({"label"}))
     placed: bool = any(field == "label" for _, field, _, _ in Formatter().parse(checked))
     shown: str = text if isinstance(text, str) else ""

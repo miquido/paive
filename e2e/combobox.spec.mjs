@@ -227,9 +227,12 @@ test("chips are chosen, added by Enter, removed by their button and by Backspace
   await expect(status(page, "pv-labels")).toHaveText("feature added");
   expect(await chosenAll(page, "pv-labels")).toEqual(["feature"]);
 
-  // a chosen option is not offered again
-  await page.keyboard.press("ArrowDown");
-  await expect(options(page, "Labels")).toHaveCount(TEAMS - 1);
+  // the list stays open, the chosen option in it
+  await expect(options(page, "Labels")).toHaveCount(TEAMS);
+  await expect(options(page, "Labels").filter({ hasText: "feature" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await page.keyboard.press("Escape");
 
   // a text of its own is added by Enter, which does not send the form
@@ -585,11 +588,12 @@ test("a form is sent by the keys it is sent by without the script", async ({ bro
   await options(page, "Assignee").filter({ hasText: values.assignee }).click();
   await team(page).click();
   await options(page, "Team").filter({ hasText: values.team }).click();
-  // the list is opened for each label and closed by the choice: none is open over the button
+  await labels(page).click();
   for (const label of values.labels) {
-    await labels(page).click();
     await options(page, "Labels").filter({ hasText: label }).click();
   }
+  // the list stays open for more: none is open over the button
+  await page.keyboard.press("Escape");
   const [sent] = await Promise.all([
     page.waitForRequest((request) => request.method() === "POST"),
     page.getByRole("button", { name: "Save" }).click(),

@@ -1051,6 +1051,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "fields_of",
         "fieldset",
         "file_field",
+        "filter_button",
         "filters",
         "flow",
         "form",

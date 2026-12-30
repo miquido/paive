@@ -974,7 +974,8 @@ htmx.ul(
 | `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                                                                    |
 | `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                                                                    |
 | `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own                                                       |
-| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                                                                    |
+| `filters(*children, endpoint, target, label, trigger=, clear_label=None)`                                                                                              | A `GET` form which sends its fields when one changes                                                                    |
+| `filter_button(label, *, name, options, value=None, id=None, disabled=False, any_text=None, clear_label=None)`                                                         | A filter of `filters` as a button: one value of `options`, or none                                                      |
 | `hidden(*, name, value)`                                                                                                                                               | A hidden input                                                                                                          |
 
 Fields:
@@ -1689,6 +1690,20 @@ def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
     its text goes along with the next request of another control of the form. A `trigger` given
     replaces the default. The answer is placed in `target`, and a newer request replaces one still
     running
+- A `filter_button` is a filter of one value, drawn as a button: its `label` and a chevron while
+    nothing is chosen, `label: value` and a button which clears it once it is applied. A press opens
+    the list of the `options`, whose first one, worded `any_text`, chooses nothing. It is a native
+    `select` under the look of a button: the browser opens the list and tells it to assistive
+    technology, the form sends the value under `name`, and without the script the select is shown
+    beside its label. The server writes what is applied from `value`; in the browser the button
+    follows the choice by itself, so the answer need not hold the filters
+- Clearing a filter gives the focus to it and sends one request, in which it is blank (`status=`),
+    as the empty option of a `select` is sent; `bind_form` reads it as a field left empty, so
+    declare the field of a filter optional or with a default. Where `filters` holds a
+    `filter_button` it writes a last button, worded `clear_label`, which is shown while one of them
+    is applied and clears them all in one request; the other fields keep what they hold. When the
+    page is loaded again on the way back to it, the browser does not put back what these filters
+    held: they show what the server wrote, as the list does
 
 ```python
 from paive import Target, ui
@@ -1697,7 +1712,8 @@ RESULTS = Target(id="results")
 
 ui.filters(
     ui.field("Search", name="q", type="search"),
-    ui.select("Status", name="status", options=["open", "closed"]),
+    ui.filter_button("Status", name="status", options=["open", "closed"], value="open"),
+    ui.filter_button("Channel", name="channel", options=["web", "store"], any_text="Any channel"),
     endpoint="orders",
     target=RESULTS,
     label="Filter orders",
@@ -1833,8 +1849,13 @@ async def people(request: Request) -> Response:
     once it is closed, clears the text (and the choice of a `combobox`), `Home` and `End` move in
     the text, `Tab` leaves it. In a `multi_select` `Backspace` in the empty input removes the last
     chip; with `custom=True` `Enter` adds the text typed when it is none of the options (the same
-    text as an option, in any case, chooses that option), and a chosen option is not offered again.
-    The focus never leaves the input: the option reached is named by `aria-activedescendant`.
+    text as an option, in any case, chooses that option). The focus never leaves the input: the
+    option reached is named by `aria-activedescendant`.
+- **Picking several.** The list of a `multi_select` shows a checkbox before each option, those
+    chosen checked, and stays open: a click or `Enter` chooses an option, and again takes the choice
+    back. The checkbox is only drawn - `aria-selected` tells the choice. The list does not move
+    under the pointer as the chips make the box grow. The text which narrowed it stays, selected, so
+    the next one typed replaces it. `Escape`, `Tab` and a click elsewhere close the list.
 - **What was typed is bold** in the options which hold it, in any case, also in those a
     `suggestions` endpoint answers. The option keeps its whole text as its name, so a screen reader
     does not read it in pieces.

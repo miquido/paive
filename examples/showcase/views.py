@@ -535,21 +535,20 @@ def tasks_panel(
             ),
             ui.filters(
                 ui.field(words.title, name="q", type="search", value=query.q),
-                ui.select(
+                ui.filter_button(
                     words.assignee,
                     name="assignee",
                     options=ASSIGNEES,
                     value=query.assignee,
-                    placeholder=words.anyone,
+                    any_text=words.anyone,
                 ),
-                ui.select(
+                ui.filter_button(
                     words.priority,
                     name="priority",
                     options=[
                         Option(value=name, label=words.priorities[name]) for name in PRIORITIES
                     ],
                     value=query.priority,
-                    placeholder=words.any,
                 ),
                 ui.hidden(name="status", value=query.status),
                 endpoint=pages.tasks_list,

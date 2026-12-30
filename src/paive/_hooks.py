@@ -142,6 +142,14 @@ OPTION_VALUE: Final = "value"
 # value says whether the endpoint or the script wrote it)
 OPTION_ACTIVE: Final = "active"
 OPTION_EMPTY: Final = "empty"
+# the attribute of the wrapper of a ``filter_button``: a ``select`` which owns the value and lies
+# over what is drawn, the text of its chosen option in the element with ``-value``, which the client
+# script keeps in step, and the button which clears it with ``-clear``
+FILTER_BUTTON: Final = "filter-button"
+FILTER_BUTTON_VALUE: Final = f"{FILTER_BUTTON}-value"
+FILTER_BUTTON_CLEAR: Final = f"{FILTER_BUTTON}-clear"
+# the attribute of the button of ``filters`` which clears every ``filter_button`` in it
+FILTERS_CLEAR: Final = "filters-clear"
 # the query parameter which carries what was typed to the endpoint of ``Suggestions``
 QUERY_PARAM: Final = "query"
 

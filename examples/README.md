@@ -25,8 +25,8 @@ once and the main features of the library:
     `collapse=SideCollapse()`), `breadcrumbs`, `nav_tabs`, a `search` above the header with the theme
     and language links (content which does not fit the strip of a collapsing side column), and a
     member row (`list_row` with an `avatar`) at the bottom of the side column
-- a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
-    day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
+- a list with `filters` of `filter_button`s, a sortable `table`, `pagination`, and an activity
+    `timeline` grouped by day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
 - `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while
   the live feed goes on, and a form with a number of rows answers with `Download` - or a toast when
   the number is refused, and nothing is downloaded

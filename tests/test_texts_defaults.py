@@ -146,6 +146,7 @@ def choices() -> Mapping[str, str]:
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
         "suggested empty": render(ui.suggested()),
+        "filter_button": render(ui.filter_button("F", name="f", options=["a"], value="a")),
         "drop_zone": render(ui.drop_zone("D", name="d")),
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)

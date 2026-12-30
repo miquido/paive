@@ -21,6 +21,7 @@ def test_a_text_for_a_part_which_is_not_written_is_refused() -> None:
         lambda: ui.value_list("l", name="n", required_text="needed"),
         lambda: ui.text_diff("a", "b", context=None, folded="{count}"),
         lambda: ui.toast("x", dismiss_label="Close"),
+        lambda: ui.filters(endpoint="/x", target="#o", label="l", clear_label="Clear"),
     )
     for call in refused:
         with pytest.raises(MarkupError, match="is given, but it is shown only with"):

@@ -38,7 +38,7 @@ knows every element, attribute and CSS property: let it correct you.
 
 - Components are written through the namespace `ui`: `from paive import ui`, then `ui.button(...)`,
     `ui.field(...)`. `ui.nav_tabs` is server-loaded navigation, `ui.tabs` an in-page tab widget,
-    `ui.filters` a `GET` form of choices and `ui.toolbar` a row of controls.
+    `ui.filters` a `GET` form of choices (`ui.filter_button`) and `ui.toolbar` a row of controls.
 - What an element asks the server for is an `Action` (`endpoint`, an `Address`, and `method`, which
     a handler as `endpoint` infers from its route), given as `action` (`ui.button(label, action)`,
     `MenuAction(action=)`, `confirm_dialog(action=)`). A
@@ -231,7 +231,7 @@ The escape hatch, for what no component or `update` covers; it stays supported.
 paive already ships helpers agents tend to hand-write: `Target`/`Action`, `@view` and
 `update(...)`, `ui.region(refresh=)` and `ui.lazy`, `ui.form` and `ui.field`
 with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`ui.tabs`,
-`ui.filters`, `ui.menu`, `ui.vstack`/`ui.hstack`/`ui.grid`,
+`ui.filters` with `ui.filter_button`, `ui.menu`, `ui.vstack`/`ui.hstack`/`ui.grid`,
 `ui.section`/`ui.split_view`/`ui.header_bar`, `ui.list_view`/`ui.list_row`/`ui.nav_list`,
 `ui.icon`/`ui.icon_button`/`ui.copy_button`/`ui.copy_value`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
 `ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,

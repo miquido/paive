@@ -52,7 +52,6 @@ class ShowcaseTexts(State):
     assignee: str
     anyone: str
     priority: str
-    any: str
     filter_tasks: str
     task: str
     no_match: str
@@ -176,7 +175,6 @@ ENGLISH = Language(
             assignee="Assignee",
             anyone="Anyone",
             priority="Priority",
-            any="Any",
             filter_tasks="Filter tasks",
             task="Task",
             no_match="No task matches.",
@@ -354,6 +352,9 @@ POLISH = Language(
         waterfall_warning_text="z ostrzeżeniem",
         waterfall_error_text="nieudany",
         waterfall_more="Pokazano przedziały: {shown} z {total}.",
+        filter_button_any_text="Dowolny",
+        filter_button_clear_label="Wyczyść filtr {label}",
+        filters_clear_label="Wyczyść wszystkie",
         checkbox_set_all_label="Zaznacz wszystko",
         checkbox_set_count_text="{checked} z {total}",
         unsaved_status_text="Niezapisane zmiany: {count}",
@@ -503,7 +504,6 @@ POLISH = Language(
             assignee="Osoba",
             anyone="Ktokolwiek",
             priority="Priorytet",
-            any="Dowolny",
             filter_tasks="Filtruj zadania",
             task="Zadanie",
             no_match="Żadne zadanie nie pasuje.",
