@@ -79,7 +79,8 @@ A parameter which the path names is read from the path, any other from the query
 
 A value which does not fit is answered `404`, as a page or a toast; other keys of the query are
 ignored. A `State` can refuse values which do not go together in its `__init__`: a `FieldError` is a
-`404` too, while a plain `ValueError` is taken for a failure of the application, a `500`.
+`404` too, while a plain `ValueError` is taken for a failure of the application, a `500`. A handler
+can [answer the `404` itself](#an-answer-of-its-own-to-a-refusal).
 
 ## Addresses
 
@@ -241,13 +242,92 @@ app = application(ServerContext(), routes=declared(first_task, save_task))
     the application, see [Localization](localization.md)
 - `limit` is required with a `Submitted` and refused without one. A body above it is answered `413`
     and one which is no form `400`, as a page or a toast, before the handler is called; a bad
-    address is a `404` before the body is read
+    address is a `404` before the body is read. An action can
+    [answer them itself](#an-answer-of-its-own-to-a-refusal)
 - `save_task.at(...)` leaves the form out, and a call takes it first:
     `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`
 - The body is read once: `current_request()` still has the headers, but no body. An action without a
     `Submitted` reads none, and may read it itself with the readers of `paive.serving`
 - An action with the method `"delete"` takes no `Submitted`: htmx sends the fields of a `DELETE` in
     the query, so read them as parameters, or as one which is a `State`
+
+## An answer of its own to a refusal
+
+What is refused before the function is called has the standard answer: the error page, or a toast.
+`refused=` of `screen`, `fragment` and `action` takes an async function which answers it instead, as
+here where the message belongs beside the files:
+
+```python
+from haiway import State
+from haiway.starlette import ServerContext
+from starlette.exceptions import HTTPException
+from starlette.responses import Response
+
+from paive import (
+    Node,
+    Submitted,
+    action,
+    application,
+    declared,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
+
+
+class ReportForm(State):
+    title: str = ""
+
+
+@view
+def files_field(error: str | None) -> Node:
+    field = ui.drop_zone("Files", name="files", max_files=4, error=error)
+    return ui.region(field, id=files_field.target(), live="off")
+
+
+@screen("/")
+async def new_report() -> Response:
+    return page(
+        "Report",
+        ui.form(
+            ui.field("Title", name="title"),
+            files_field(None),
+            ui.button("Save"),
+            endpoint=add_report,
+            multipart=True,
+        ),
+    )
+
+
+async def files_refused(exc: HTTPException) -> Response | None:
+    if exc.status_code != 413:
+        return None  # the standard answer
+
+    return update(files_field("The files are too large."), status_code=413)
+
+
+@action("/reports", limit=5_000_000, refused=files_refused)
+async def add_report(submitted: Submitted[ReportForm]) -> Response:
+    return update(ui.toast("Report saved", tone="success"))
+
+
+app = application(ServerContext(), routes=declared(new_report, add_report))
+```
+
+- It is given the `HTTPException`, whose `status_code` is `404` for a value of the address which
+    does not fit, `413` for a body above the `limit` and `400` for one which is no form. It returns
+    the answer, with the status it is to have, or `None` for the standard one
+- It runs in the context of the request: `current_request()`, the texts and the addresses of
+    handlers work. It is not given the parameters, as those of a `404` are none; what the address
+    says is in `current_request().path_params` and `.query_params`
+- Nothing of the form is known, as its body was not read, and it must not be read here. Answer with
+    the part which says what is wrong, not with the whole form: what the user typed stays in the
+    page. A field of files placed anew holds no files
+- Only what is refused before the function is called comes here. What the function raises, the plain
+    `ValueError` of a `State`, a request of another origin and an address which no route matches (a
+    text where the path has an `int`) are answered as they are without it
 
 ## Streams and files
 

@@ -6,10 +6,12 @@ from collections.abc import (
     Sequence,
 )
 from dataclasses import dataclass
+from inspect import iscoroutinefunction
 from types import MappingProxyType, ModuleType
 from typing import ClassVar, Concatenate, Final, Literal, final, get_args, overload, override
 
 from haiway import State
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.routing import Route
 
@@ -92,8 +94,24 @@ def _parameters_of(
     return Parameters.of(function, path, rules=rules)
 
 
+def _verified_refused(
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None, /
+) -> Callable[[HTTPException], Awaitable[Response | None]] | None:
+    # it answers a rare request, so a mistake is told here and not by a failure of that one
+    if refused is not None and not iscoroutinefunction(refused):
+        raise TypeError(
+            f"refused= is an async function which takes the HTTPException, not {refused!r}"
+        )
+
+    return refused
+
+
 def screen[**P](
-    path: str, /, *, parent: ScreenHandler[...] | None = None
+    path: str,
+    /,
+    *,
+    parent: ScreenHandler[...] | None = None,
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None = None,
 ) -> Callable[[Callable[P, Awaitable[Response]]], ScreenHandler[P]]:
     """Declare a page: an async function which answers ``GET`` requests of ``path``.
 
@@ -131,6 +149,14 @@ def screen[**P](
         name - declared the same, limits included, and in the path here where it is in the path
         there -, any other its default. A request with a value no address of the parent holds
         (``..`` in the path) is a ``404`` of ``ui.back_link()``.
+    refused : Callable[[HTTPException], Awaitable[Response | None]] | None
+        An async function which answers a request refused before the function is called, with the
+        exception of the refusal, whose ``status_code`` is the ``404`` of a value which does not
+        fit. The response it returns is the answer, its status included; ``None``, and no
+        ``refused``, leave it to the exception handlers of the application (``error_handlers``).
+        It runs in the context of the request, whose ``current_request()`` has the address as it
+        was sent. What the function itself raises never comes here, nor does an address which no
+        route matches, as a text where the path has a number.
 
     Returns
     -------
@@ -147,15 +173,19 @@ def screen[**P](
         ``*args`` or ``**kwargs``, optional without a default, one sent under the name of another,
         one named as a member of haiway's ``State`` (``validate``, ``updating``, ...), or one in the
         path of a type which does not fit there. When ``parent`` is no ``ScreenHandler``, or the
-        parameters of the function do not give the address of it.
+        parameters of the function do not give the address of it; when ``refused`` is no async
+        function.
     """
     if parent is not None and not isinstance(parent, ScreenHandler):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise TypeError(f"The parent of a screen is another screen, not {parent!r}")
+
+    answered = _verified_refused(refused)
 
     def declare(function: Callable[P, Awaitable[Response]]) -> ScreenHandler[P]:
         parameters: Parameters = _parameters_of(function, path)
         return ScreenHandler(
             parameters,
+            answered,
             None
             if parent is None
             else ParentScreen(parent, parent.parameters.given_by(parameters)),
@@ -164,7 +194,12 @@ def screen[**P](
     return declare
 
 
-def fragment[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], FragmentHandler[P]]:
+def fragment[**P](
+    path: str,
+    /,
+    *,
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None = None,
+) -> Callable[[Callable[P, Awaitable[Response]]], FragmentHandler[P]]:
     """Declare what a page asks for with ``GET`` and is no page itself.
 
     A part of a page (``ui.lazy``, a refreshed region), a live stream or a file to download. The
@@ -174,6 +209,8 @@ def fragment[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], 
     ----------
     path : str
         The path, as ``screen`` takes it.
+    refused : Callable[[HTTPException], Awaitable[Response | None]] | None
+        The answer to an address with a value which does not fit, as ``screen`` takes it.
 
     Returns
     -------
@@ -187,16 +224,21 @@ def fragment[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], 
     TypeError
         As ``screen`` does.
     """
+    answered = _verified_refused(refused)
 
     def declare(function: Callable[P, Awaitable[Response]]) -> FragmentHandler[P]:
-        return FragmentHandler(_parameters_of(function, path))
+        return FragmentHandler(_parameters_of(function, path), answered)
 
     return declare
 
 
 @overload
 def action[**P](
-    path: str, /, *, method: Literal["post", "put", "patch", "delete"] = "post"
+    path: str,
+    /,
+    *,
+    method: Literal["post", "put", "patch", "delete"] = "post",
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None = None,
 ) -> Callable[[Callable[P, Awaitable[Response]]], ActionHandler[P]]: ...
 
 
@@ -209,6 +251,7 @@ def action[F: State, **P](
     limit: int,
     strip: bool = False,
     messages: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None = None,
 ) -> Callable[
     [Callable[Concatenate[Submitted[F], P], Awaitable[Response]]],
     ActionHandler[P, Concatenate[Submitted[F], P]],
@@ -223,6 +266,7 @@ def action(
     limit: int | None = None,
     strip: bool = False,
     messages: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None = None,
 ) -> Callable[[Callable[..., Awaitable[Response]]], ActionHandler[...]]:
     """Declare a change: an async function which answers ``method`` requests of ``path``.
 
@@ -242,8 +286,9 @@ def action(
     The form is urlencoded or ``multipart/form-data``, as its content type says, and read by
     ``bind_form`` once the address is; ``submitted.result`` is the ``TaskForm`` or the
     ``FormErrors``, which the function answers itself. A body above the limit is answered ``413``,
-    one which is no such form ``400``, both before the function is called. ``save_task.at`` does not
-    take the form, and a call of ``save_task`` does.
+    one which is no such form ``400``, both before the function is called: ``refused`` answers them
+    in place of the error page or toast. ``save_task.at`` does not take the form, and a call of
+    ``save_task`` does.
 
     The body is read then: reading it again through ``current_request()`` fails with the
     ``RuntimeError`` of Starlette. An action without a ``Submitted`` reads no body, so the function
@@ -268,6 +313,12 @@ def action(
         gives them, called for each form in the context of its request: for messages in the
         language of the request. One of no field is refused at the declaration, and one a function
         gives when it is called. Only for a ``Submitted``.
+    refused : Callable[[HTTPException], Awaitable[Response | None]] | None
+        The answer to a request refused before the function is called, as ``screen`` takes it: the
+        ``404`` of the address, and the ``413`` and the ``400`` of the form, of which nothing is
+        known then - its body may be unread, so do not read it. Answer with the ``status_code`` of
+        the exception, and place what says why, not the whole form: what was typed is in the page
+        still.
 
     Returns
     -------
@@ -285,6 +336,7 @@ def action(
         ``strip`` or ``messages`` without a ``Submitted``, and ``messages`` of no field of it.
     """
 
+    answered = _verified_refused(refused)
     rules: FormRules | None = None
     if limit is not None:
         # an infinity or a ``nan`` would be no limit at all
@@ -301,7 +353,7 @@ def action(
         raise TypeError("strip= and messages= are for a Submitted form, which needs a limit= too")
 
     def declare(function: Callable[..., Awaitable[Response]]) -> ActionHandler[...]:
-        return ActionHandler(_parameters_of(function, path, rules=rules), method)
+        return ActionHandler(_parameters_of(function, path, rules=rules), answered, method)
 
     return declare
 

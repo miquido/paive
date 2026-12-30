@@ -625,6 +625,24 @@ def title_field(title: str, error: str | None) -> Node:
     )
 
 
+@view
+def attachments_field(error: str | None, /) -> Node:
+    """The files of a task, a view of their own: files refused as too large replace it alone."""
+    return ui.region(
+        ui.drop_zone(
+            "Attachments",
+            name="attachments",
+            accept=ATTACHMENT_TYPES,
+            max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
+            max_files=ATTACHMENT_FILES,
+            hint="Text, PDF or image files; only the names are kept",
+            error=error,
+        ),
+        id=attachments_field.target(),
+        live="off",  # the error is an alert itself
+    )
+
+
 def chosen(value: str, known: Sequence[str], /) -> str | None:
     """What a refused form echoes into a field of choices: the value if it is one of ``known``."""
     return value if value in known else None
@@ -754,14 +772,7 @@ def task_form(
                     rows=4,
                     error=errors.get("metadata"),
                 ),
-                ui.drop_zone(
-                    "Attachments",
-                    name="attachments",
-                    accept=ATTACHMENT_TYPES,
-                    max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
-                    max_files=ATTACHMENT_FILES,
-                    hint="Text, PDF or image files; only the names are kept",
-                ),
+                attachments_field(None),
                 ui.hidden(name="source", value="web"),
                 ui.form_actions(
                     ui.button("Save", "submit", icon="check"),

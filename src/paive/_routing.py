@@ -34,6 +34,7 @@ from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
 from paive._params import RESERVED, Parameters, Written, leads_elsewhere
 from paive._responses import mount_base_of
+from paive._submitted import Submitted
 from paive.markup import MarkupError
 
 __all__ = (
@@ -76,6 +77,8 @@ class DeclaredHandler[**P, **C = P]:
 
     # what the library reads of the function (internal), and the lowercase method it answers
     parameters: Parameters
+    # its own answer to a request refused before the function is called (internal)
+    refused: Callable[[HTTPException], Awaitable[Response | None]] | None
 
     def __repr__(self) -> str:
         return f"<{self._kind} {self.parameters.name}>"
@@ -258,13 +261,28 @@ def _endpoint(handler: DeclaredHandler[...], written: Written, /) -> Endpoint:
 
 
 async def _answered(
-    parameters: Parameters, given: Mapping[str, Any], request: Request, /
+    handler: DeclaredHandler[...], given: Mapping[str, Any] | None, request: Request, /
 ) -> Response:
-    # the function called with the arguments of the address, after the form where it takes one
-    if parameters.form is None:
-        return await parameters.function(**given)
+    # the function called with the arguments of the address, after the form where it takes one, or
+    # what the declaration answers where there is no such address or form
+    parameters: Parameters = handler.parameters
+    form: Sequence[Submitted[State]] = ()
+    try:
+        if given is None:
+            # says nothing of what was sent
+            raise HTTPException(HTTPStatus.NOT_FOUND)
 
-    return await parameters.function(await parameters.form.read(request), **given)
+        if parameters.form is not None:
+            form = (await parameters.form.read(request),)
+
+    except HTTPException as exc:
+        answer: Response | None = None if handler.refused is None else await handler.refused(exc)
+        if answer is None:
+            raise
+
+        return answer
+
+    return await parameters.function(*form, **given)
 
 
 @final
@@ -281,20 +299,18 @@ class DeclaredRoute(Route):
             given: Mapping[str, Any] | None = parameters.read(
                 request.path_params, request.query_params
             )
-            if given is None:
-                # says nothing of what was sent
-                raise HTTPException(HTTPStatus.NOT_FOUND)
-
             current: _Routing | None = _served(
                 request,
-                ServedScreen(handler, given) if isinstance(handler, ScreenHandler) else None,
+                ServedScreen(handler, given)
+                if isinstance(handler, ScreenHandler) and given is not None
+                else None,
             )
             if current is None:
-                return await _answered(parameters, given, request)
+                return await _answered(handler, given, request)
 
             with ctx.updating(current):
                 # read through the request the function reads through, as a body is sent once
-                return await _answered(parameters, given, current_request())
+                return await _answered(handler, given, current_request())
 
         super().__init__(parameters.route, endpoint, methods=[handler.method])
         self.handler: Final = handler

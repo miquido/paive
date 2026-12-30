@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { HTTP, scan } from "./fixtures.mjs";
+import { HTTP, scan, TITLE } from "./fixtures.mjs";
 import {
   atRest,
   cancelOf,
@@ -793,4 +793,30 @@ test("an upload gets through a limit of real time which it takes longer than", a
   sent.answer(EMPTY);
   await atRest(zone);
   await expect(partsOf(page).error).toHaveText(NO_MESSAGE);
+});
+
+test("the showcase tells an upload it refuses unread beside the files, and keeps the form", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.tooLarge);
+  await page.goto("/tasks/new");
+  const title = page.getByLabel(TITLE);
+  await title.fill("Too much");
+  await holdFiles(page.locator(ZONE), LARGE_ALONE);
+  const answered = page.waitForResponse("**/tasks");
+  await save(page);
+  expect((await answered).status()).toBe(HTTP.tooLarge);
+  const { error, input, list } = partsOf(page);
+  await expect(error).toHaveText("The files are too large. Choose smaller ones.");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  // in place of the toast of the standard answer
+  await expect(page.getByRole("alert").filter({ hasText: /too large/u })).toHaveCount(1);
+  // the zone is a new one, which holds nothing and takes files; the rest is as it was typed
+  await expect(list).toBeHidden();
+  await expect(title).toHaveValue("Too much");
+  await input.setInputFiles(file("small.txt"));
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(error).toHaveText(NO_MESSAGE);
+  await save(page);
+  await expect(page.getByRole("heading", { name: "Too much" })).toBeVisible();
 });

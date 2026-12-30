@@ -1183,6 +1183,12 @@ Views and answers.
     form a `400`, without the handler. `save_task.at(task_id=7)` leaves the form out; a test calls
     `await save_task(Submitted(values={}, files={}, result=form), task_id=7)`. Refused with
     `method="delete"`: htmx sends its fields in the query, so read them with a `State` parameter.
+- An own answer to what is refused before the function is called: `refused=` of `screen`, `fragment`
+    and `action`, an `async def refused(exc: HTTPException) -> Response | None` (`exc.status_code`
+    `404` for a misfit in the address, `413` above the `limit`, `400` no form; `None` is the standard
+    page or toast), run in the context of the request. The body is unread, so nothing of the form is
+    known: answer `update(files_field("Too large."), status_code=413)`, the view of the field alone.
+    What the function raises, and an address no route matches, never come to it.
 - Moving on: `update(navigate=handler)` or `update(navigate=Endpoint(handler, task_id=7))` takes the
     browser to the page of that route (which has to take `GET`); a text address takes the
     `Redirect`, `Location`, `PushUrl` or `ReplaceUrl` of `htmx.respond`, made with `address(...)`.

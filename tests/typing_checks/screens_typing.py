@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Sequence
 from typing import Literal, assert_type
 
 from haiway import State
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Mount, Route
@@ -94,6 +95,14 @@ async def new_task(submitted: Submitted[TaskForm]) -> Response:
     return Response()
 
 
+async def own_answer(exc: HTTPException) -> Response:
+    return Response(status_code=exc.status_code)
+
+
+async def own_or_standard(exc: HTTPException) -> Response | None:
+    return Response(status_code=413) if exc.status_code == 413 else None
+
+
 async def plain(request: Request) -> Response:
     return Response()
 
@@ -105,6 +114,13 @@ def accepted() -> None:
     child.at(7, "notes")
     screen("/tasks/archived", parent=tasks)(archived)
     screen("/tasks/archived", parent=None)(archived)
+    assert_type(screen("/a", refused=own_answer)(archived), ScreenHandler[[]])
+    assert_type(fragment("/a", refused=own_or_standard)(archived), FragmentHandler[[]])
+    assert_type(action("/a", refused=own_answer)(archived), ActionHandler[[]])
+    handled: ActionHandler[[], [Submitted[TaskForm]]] = action(
+        "/a", limit=1_000, refused=own_or_standard
+    )(formed)
+    handled.at()
     handler: Handler = task_page
     target: Address = task_page.at(7)
     assert_type(task_page.at(task_id=7, tab="history"), Endpoint)
@@ -189,6 +205,10 @@ def refused_forms(submitted: Submitted[TaskForm]) -> None:
     action("/x", method="delete", limit=1)  # pyright: ignore[reportArgumentType]
     # a function which gives no messages
     action("/x", limit=1, messages=str)  # pyright: ignore[reportArgumentType]
+    action("/x", refused=plain)  # pyright: ignore[reportArgumentType]
+    screen("/x", refused=synchronous)  # pyright: ignore[reportArgumentType]
+    fragment("/x", refused=archived)  # pyright: ignore[reportArgumentType]
+    action("/x", limit=1, refused=lambda exc: None)  # pyright: ignore
     action("/x", strip=True)  # pyright: ignore[reportCallIssue]
     action("/x", messages={})  # pyright: ignore[reportCallIssue]
     # a form without a limit is an address which asks for the form: no error where it is declared,

@@ -9,6 +9,7 @@ from haiway import Alias, Sensitive, State, ValidationError, ctx
 from haiway.starlette import ServerContext
 from haiway.starlette.application import application as haiway_application
 from starlette.applications import Starlette
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Mount
@@ -30,6 +31,7 @@ from paive import (
     current_request,
     declared,
     fragment,
+    refusal,
     screen,
     ui,
     update,
@@ -679,3 +681,123 @@ async def test_a_mount_limits_a_form_sent_without_its_length() -> None:
     app = application(ServerContext(), routes=routes)
     assert (await send(app, Stream([b"titl", b"e=Paper"]), target="/app/orders"))[0] == 413
     assert not taken
+
+
+async def _told(exc: HTTPException) -> Response:
+    request = current_request()
+    return refusal(
+        f"{ctx.state(Texts).back_link_label} {request.path_params} {address(add_one)}",
+        status_code=exc.status_code,
+    )
+
+
+@action("/one")
+async def add_one() -> Response:
+    return Response()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("body", "target", "content_type", "status"),
+    [
+        (b"title=" + b"x" * LIMIT, "/orders/7", URLENCODED, 413),
+        (Stream([b"title=", b"x" * LIMIT]), "/orders/7", URLENCODED, 413),
+        (b"--BND--" + b"x" * LIMIT, "/orders/7", "multipart/form-data; boundary=BND", 413),
+        (b"{}", "/orders/7", "application/json", 400),
+        (b"nothing", "/orders/7", "multipart/form-data; boundary=BND", 400),
+        (b"title=Paper", "/orders/7?tab=c", URLENCODED, 404),
+    ],
+)
+async def test_a_declaration_answers_what_is_refused_before_its_function(
+    body: bytes | Stream, target: str, content_type: str, status: int
+) -> None:
+    called: MutableSequence[int] = []
+
+    @action("/orders/{order_id}", limit=LIMIT, refused=_told)
+    async def order(
+        submitted: Submitted[Order], order_id: int, tab: Literal["a", "b"] = "a"
+    ) -> Response:
+        called.append(order_id)
+        return Response()
+
+    app = application(
+        ServerContext(Texts(back_link_label="Wstecz")), routes=declared(order, add_one)
+    )
+    answered, _, text = await send(app, body, target=target, content_type=content_type)
+    assert answered == status
+    # in the context of the request, with its texts, its path and the addresses of the application
+    assert "Wstecz" in text
+    assert "order_id" in text
+    assert "/one" in text
+    assert "<html" not in text  # the answer of the function, not the page of the error
+    assert not called
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_a_declaration_leaves_has_the_standard_answer() -> None:
+    asked: MutableSequence[int] = []
+
+    async def left(exc: HTTPException) -> Response | None:
+        asked.append(exc.status_code)
+        return None
+
+    handler, taken = taking(refused=left)
+    plain, _ = taking()
+    body = b"title=" + b"x" * LIMIT
+    for headers in ({}, HTMX):
+        status, _, text = await send(app_of(handler), body, headers=headers)
+        assert (status, text) == (413, (await send(app_of(plain), body, headers=headers))[2])
+
+    assert asked == [413, 413]
+    assert not taken
+
+
+@pytest.mark.asyncio
+async def test_a_body_refused_by_its_length_is_unread_when_it_is_answered() -> None:
+    handler, _ = taking(refused=_told, limit=10)
+    app = application(ServerContext(), routes=declared(handler, add_one))
+    stream = Stream([b"title=x"])
+    assert (await send(app, stream, headers={"Content-Length": "11"}))[0] == 413
+    assert stream.taken == 0
+
+
+@pytest.mark.asyncio
+async def test_a_mount_which_limits_a_form_is_answered_by_the_declaration() -> None:
+    handler, _ = taking(refused=_told)
+    app = application(
+        ServerContext(), routes=[Mount("/app", routes=declared(handler, add_one), max_body_size=3)]
+    )
+    status, _, text = await send(app, Stream([b"titl", b"e=Paper"]), target="/app/orders")
+    assert status == 413
+    assert "/app/one" in text
+
+
+@pytest.mark.asyncio
+async def test_what_the_function_and_the_answer_raise_goes_its_own_way() -> None:
+    asked: MutableSequence[int] = []
+
+    async def failing(exc: HTTPException) -> Response:
+        asked.append(exc.status_code)
+        raise HTTPException(409)
+
+    @action("/orders", limit=LIMIT, refused=failing)
+    async def order(submitted: Submitted[Order]) -> Response:
+        raise HTTPException(413)
+
+    assert (await send(app_of(order), b"title=Paper", headers=HTMX))[0] == 413
+    assert not asked
+    # raised by the answer itself: answered as any other
+    status, headers, _ = await send(app_of(order), b"{}", content_type="text/plain", headers=HTMX)
+    assert (status, headers["hx-reswap"]) == (409, "none")
+    assert asked == [400]
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_is_answered_without_the_routing_middleware() -> None:
+    async def own(exc: HTTPException) -> Response:
+        return PlainTextResponse("own", status_code=exc.status_code)
+
+    handler, _ = taking(refused=own)
+    app = haiway_application(ServerContext(), routes=declared(handler))
+    status, _, text = await send(app, b"{}", content_type="text/plain")
+    assert (status, text) == (400, "own")

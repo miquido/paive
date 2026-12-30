@@ -34,6 +34,10 @@ charts and data. Changes which need work in an application are marked **Breaking
     language of the request). `limit`, the most bytes of the body, is required with it; a larger
     body is a `413`, one which is no form a `400`. It is refused with `method="delete"`, whose
     fields htmx sends in the query.
+- `refused=` of `@screen`, `@fragment` and `@action`: an async function given the `HTTPException` of
+    a request refused before the function is called - the `404` of the address, the `413` and the
+    `400` of the form -, which returns the answer, or `None` for the standard page or toast. An
+    upload which is too large can be told beside its field.
 - The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
     handlers. The quick start is written with them.
 - `Open(dialog=...)` and `Close(target=...)` (exported by `paive`), changes of `update`: an answer

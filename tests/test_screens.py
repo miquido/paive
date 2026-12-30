@@ -897,7 +897,7 @@ async def test_a_handler_answers_its_method_alone() -> None:
         action("/x", method=any_method)(_keyed)
 
     with pytest.raises(ValueError, match="The method of an action is one of"):
-        ActionHandler(removing.parameters, any_method)
+        ActionHandler(removing.parameters, None, any_method)
 
 
 async def _keyed(key: str) -> Response:
@@ -1448,3 +1448,55 @@ async def test_a_state_refuses_its_values_with_a_field_error_and_fails_with_any_
         assert (await call(app, "GET", "/range?low=3"))[2] == b"3-9"
         assert (await call(app, "GET", "/range?low=10"))[0] == 404
         assert (await call(surviving(app, ValueError), "GET", "/range?low=9"))[0] == 500
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", [screen, fragment])
+async def test_a_declaration_answers_an_address_which_does_not_fit(kind: Any) -> None:
+    async def absent(exc: HTTPException) -> Response | None:
+        sent = current_request().query_params["tab"]
+        return None if sent == "z" else Response(f"no {sent}", status_code=exc.status_code)
+
+    @kind("/items/{key}", refused=absent)
+    async def item(key: int, tab: Tab = "details") -> Response:
+        raise HTTPException(404)
+
+    app = application(ServerContext(), routes=declared(item))
+    async with app.router.lifespan_context(app):
+        status, _, body = await call(app, "GET", "/items/7?tab=x")
+        assert (status, body) == (404, b"no x")
+        # left to the standard answer; raised by the function; matched by no route
+        for target in ("/items/7?tab=z", "/items/7?tab=details", "/items/x?tab=y"):
+            status, _, body = await call(app, "GET", target)
+            assert status == 404
+            assert b"<html" in body
+
+
+@pytest.mark.asyncio
+async def test_a_state_which_fails_is_not_answered_as_a_refusal() -> None:
+    class Failing(State):
+        low: int = 0
+
+        def __init__(self, **values: Any) -> None:
+            super().__init__(**values)
+            if self.low == 9:
+                raise ValueError("Failed")
+
+    async def own(exc: HTTPException) -> Response:
+        return Response("own", status_code=exc.status_code)
+
+    @screen("/failing", refused=own)
+    async def failing(state: Failing) -> Response:
+        return Response()
+
+    app = application(ServerContext(), routes=declared(failing))
+    async with app.router.lifespan_context(app):
+        assert (await call(app, "GET", "/failing?low=x"))[2] == b"own"
+        assert (await call(surviving(app, ValueError), "GET", "/failing?low=9"))[0] == 500
+
+
+@pytest.mark.parametrize("kind", [screen, fragment, action])
+@pytest.mark.parametrize("refused", ["own", lambda exc: None, home, Response()])
+def test_an_answer_to_a_refusal_is_an_async_function(kind: Any, refused: Any) -> None:
+    with pytest.raises(TypeError, match="refused= is an async function"):
+        kind("/x", refused=refused)
